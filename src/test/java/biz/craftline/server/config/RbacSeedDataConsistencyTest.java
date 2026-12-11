@@ -53,13 +53,14 @@ class RbacSeedDataConsistencyTest {
     void operationalRolesCoverCorePosPermissions() {
         var map = RbacSeedData.rolePermissionMap();
         assertTrue(map.get("CASHIER").containsAll(List.of(
-                "order.create", "order.read", "payment.create", "payment.read", "payment.refund",
+                "order.create", "order.read", "order.complete", "payment.create", "payment.read", "payment.refund",
                 "invoice.create", "invoice.read", "customer.read")));
         assertTrue(map.get("STORE_MANAGER").containsAll(List.of(
                 "order.update", "inventory.read", "user.read", "store.metrics", "payment.refund")));
         assertTrue(map.get("INVENTORY_STAFF").containsAll(List.of(
                 "inventory.read", "inventory.create", "inventory.update", "inventory.adjust")));
         assertFalse(map.get("CASHIER").contains("user.delete"));
+        assertFalse(map.get("CASHIER").contains("order.update"));
         assertFalse(map.get("CASHIER").contains("user.permissions"));
         assertFalse(map.get("INVENTORY_STAFF").contains("payment.refund"));
     }

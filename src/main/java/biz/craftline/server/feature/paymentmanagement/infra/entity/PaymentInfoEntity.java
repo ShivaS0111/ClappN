@@ -3,6 +3,9 @@ package biz.craftline.server.feature.paymentmanagement.infra.entity;
 import jakarta.persistence.*;
 import lombok.Data;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
 @Data
 @Entity
 @Table(name = "payment_info")
@@ -19,6 +22,16 @@ public class PaymentInfoEntity {
 
     @Column
     private String status;
+
+    public boolean isCash() {
+        return "CASH".equalsIgnoreCase(paymentMethod);
+    }
+
+    public boolean isPaidInFull(BigDecimal payable) {
+        return "PAID".equalsIgnoreCase(status) && payable != null && payable.signum() >= 0
+                && amount != null && Double.isFinite(amount)
+                && BigDecimal.valueOf(amount).compareTo(payable.setScale(2, RoundingMode.HALF_UP)) == 0;
+    }
 
     // Getters and setters
     // ...

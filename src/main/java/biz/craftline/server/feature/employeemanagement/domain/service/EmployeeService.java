@@ -1,5 +1,7 @@
 package biz.craftline.server.feature.employeemanagement.domain.service;
 
+import biz.craftline.server.config.security.BusinessActionAuthorization;
+import biz.craftline.server.config.security.MembershipRoleDelegation;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreEntity;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
@@ -43,6 +45,12 @@ public class EmployeeService {
 
     @Autowired
     private RoleRepository roleRepository;
+
+    @Autowired
+    private MembershipRoleDelegation roleDelegation;
+
+    @Autowired
+    private BusinessActionAuthorization businessAuthorization;
 
     @Autowired
     private StoreRepository storeRepository;
@@ -113,28 +121,17 @@ public class EmployeeService {
 
     @Transactional
     public Employee createEmployee(Employee employee) {
-        return createEmployee(employee, true);
-
-    }
-
-    @Transactional
-    public Employee createEmployee(Employee employee, boolean isCheckForAccess) {
         if (employee == null) {
             throw new IllegalArgumentException("Employee request is required");
-        }
-        Long businessId = resolveBusinessId(employee);
-        employee.setBusinessId(businessId);
-        if (businessId == null) {
-            throw new IllegalArgumentException("businessId or storeId is required");
         }
         if (employee.getUserId() == null) {
             throw new IllegalArgumentException("userId is required");
         }
-        if (isCheckForAccess) {
-            securityContextService.validateBusinessAccess(businessId);
-            if (employee.getStoreId() != null) {
-                securityContextService.validateStoreAccess(employee.getStoreId());
-            }
+        Long businessId = validateCreateScope(employee);
+        employee.setBusinessId(businessId);
+        RoleEntity role = resolveRole(employee.getRoleId());
+        if (role != null) {
+            roleDelegation.validate(businessId, role);
         }
         MembershipEntity membership = membershipRepository
                 .findByUserIdAndBusinessId(employee.getUserId(), businessId)
@@ -172,7 +169,12 @@ public class EmployeeService {
             membership.getProfile().setLeaveDate(null);
         }
 
-        applyRole(membership, employee.getRoleId());
+        if (!isNewMembership && role == null
+                && MembershipEntity.STATUS_ACTIVE.equalsIgnoreCase(membership.getStatus())
+                && !MembershipEntity.STATUS_ACTIVE.equalsIgnoreCase(previousStatus)) {
+            validateRetainedRoles(membership, businessId);
+        }
+        applyRole(membership, role);
         applyStoreScope(membership, employee.getStoreId());
         applyProfile(membership, employee);
 
@@ -196,22 +198,40 @@ public class EmployeeService {
 
         String previousStatus = membership.getStatus();
         Long previousBusinessId = membership.getBusinessId();
+        businessAuthorization.require(previousBusinessId, "user.update");
         Map<String, String> beforeProfile = MembershipHistoryService.withBusinessId(
                 MembershipHistoryService.snapshotProfile(membership.getProfile()), previousBusinessId);
 
-        if (updates.getBusinessId() != null
-                && !Objects.equals(updates.getBusinessId(), membership.getBusinessId())) {
-            securityContextService.validateBusinessAccess(updates.getBusinessId());
-            membership.setBusinessId(updates.getBusinessId());
+        Long destinationBusinessId = updates.getBusinessId() != null ? updates.getBusinessId() : previousBusinessId;
+        boolean businessChanged = !Objects.equals(destinationBusinessId, previousBusinessId);
+        if (businessChanged) {
+            securityContextService.validateBusinessAccess(destinationBusinessId);
+            businessAuthorization.require(destinationBusinessId, "user.update");
+        }
+        if (updates.getStoreId() != null) {
+            securityContextService.validateStoreAccess(updates.getStoreId());
+            validateStoreOwnership(updates.getStoreId(), destinationBusinessId);
+        } else if (businessChanged && membership.getStoreScopes() != null) {
+            for (Long assignedStoreId : membership.getStoreScopes()) {
+                securityContextService.validateStoreAccess(assignedStoreId);
+                validateStoreOwnership(assignedStoreId, destinationBusinessId);
+            }
+        }
+        RoleEntity role = resolveRole(updates.getRoleId());
+        if (role != null) {
+            roleDelegation.validate(destinationBusinessId, role);
+        } else if (businessChanged || (MembershipEntity.STATUS_ACTIVE.equalsIgnoreCase(updates.getStatus())
+                && !MembershipEntity.STATUS_ACTIVE.equalsIgnoreCase(previousStatus))) {
+            validateRetainedRoles(membership, destinationBusinessId);
+        }
+        if (businessChanged) {
+            membership.setBusinessId(destinationBusinessId);
         }
         if (updates.getStatus() != null && !updates.getStatus().isBlank()) {
             membership.setStatus(updates.getStatus());
         }
-        if (updates.getRoleId() != null) {
-            applyRole(membership, updates.getRoleId());
-        }
+        applyRole(membership, role);
         if (updates.getStoreId() != null) {
-            securityContextService.validateStoreAccess(updates.getStoreId());
             applyStoreScope(membership, updates.getStoreId());
         }
         applyProfile(membership, updates);
@@ -231,7 +251,12 @@ public class EmployeeService {
 
     @Transactional
     public void deleteEmployee(Long id) {
-        deactivateEmployee(id, null);
+        deleteEmployee(id, null);
+    }
+
+    @Transactional
+    public Employee deleteEmployee(Long id, String reason) {
+        return deactivateEmployee(id, reason, "user.delete");
     }
 
     @Transactional
@@ -241,9 +266,14 @@ public class EmployeeService {
 
     @Transactional
     public Employee deactivateEmployee(Long id, String reason) {
+        return deactivateEmployee(id, reason, "user.update");
+    }
+
+    private Employee deactivateEmployee(Long id, String reason, String permission) {
         MembershipEntity membership = membershipRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Employee (membership) not found: " + id));
         assertCanAccessMembership(membership);
+        businessAuthorization.require(membership.getBusinessId(), permission);
         String previousStatus = membership.getStatus();
         Long previousBusinessId = membership.getBusinessId();
         Map<String, String> beforeProfile = MembershipHistoryService.withBusinessId(
@@ -284,11 +314,15 @@ public class EmployeeService {
         MembershipEntity membership = membershipRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Employee (membership) not found: " + id));
         assertCanAccessMembership(membership);
+        businessAuthorization.require(membership.getBusinessId(), "user.update");
         String previousStatus = membership.getStatus();
         Long previousBusinessId = membership.getBusinessId();
         Map<String, String> beforeProfile = MembershipHistoryService.withBusinessId(
                 MembershipHistoryService.snapshotProfile(membership.getProfile()), previousBusinessId);
 
+        if (!MembershipEntity.STATUS_ACTIVE.equalsIgnoreCase(previousStatus)) {
+            validateRetainedRoles(membership, previousBusinessId);
+        }
         membership.setStatus(MembershipEntity.STATUS_ACTIVE);
         if (membership.getProfile() != null) {
             membership.getProfile().setLeaveDate(null);
@@ -354,9 +388,6 @@ public class EmployeeService {
     }
 
     private void assertCanAccessMembership(MembershipEntity m) {
-        if (securityContextService.isSystemAdmin()) {
-            return;
-        }
         if (m.getBusinessId() != null) {
             List<Long> businessIds = securityContextService.getAccessibleBusinessIds();
             if (businessIds == null || businessIds.contains(m.getBusinessId())) {
@@ -373,6 +404,35 @@ public class EmployeeService {
         throw new AccessDeniedException("You do not have access to membership: " + m.getId());
     }
 
+    @Transactional(readOnly = true)
+    public void authorizeProvisioning(Employee employee) {
+        Long businessId = validateCreateScope(employee);
+        RoleEntity role = resolveRole(employee.getRoleId());
+        if (role != null) {
+            roleDelegation.validate(businessId, role);
+        }
+    }
+
+    private Long validateCreateScope(Employee employee) {
+        Long businessId = resolveBusinessId(employee);
+        if (businessId == null) {
+            throw new IllegalArgumentException("businessId or storeId is required");
+        }
+        securityContextService.validateBusinessAccess(businessId);
+        businessAuthorization.require(businessId, "user.create");
+        if (employee.getStoreId() != null) {
+            securityContextService.validateStoreAccess(employee.getStoreId());
+            validateStoreOwnership(employee.getStoreId(), businessId);
+        }
+        return businessId;
+    }
+
+    private void validateRetainedRoles(MembershipEntity membership, Long businessId) {
+        if (membership.getRoles() != null) {
+            membership.getRoles().forEach(role -> roleDelegation.validate(businessId, role));
+        }
+    }
+
     private Long resolveBusinessId(Employee employee) {
         if (employee.getBusinessId() != null) {
             return employee.getBusinessId();
@@ -386,12 +446,21 @@ public class EmployeeService {
                 .orElse(null);
     }
 
-    private void applyRole(MembershipEntity membership, Long roleId) {
-        if (roleId == null) {
+    private void validateStoreOwnership(Long storeId, Long businessId) {
+        if (businessId == null || !storeRepository.existsByIdAndBusiness_Id(storeId, businessId)) {
+            throw new IllegalArgumentException("Assigned stores must belong to the employee business");
+        }
+    }
+
+    private RoleEntity resolveRole(Long roleId) {
+        return roleId == null ? null : roleRepository.findById(roleId)
+                .orElseThrow(() -> new IllegalArgumentException("Role not found: " + roleId));
+    }
+
+    private void applyRole(MembershipEntity membership, RoleEntity role) {
+        if (role == null) {
             return;
         }
-        RoleEntity role = roleRepository.findById(roleId)
-                .orElseThrow(() -> new IllegalArgumentException("Role not found: " + roleId));
         if (membership.getRoles() == null) {
             membership.setRoles(new HashSet<>());
         }

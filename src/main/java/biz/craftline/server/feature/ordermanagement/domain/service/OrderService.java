@@ -12,6 +12,7 @@ public interface OrderService {
     List<Order> getOrdersByCustomerId(Long customerId);
     Order getOrder(Long id);
     Order placeOrder(Order order);
+    Order recordCashReceipt(Long id, long amountReceivedMinor);
     Order updateOrder(Long id, Order order);
     void deleteOrder(Long id);
     void cancelOrder(Long id);

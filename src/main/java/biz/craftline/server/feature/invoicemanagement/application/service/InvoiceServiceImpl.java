@@ -1,13 +1,17 @@
 package biz.craftline.server.feature.invoicemanagement.application.service;
 
 
+import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.feature.businessstore.infra.entity.StoreEntity;
+import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
 import biz.craftline.server.feature.invoicemanagement.application.enums.InvoiceStatus;
 import biz.craftline.server.feature.invoicemanagement.domain.model.Invoice;
 import biz.craftline.server.feature.invoicemanagement.domain.service.InvoiceDomainService;
 import biz.craftline.server.feature.invoicemanagement.infra.entity.InvoiceEntity;
 import biz.craftline.server.feature.invoicemanagement.infra.entity.InvoiceItemEntity;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderEntity;
+import biz.craftline.server.feature.ordermanagement.application.enums.OrderStatus;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderItemEntity;
 import biz.craftline.server.feature.ordermanagement.infra.repository.OrderItemRepository;
 import biz.craftline.server.feature.ordermanagement.infra.repository.OrderRepository;
@@ -31,6 +35,8 @@ public class InvoiceServiceImpl implements InvoiceDomainService {
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final InvoicePdfService invoicePdfService;
+    private final StoreRepository storeRepository;
+    private final BusinessActionAuthorization businessAuthorization;
 
     @Override
     @Transactional
@@ -43,21 +49,33 @@ public class InvoiceServiceImpl implements InvoiceDomainService {
         }
         securityContextService.validateStoreAccess(storeId);
 
-        OrderEntity order = orderRepository.findById(orderId)
+        OrderEntity order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
         securityContextService.validateStoreAccess(order.getStoreId());
-        if (order.getStoreId() != null && !order.getStoreId().equals(storeId)) {
+        if (!storeId.equals(order.getStoreId())) {
             throw new AccessDeniedException("Order does not belong to store: " + storeId);
         }
+        Long businessId = storeRepository.findById(storeId)
+                .map(StoreEntity::getBusiness)
+                .map(business -> business.getId())
+                .orElseThrow(() -> new IllegalStateException("Invoice generation requires a store with an owning business"));
+        businessAuthorization.require(businessId, "invoice.create");
 
         // Idempotent: return existing non-void invoice for the order
-        Optional<InvoiceEntity> existing = invoiceRepository.findByOrderId(orderId);
+        Optional<InvoiceEntity> existing = findActiveInvoice(invoiceRepository.findByOrderIdOrderByIdDesc(orderId));
         if (existing.isPresent()) {
-            InvoiceEntity e = existing.get();
-            securityContextService.validateStoreAccess(e.getStoreId());
-            if (e.getStatus() != InvoiceStatus.VOID && e.getStatus() != InvoiceStatus.CANCELLED) {
-                return mapper.toDomain(e, invoiceItemRepository.findByInvoiceId(e.getId()));
+            InvoiceEntity invoice = existing.get();
+            securityContextService.validateStoreAccess(invoice.getStoreId());
+            if (!storeId.equals(invoice.getStoreId())) {
+                throw new AccessDeniedException("Invoice does not belong to store: " + storeId);
             }
+            return mapper.toDomain(invoice, invoiceItemRepository.findByInvoiceId(invoice.getId()));
+        }
+        if (!OrderStatus.COMPLETED.name().equals(order.getStatus())) {
+            throw new IllegalStateException("Complete the order before generating an invoice");
+        }
+        if (order.getPaymentInfo() == null || !order.getPaymentInfo().isPaidInFull(order.getTotalAmount())) {
+            throw new IllegalStateException("Record the full payment before generating an invoice");
         }
 
         InvoiceEntity entity = InvoiceEntity.builder()
@@ -84,10 +102,17 @@ public class InvoiceServiceImpl implements InvoiceDomainService {
 
     @Override
     public Optional<Invoice> findByOrderId(Long orderId) {
-        return invoiceRepository.findByOrderId(orderId).map(e -> {
+        List<InvoiceEntity> invoices = invoiceRepository.findByOrderIdOrderByIdDesc(orderId);
+        return findActiveInvoice(invoices).or(() -> invoices.stream().findFirst()).map(e -> {
             securityContextService.validateStoreAccess(e.getStoreId());
             return mapper.toDomain(e, invoiceItemRepository.findByInvoiceId(e.getId()));
         });
+    }
+
+    private Optional<InvoiceEntity> findActiveInvoice(List<InvoiceEntity> invoices) {
+        return invoices.stream()
+                .filter(invoice -> invoice.getStatus() != InvoiceStatus.VOID && invoice.getStatus() != InvoiceStatus.CANCELLED)
+                .findFirst();
     }
 
     @Override

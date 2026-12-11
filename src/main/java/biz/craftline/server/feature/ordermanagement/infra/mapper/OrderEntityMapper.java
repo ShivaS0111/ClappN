@@ -72,6 +72,7 @@ public class OrderEntityMapper {
                 .billDiscountType(e.getBillDiscountType())
                 .couponCode(e.getCouponCode())
                 .notes(e.getNotes())
+                .paymentInfo(PaymentInfoEntityMapper.toModel(e.getPaymentInfo()))
                 .items(items.stream().map(it -> OrderItem.builder()
                         .id(it.getId())
                         .itemType(it.getItemType())

@@ -71,15 +71,19 @@ public class UserScopeResolver {
 
         log.trace("[4-UserScopeResolver] UNRESTRICTED: {}", unrestricted);
 
-        // Memberships relevant to this request (optional active business / store filter for roles)
+        Long workspaceBusinessId = resolveWorkspaceBusiness(activeStoreId, activeBusinessId);
+
+        // A store-only selection also narrows the membership permissions to its owning business.
         List<MembershipEntity> roleMemberships = memberships;
-        if (!unrestricted && activeBusinessId != null) {
+        if (!unrestricted && workspaceBusinessId != null) {
             roleMemberships = memberships.stream()
-                    .filter(m -> Objects.equals(m.getBusinessId(), activeBusinessId))
+                    .filter(m -> Objects.equals(m.getBusinessId(), workspaceBusinessId))
                     .toList();
             if (roleMemberships.isEmpty()) {
-                log.error("[4-UserScopeResolver] ERROR: No memberships for business: {}", activeBusinessId);
-                throw new AccessDeniedException("You do not have access to business: " + activeBusinessId);
+                throw new AccessDeniedException("You do not have access to business: " + workspaceBusinessId);
+            }
+            if (activeStoreId != null && roleMemberships.stream().noneMatch(m -> grantsStore(m, activeStoreId))) {
+                throw new AccessDeniedException("You do not have access to store: " + activeStoreId);
             }
         }
 
@@ -117,14 +121,9 @@ public class UserScopeResolver {
             Set<Long> storeIds = new HashSet<>();
             for (MembershipEntity m : memberships) {
                 Set<Long> scopes = m.getStoreScopes() != null ? m.getStoreScopes() : Set.of();
-                boolean businessLevel = m.getRoles() != null && m.getRoles().stream()
-                        .map(RoleEntity::getName)
-                        .filter(Objects::nonNull)
-                        .anyMatch(BUSINESS_LEVEL_ROLES::contains);
-
                 if (!scopes.isEmpty()) {
                     storeIds.addAll(scopes);
-                } else if (businessLevel) {
+                } else if (isBusinessLevel(m)) {
                     storeIds.addAll(
                             storeRepository.findByBusinessId(m.getBusinessId()).stream()
                                     .map(StoreEntity::getId)
@@ -135,26 +134,14 @@ public class UserScopeResolver {
             accessibleStoreIds = storeIds.stream().distinct().toList();
         }
 
-        if (activeStoreId != null && !unrestricted) {
-            if (accessibleStoreIds == null || !accessibleStoreIds.contains(activeStoreId)) {
-                throw new AccessDeniedException("You do not have access to store: " + activeStoreId);
-            }
-        }
-
-        if (activeBusinessId != null && !unrestricted) {
-            if (accessibleBusinessIds == null || !accessibleBusinessIds.contains(activeBusinessId)) {
-                throw new AccessDeniedException("You do not have access to business: " + activeBusinessId);
-            }
-        }
-
         List<Long> effectiveStoreIds = accessibleStoreIds;
         List<Long> effectiveBusinessIds = accessibleBusinessIds;
 
         if (!unrestricted) {
             if (activeStoreId != null) {
                 effectiveStoreIds = List.of(activeStoreId);
-            } else if (activeBusinessId != null && accessibleStoreIds != null) {
-                Set<Long> storesInBusiness = storeRepository.findByBusinessId(activeBusinessId).stream()
+            } else if (workspaceBusinessId != null) {
+                Set<Long> storesInBusiness = storeRepository.findByBusinessId(workspaceBusinessId).stream()
                         .map(StoreEntity::getId)
                         .collect(Collectors.toSet());
                 effectiveStoreIds = accessibleStoreIds.stream()
@@ -162,8 +149,8 @@ public class UserScopeResolver {
                         .toList();
             }
 
-            if (activeBusinessId != null) {
-                effectiveBusinessIds = List.of(activeBusinessId);
+            if (workspaceBusinessId != null) {
+                effectiveBusinessIds = List.of(workspaceBusinessId);
             }
         }
 
@@ -180,9 +167,35 @@ public class UserScopeResolver {
                 .effectiveStoreIds(effectiveStoreIds)
                 .effectiveBusinessIds(effectiveBusinessIds)
                 .activeStoreId(activeStoreId)
-                .activeBusinessId(activeBusinessId)
+                .activeBusinessId(workspaceBusinessId)
                 .unrestricted(unrestricted)
                 .build();
+    }
+
+    private Long resolveWorkspaceBusiness(Long storeId, Long businessId) {
+        if (storeId == null) {
+            return businessId;
+        }
+        Long owningBusinessId = storeRepository.findById(storeId)
+                .map(StoreEntity::getBusiness)
+                .map(business -> business.getId())
+                .orElseThrow(() -> new AccessDeniedException("Selected store has no business"));
+        if (businessId != null && !businessId.equals(owningBusinessId)) {
+            throw new AccessDeniedException("Selected store does not belong to the selected business");
+        }
+        return owningBusinessId;
+    }
+
+    private boolean grantsStore(MembershipEntity membership, Long storeId) {
+        Set<Long> scopes = membership.getStoreScopes();
+        return scopes == null || scopes.isEmpty() ? isBusinessLevel(membership) : scopes.contains(storeId);
+    }
+
+    private boolean isBusinessLevel(MembershipEntity membership) {
+        return membership.getRoles() != null && membership.getRoles().stream()
+                .map(RoleEntity::getName)
+                .filter(Objects::nonNull)
+                .anyMatch(BUSINESS_LEVEL_ROLES::contains);
     }
 
     private Set<String> buildPermissions(UserEntity user, List<MembershipEntity> memberships) {

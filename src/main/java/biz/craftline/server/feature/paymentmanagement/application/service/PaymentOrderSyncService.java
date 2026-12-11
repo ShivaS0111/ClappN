@@ -26,7 +26,7 @@ public class PaymentOrderSyncService {
         }
         try {
             Long orderId = Long.parseLong(tx.getOrderId().trim());
-            orderRepository.findById(orderId).ifPresent(order -> apply(order, tx, paymentStatus));
+            orderRepository.findByIdForUpdate(orderId).ifPresent(order -> apply(order, tx, paymentStatus));
         } catch (NumberFormatException e) {
             log.warn("Invalid orderId on payment tx: {}", tx.getOrderId());
         }
@@ -34,6 +34,9 @@ public class PaymentOrderSyncService {
 
     private void apply(OrderEntity order, PaymentTransaction tx, String paymentStatus) {
         PaymentInfoEntity info = order.getPaymentInfo();
+        if (info != null && info.isCash()) {
+            return;
+        }
         if (info == null) {
             info = new PaymentInfoEntity();
             order.setPaymentInfo(info);

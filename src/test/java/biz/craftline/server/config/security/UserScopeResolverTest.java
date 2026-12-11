@@ -1,5 +1,6 @@
 package biz.craftline.server.config.security;
 
+import biz.craftline.server.feature.businessstore.infra.entity.BusinessEntity;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreEntity;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
 import biz.craftline.server.feature.membership.infra.entity.MembershipEntity;
@@ -15,6 +16,8 @@ import biz.craftline.server.feature.usermanagement.infra.repository.UserReposito
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -27,7 +30,6 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
@@ -65,6 +67,11 @@ class UserScopeResolverTest {
         return role;
     }
 
+    private void storeBelongsTo(long storeId, long businessId) {
+        when(storeRepository.findById(storeId)).thenReturn(Optional.of(StoreEntity.builder()
+                .id(storeId).business(BusinessEntity.builder().id(businessId).build()).build()));
+    }
+
     @Test
     void resolve_throwsWhenUserNotFound() {
         when(userRepository.findByEmailWithRolesAndPermissions("missing@test.com")).thenReturn(Optional.empty());
@@ -82,6 +89,7 @@ class UserScopeResolverTest {
         when(allowedPermissionRepository.findByUserId(5L)).thenReturn(List.of());
         when(deniedPermissionRepository.findByUserId(5L)).thenReturn(List.of());
 
+        storeBelongsTo(999L, 888L);
         UserScopeContext ctx = resolver.resolve("user@test.com", 999L, 888L);
 
         assertTrue(ctx.isUnrestricted());
@@ -111,6 +119,7 @@ class UserScopeResolverTest {
         when(allowedPermissionRepository.findByUserId(5L)).thenReturn(List.of());
         when(deniedPermissionRepository.findByUserId(5L)).thenReturn(List.of());
 
+        storeBelongsTo(1L, 10L);
         UserScopeContext ctx = resolver.resolve("user@test.com", 1L, 10L);
 
         assertFalse(ctx.isUnrestricted());
@@ -206,11 +215,53 @@ class UserScopeResolverTest {
         when(userRepository.findByEmailWithRolesAndPermissions("user@test.com")).thenReturn(Optional.of(user));
         when(membershipRepository.findByUserIdAndStatus(5L, MembershipEntity.STATUS_ACTIVE))
                 .thenReturn(List.of(membership));
-        when(allowedPermissionRepository.findByUserId(5L)).thenReturn(List.of());
-        when(deniedPermissionRepository.findByUserId(5L)).thenReturn(List.of());
+        storeBelongsTo(99L, 10L);
 
         assertThrows(AccessDeniedException.class,
                 () -> resolver.resolve("user@test.com", 99L, null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsStoreAndBusinessMismatchEvenWhenBothAreAccessible(boolean admin) {
+        if (admin) user.getRoles().add(role("SYSTEM_ADMIN"));
+        when(userRepository.findByEmailWithRolesAndPermissions("user@test.com")).thenReturn(Optional.of(user));
+        when(membershipRepository.findByUserIdAndStatus(5L, MembershipEntity.STATUS_ACTIVE)).thenReturn(List.of(
+                MembershipEntity.builder().businessId(10L).storeScopes(Set.of(1L)).build(),
+                MembershipEntity.builder().businessId(20L).storeScopes(Set.of(2L)).build()));
+        storeBelongsTo(2L, 20L);
+
+        assertThrows(AccessDeniedException.class, () -> resolver.resolve("user@test.com", 2L, 10L));
+    }
+
+    @Test
+    void storeOnlyScopesMembershipPermissionsToOwningBusiness() {
+        when(userRepository.findByEmailWithRolesAndPermissions("user@test.com")).thenReturn(Optional.of(user));
+        when(membershipRepository.findByUserIdAndStatus(5L, MembershipEntity.STATUS_ACTIVE)).thenReturn(List.of(
+                MembershipEntity.builder().businessId(10L).storeScopes(Set.of(1L))
+                        .roles(Set.of(role("BUSINESS_OWNER", "user.create"))).build(),
+                MembershipEntity.builder().businessId(20L).storeScopes(Set.of(2L))
+                        .roles(Set.of(role("CASHIER", "order.create"))).build()));
+        storeBelongsTo(2L, 20L);
+
+        UserScopeContext context = resolver.resolve("user@test.com", 2L, null);
+
+        assertEquals(20L, context.getActiveBusinessId());
+        assertEquals(List.of(20L), context.getEffectiveBusinessIds());
+        assertEquals(List.of(2L), context.getEffectiveStoreIds());
+        assertEquals(Set.of(1L, 2L), Set.copyOf(context.getAccessibleStoreIds()));
+        assertEquals(Set.of("order.create"), context.getPermissions());
+    }
+
+    @Test
+    void legacyStoreAssignmentInOtherBusinessDoesNotAuthorizeSelectedStore() {
+        when(userRepository.findByEmailWithRolesAndPermissions("user@test.com")).thenReturn(Optional.of(user));
+        when(membershipRepository.findByUserIdAndStatus(5L, MembershipEntity.STATUS_ACTIVE)).thenReturn(List.of(
+                MembershipEntity.builder().businessId(10L).storeScopes(Set.of(2L)).build(),
+                MembershipEntity.builder().businessId(20L).storeScopes(Set.of(3L)).build()));
+        storeBelongsTo(2L, 20L);
+
+        assertThrows(AccessDeniedException.class, () -> resolver.resolve("user@test.com", 2L, null));
     }
 
     @Test

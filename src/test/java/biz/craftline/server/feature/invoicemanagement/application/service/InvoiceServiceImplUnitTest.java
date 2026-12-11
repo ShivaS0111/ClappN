@@ -1,9 +1,12 @@
 package biz.craftline.server.feature.invoicemanagement.application.service;
 
+import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.feature.businessstore.infra.entity.BusinessEntity;
+import biz.craftline.server.feature.businessstore.infra.entity.StoreEntity;
+import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
 import biz.craftline.server.feature.invoicemanagement.application.enums.InvoiceStatus;
 import biz.craftline.server.feature.invoicemanagement.domain.model.Invoice;
-import biz.craftline.server.feature.invoicemanagement.domain.model.InvoiceItem;
 import biz.craftline.server.feature.invoicemanagement.infra.entity.InvoiceEntity;
 import biz.craftline.server.feature.invoicemanagement.infra.entity.InvoiceItemEntity;
 import biz.craftline.server.feature.invoicemanagement.infra.mapper.InvoiceEntityMapper;
@@ -13,6 +16,7 @@ import biz.craftline.server.feature.ordermanagement.infra.entity.OrderEntity;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderItemEntity;
 import biz.craftline.server.feature.ordermanagement.infra.repository.OrderItemRepository;
 import biz.craftline.server.feature.ordermanagement.infra.repository.OrderRepository;
+import biz.craftline.server.feature.paymentmanagement.infra.entity.PaymentInfoEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,7 +25,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -39,6 +42,8 @@ class InvoiceServiceImplUnitTest {
     @Mock private OrderRepository orderRepository;
     @Mock private OrderItemRepository orderItemRepository;
     @Mock private InvoicePdfService invoicePdfService;
+    @Mock private StoreRepository storeRepository;
+    @Mock private BusinessActionAuthorization businessAuthorization;
 
     @InjectMocks
     private InvoiceServiceImpl invoiceService;
@@ -60,11 +65,7 @@ class InvoiceServiceImplUnitTest {
 
     @Test
     void generate_success() {
-        OrderEntity order = new OrderEntity();
-        order.setId(10L);
-        order.setStoreId(1L);
-        order.setTotalAmount(BigDecimal.TEN);
-        when(orderRepository.findById(10L)).thenReturn(Optional.of(order));
+        orderForInvoice("COMPLETED", "PAID", 10.0);
 
         InvoiceEntity saved = InvoiceEntity.builder().id(5L).orderId(10L).storeId(1L)
                 .totalAmount(BigDecimal.TEN).status(InvoiceStatus.GENERATED).build();
@@ -83,13 +84,65 @@ class InvoiceServiceImplUnitTest {
 
         Invoice result = invoiceService.generate(10L, 1L);
         assertEquals(5L, result.getId());
+        verify(businessAuthorization).require(3L, "invoice.create");
         verify(invoiceItemRepository).save(any(InvoiceItemEntity.class));
+    }
+
+    @Test
+    void generateRejectsPaymentBeforeCompletion() {
+        orderForInvoice("BLOCKED", "PAID", 10.0);
+
+        assertThrows(IllegalStateException.class, () -> invoiceService.generate(10L, 1L));
+        verify(invoiceRepository, never()).save(any());
+        verifyNoInteractions(invoiceItemRepository);
+    }
+
+    @Test
+    void generateRejectsIncompletePaymentAfterCompletion() {
+        OrderEntity order = orderForInvoice("COMPLETED", "PENDING", null);
+        assertThrows(IllegalStateException.class, () -> invoiceService.generate(10L, 1L));
+
+        order.getPaymentInfo().setStatus("PAID");
+        order.getPaymentInfo().setAmount(9.99);
+        assertThrows(IllegalStateException.class, () -> invoiceService.generate(10L, 1L));
+        verify(invoiceRepository, never()).save(any());
+        verifyNoInteractions(invoiceItemRepository);
+    }
+
+    @Test
+    void generateReusesActiveInvoiceWhenOrderHasOlderVoidedInvoices() {
+        orderForInvoice("COMPLETED", "PAID", 10.0);
+        InvoiceEntity active = InvoiceEntity.builder().id(5L).storeId(1L).status(InvoiceStatus.GENERATED).build();
+        InvoiceEntity voided = InvoiceEntity.builder().id(4L).storeId(1L).status(InvoiceStatus.VOID).build();
+        when(invoiceRepository.findByOrderIdOrderByIdDesc(10L)).thenReturn(List.of(active, voided));
+        Invoice domain = Invoice.builder().id(5L).build();
+        when(mapper.toDomain(eq(active), anyList())).thenReturn(domain);
+
+        assertSame(domain, invoiceService.generate(10L, 1L));
+        verify(invoiceRepository, never()).save(any());
+    }
+
+    private OrderEntity orderForInvoice(String status, String paymentStatus, Double paid) {
+        PaymentInfoEntity payment = new PaymentInfoEntity();
+        payment.setPaymentMethod("CASH");
+        payment.setStatus(paymentStatus);
+        payment.setAmount(paid);
+        OrderEntity order = new OrderEntity();
+        order.setId(10L);
+        order.setStoreId(1L);
+        order.setTotalAmount(BigDecimal.TEN);
+        order.setStatus(status);
+        order.setPaymentInfo(payment);
+        when(orderRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(order));
+        when(storeRepository.findById(1L)).thenReturn(Optional.of(StoreEntity.builder()
+                .business(BusinessEntity.builder().id(3L).build()).build()));
+        return order;
     }
 
     @Test
     void findByOrderId_present() {
         InvoiceEntity e = InvoiceEntity.builder().id(1L).orderId(10L).storeId(2L).build();
-        when(invoiceRepository.findByOrderId(10L)).thenReturn(Optional.of(e));
+        when(invoiceRepository.findByOrderIdOrderByIdDesc(10L)).thenReturn(List.of(e));
         when(invoiceItemRepository.findByInvoiceId(1L)).thenReturn(List.of());
         Invoice domain = Invoice.builder().id(1L).build();
         when(mapper.toDomain(eq(e), anyList())).thenReturn(domain);
@@ -106,13 +159,13 @@ class InvoiceServiceImplUnitTest {
 
     @Test
     void generate_orderNotFound() {
-        when(orderRepository.findById(10L)).thenReturn(Optional.empty());
+        when(orderRepository.findByIdForUpdate(10L)).thenReturn(Optional.empty());
         assertThrows(IllegalArgumentException.class, () -> invoiceService.generate(10L, 1L));
     }
 
     @Test
     void findByOrderId_empty() {
-        when(invoiceRepository.findByOrderId(10L)).thenReturn(Optional.empty());
+        when(invoiceRepository.findByOrderIdOrderByIdDesc(10L)).thenReturn(List.of());
         assertTrue(invoiceService.findByOrderId(10L).isEmpty());
     }
 

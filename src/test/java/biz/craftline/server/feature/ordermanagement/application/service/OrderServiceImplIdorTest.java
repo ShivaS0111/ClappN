@@ -73,7 +73,7 @@ class OrderServiceImplIdorTest {
         OrderEntity entity = new OrderEntity();
         entity.setId(3L);
         entity.setStoreId(88L);
-        when(repository.findById(3L)).thenReturn(Optional.of(entity));
+        when(repository.findByIdForUpdate(3L)).thenReturn(Optional.of(entity));
         doThrow(new AccessDeniedException("denied"))
                 .when(securityContextService).validateStoreAccess(88L);
 

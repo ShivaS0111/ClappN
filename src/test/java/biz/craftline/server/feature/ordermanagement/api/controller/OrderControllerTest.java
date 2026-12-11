@@ -4,9 +4,11 @@ import biz.craftline.server.feature.businessstore.api.mapper.StoreDTOMapper;
 import biz.craftline.server.feature.businessstore.domain.service.StoreService;
 import biz.craftline.server.feature.customermanagement.api.mapper.CustomerDTOMapper;
 import biz.craftline.server.feature.customermanagement.domain.service.CustomerService;
+import biz.craftline.server.feature.ordermanagement.api.dto.CashReceiptRequest;
 import biz.craftline.server.feature.ordermanagement.api.dto.OrderDTO;
 import biz.craftline.server.feature.ordermanagement.domain.model.Order;
 import biz.craftline.server.feature.ordermanagement.domain.service.OrderService;
+import biz.craftline.server.feature.paymentmanagement.domain.model.PaymentInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -84,15 +86,31 @@ class OrderControllerTest {
     }
 
     @Test
+    void recordCashReceiptReturnsSavedPaymentState() {
+        PaymentInfo payment = new PaymentInfo();
+        payment.setPaymentMethod("CASH");
+        payment.setPaymentStatus("PAID");
+        payment.setStatus("PAID");
+        payment.setAmount(12.45);
+        Order order = Order.builder().id(1L).status("BLOCKED").paymentInfo(payment).build();
+        when(orderService.recordCashReceipt(1L, 2000L)).thenReturn(order);
+
+        OrderDTO result = controller.recordCashReceipt(1L, new CashReceiptRequest(2000L)).getBody().getData();
+
+        assertEquals("BLOCKED", result.getStatus());
+        assertEquals("PAID", result.getPaymentInfo().getPaymentStatus());
+        assertEquals(12.45, result.getPaymentInfo().getAmount());
+    }
+
+    @Test
     void updateOrderStatus() {
-        when(orderService.getOrder(1L)).thenReturn(null);
+        when(orderService.updateOrderStatus(1L, "SHIPPED")).thenReturn(null);
         assertNull(controller.updateOrderStatus(1L, "SHIPPED").getBody().getData());
 
         Order order = new Order();
         order.setId(1L);
         order.setStoreId(1L);
-        when(orderService.getOrder(2L)).thenReturn(order);
-        when(orderService.updateOrder(2L, order)).thenReturn(order);
+        when(orderService.updateOrderStatus(2L, "SHIPPED")).thenReturn(order);
         assertNotNull(controller.updateOrderStatus(2L, "SHIPPED").getBody().getData());
     }
 }

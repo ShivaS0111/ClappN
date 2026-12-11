@@ -44,7 +44,7 @@ class InvoiceServiceImplIdorTest {
         order.setId(10L);
         order.setStoreId(2L);
         order.setTotalAmount(BigDecimal.ONE);
-        when(orderRepository.findById(10L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(order));
 
         AccessDeniedException ex = assertThrows(AccessDeniedException.class,
                 () -> invoiceService.generate(10L, 1L));
@@ -58,6 +58,6 @@ class InvoiceServiceImplIdorTest {
                 .when(securityContextService).validateStoreAccess(1L);
 
         assertThrows(AccessDeniedException.class, () -> invoiceService.generate(10L, 1L));
-        verify(orderRepository, never()).findById(anyLong());
+        verify(orderRepository, never()).findByIdForUpdate(anyLong());
     }
 }

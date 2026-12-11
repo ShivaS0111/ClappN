@@ -61,6 +61,7 @@ class OrderItemServiceImplTest {
         item.setPrice(5.0);
         OrderItemEntity saved = itemEntity(1L, 1L);
         when(repository.save(any())).thenReturn(saved);
+        when(securityContextService.isSystemAdmin()).thenReturn(true);
 
         assertNotNull(service.addOrderItem(item));
 

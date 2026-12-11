@@ -11,9 +11,7 @@ import biz.craftline.server.feature.businessstore.api.mapper.StoreOfferedService
 import biz.craftline.server.feature.businessstore.api.request.AddNewStoreRequest;
 import biz.craftline.server.feature.businessstore.api.request.SearchRequest;
 import biz.craftline.server.feature.businessstore.api.request.StatusUpdateRequest;
-import biz.craftline.server.feature.businessstore.domain.model.Business;
 import biz.craftline.server.feature.businessstore.domain.model.Store;
-import biz.craftline.server.feature.businessstore.domain.service.BusinessEntityService;
 import biz.craftline.server.feature.businessstore.domain.service.ProductsOfferedByStoreService;
 import biz.craftline.server.feature.businessstore.domain.service.ServicesOfferedByStoreService;
 import biz.craftline.server.feature.businessstore.domain.service.StoreService;
@@ -27,6 +25,7 @@ import biz.craftline.server.feature.ordermanagement.domain.service.OrderService;
 import biz.craftline.server.util.APIResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,7 +52,6 @@ public class StoreController {
 
     private final StoreDTOMapper mapper;
     private final StoreService service;
-    private final BusinessEntityService businessService;
     private final EmployeeService employeeService;
     private final CustomerService customerService;
     private final OrderService orderService;
@@ -64,7 +62,6 @@ public class StoreController {
     private final StoreInventoryService storeInventoryService;
 
     public StoreController(StoreDTOMapper mapper, StoreService service,
-                           BusinessEntityService businessService,
                            EmployeeService employeeService,
                            CustomerService customerService,
                            OrderService orderService,
@@ -75,7 +72,6 @@ public class StoreController {
                            StoreInventoryService storeInventoryService) {
         this.mapper = mapper;
         this.service = service;
-        this.businessService = businessService;
         this.employeeService = employeeService;
         this.customerService = customerService;
         this.orderService = orderService;
@@ -220,14 +216,8 @@ public class StoreController {
     @ApiResponse(responseCode = "201", description = "Store created successfully.")
     @PostMapping
     @RequirePermission("store.create")
-    public ResponseEntity<APIResponse<StoreDTO>> addStore(@RequestBody AddNewStoreRequest request) {
-        Business business = null;
-        if (request.getBusinessId() != null) {
-            business = businessService.findById(request.getBusinessId()).orElseThrow(() -> new RuntimeException("Business not found"));
-        }
-        Store store = mapper.toDomain(request);
-        store.setBusiness(business);
-        Store savedStore = service.save(store);
+    public ResponseEntity<APIResponse<StoreDTO>> addStore(@Valid @RequestBody AddNewStoreRequest request) {
+        Store savedStore = service.save(mapper.toDomain(request));
         return APIResponse.success(
                 mapper.toDTO(savedStore),
                 "Store created successfully",
@@ -250,16 +240,9 @@ public class StoreController {
             return APIResponse.error("Store not found", HttpStatus.NOT_FOUND);
         }
 
-        // Get business if provided
-        Business business = null;
-        if (request.getBusinessId() != null) {
-            business = businessService.findById(request.getBusinessId()).orElse(null);
-        }
-
         // Update store fields
         Store storeToUpdate = mapper.toDomain(request);
         storeToUpdate.setId(id);
-        storeToUpdate.setBusiness(business);
         
         Store updatedStore = service.save(storeToUpdate);
         return APIResponse.success(

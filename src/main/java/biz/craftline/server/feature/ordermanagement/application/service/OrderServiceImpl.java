@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.ordermanagement.application.service;
 
+import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreEntity;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
@@ -16,13 +17,17 @@ import biz.craftline.server.feature.ordermanagement.domain.service.OrderService;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderAllocatedLotEntity;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderEntity;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderItemEntity;
+import biz.craftline.server.feature.ordermanagement.infra.mapper.DeliveryInfoEntityMapper;
 import biz.craftline.server.feature.ordermanagement.infra.mapper.OrderEntityMapper;
 import biz.craftline.server.feature.ordermanagement.infra.mapper.OrderItemEntityMapper;
 import biz.craftline.server.feature.ordermanagement.infra.repository.OrderAllocatedLotRepository;
 import biz.craftline.server.feature.ordermanagement.infra.repository.OrderItemRepository;
 import biz.craftline.server.feature.ordermanagement.infra.repository.OrderRepository;
+import biz.craftline.server.feature.paymentmanagement.infra.entity.PaymentInfoEntity;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +52,7 @@ public class OrderServiceImpl implements OrderService {
     private final OrderCatalogPriceResolver orderCatalogPriceResolver;
     private final PromotionService promotionService;
     private final StoreRepository storeRepository;
+    private final BusinessActionAuthorization businessAuthorization;
 
     /**
      * Global fallback when place-order / store / business do not configure the flag.
@@ -107,6 +113,8 @@ public class OrderServiceImpl implements OrderService {
 
     public Order placeOrder1(Order order) {
         OrderEntity entity = OrderEntityMapper.toEntity(order);
+        entity.setId(null);
+        entity.setPaymentInfo(pendingTender(order));
         OrderEntity saved = repository.save(entity);
         return OrderEntityMapper.toModel(saved);
     }
@@ -118,6 +126,10 @@ public class OrderServiceImpl implements OrderService {
         // basic validation
         if (request.getItems() == null || request.getItems().isEmpty()) {
             throw new IllegalArgumentException("Order must have items");
+        }
+        PaymentInfoEntity tender = pendingTender(request);
+        if (tender != null && tender.isCash() && request.getStoreId() == null) {
+            throw new IllegalArgumentException("Cash orders require a store");
         }
 
         // Capture client-claimed discounts for verification (FE may show/apply for display).
@@ -193,10 +205,14 @@ public class OrderServiceImpl implements OrderService {
         request.setBillDiscountType(resolved.billDiscountType);
         request.setTotalDiscount(resolved.totalDiscount.doubleValue());
         request.setCouponCode(resolved.couponCode);
-        request.setTotalAmount(resolved.payable.doubleValue());
+        BigDecimal payable = tender != null && tender.isCash()
+                ? resolved.payable.setScale(2, RoundingMode.HALF_UP) : resolved.payable;
+        request.setTotalAmount(payable.doubleValue());
 
         // persist order entity (without items first to avoid cascade issues)
         var entity = OrderEntityMapper.toEntity(request);
+        entity.setId(null);
+        entity.setPaymentInfo(tender);
         entity.setItems(null); // detach items — we save them manually below
         entity.setStatus(OrderStatus.CREATED.toString());
         if (entity.getOrderDate() == null) {
@@ -210,12 +226,13 @@ public class OrderServiceImpl implements OrderService {
         entity.setBillDiscountType(resolved.billDiscountType);
         entity.setTotalDiscount(resolved.totalDiscount);
         entity.setCouponCode(resolved.couponCode);
-        entity.setTotalAmount(resolved.payable);
+        entity.setTotalAmount(payable);
         var saved = repository.save(entity);
 
         for (int i = 0; i < request.getItems().size(); i++) {
             var it = request.getItems().get(i);
             var itemEnt = OrderItemEntityMapper.toEntity(it);
+            itemEnt.setId(null);
             itemEnt.setOrder(saved);
             itemEnt.setPrice(it.getPrice());
             itemEnt.setDiscountAmount(it.getDiscountAmount());
@@ -247,17 +264,86 @@ public class OrderServiceImpl implements OrderService {
         return OrderEntityMapper.toDomain(saved, orderItemRepository.findByOrder_Id(saved.getId()));
     }
 
+    private PaymentInfoEntity pendingTender(Order order) {
+        if (order.getPaymentInfo() == null || order.getPaymentInfo().getPaymentMethod() == null
+                || order.getPaymentInfo().getPaymentMethod().isBlank()) {
+            return null;
+        }
+        PaymentInfoEntity tender = new PaymentInfoEntity();
+        tender.setPaymentMethod(order.getPaymentInfo().getPaymentMethod().trim());
+        tender.setStatus("PENDING");
+        return tender;
+    }
+
+    @Override
+    @Transactional
+    public Order recordCashReceipt(Long id, long amountReceivedMinor) {
+        if (amountReceivedMinor < 0) {
+            throw new IllegalArgumentException("Cash received cannot be negative");
+        }
+        OrderEntity order = repository.findByIdForUpdate(id)
+                .orElseThrow(() -> new EntityNotFoundException("Order not found: " + id));
+        Long storeId = order.getStoreId();
+        if (storeId == null) {
+            throw new IllegalStateException("Cash receipts require an order with a store");
+        }
+        securityContextService.validateStoreAccess(storeId);
+        businessAuthorization.require(requireOrderBusiness(storeId), "payment.create");
+
+        PaymentInfoEntity tender = order.getPaymentInfo();
+        if (tender == null || !tender.isCash() || OrderStatus.CANCELLED.name().equals(order.getStatus())) {
+            throw new IllegalStateException("This order cannot accept a cash receipt");
+        }
+        BigDecimal savedTotal = order.getTotalAmount();
+        if (savedTotal == null || savedTotal.signum() < 0) {
+            throw new IllegalStateException("Order has no valid payable total");
+        }
+        BigDecimal total = savedTotal.setScale(2, RoundingMode.HALF_UP);
+        if (BigDecimal.valueOf(amountReceivedMinor, 2).compareTo(total) < 0) {
+            throw new IllegalArgumentException("Cash received is less than the saved order total");
+        }
+        String paymentStatus = tender.getStatus();
+        if (tender.isPaidInFull(total)) {
+            return OrderEntityMapper.toModel(order);
+        }
+        if (paymentStatus != null && !paymentStatus.isBlank() && !"PENDING".equalsIgnoreCase(paymentStatus)) {
+            throw new IllegalStateException("Cash receipt cannot be recorded in payment status: " + paymentStatus);
+        }
+        if (!OrderStatus.BLOCKED.name().equals(order.getStatus())
+                && !OrderStatus.CONFIRMED.name().equals(order.getStatus())) {
+            throw new IllegalStateException("Cash receipt cannot be recorded in order status: " + order.getStatus());
+        }
+        tender.setAmount(total.doubleValue());
+        tender.setStatus("PAID");
+        return OrderEntityMapper.toModel(order);
+    }
+
     @Override
     @Transactional
     public Order updateOrder(Long id, Order order) {
-        OrderEntity existing = repository.findById(id).orElse(null);
+        OrderEntity existing = repository.findByIdForUpdate(id).orElse(null);
         if (existing == null) return null;
         securityContextService.validateStoreAccess(existing.getStoreId());
         if (order.getStoreId() != null) {
             securityContextService.validateStoreAccess(order.getStoreId());
         }
+        if (isCashOrder(existing)) {
+            if (order.getStoreId() != null && !order.getStoreId().equals(existing.getStoreId())) {
+                throw new IllegalArgumentException("A cash order cannot be moved to another store");
+            }
+            if (order.getStatus() != null && !order.getStatus().equals(existing.getStatus())) {
+                throw new IllegalArgumentException("Use order lifecycle actions to change cash order status");
+            }
+            existing.setCustomerId(order.getCustomerId());
+            existing.setNotes(order.getNotes());
+            if (order.getDeliveryInfo() != null) {
+                existing.setDeliveryInfo(DeliveryInfoEntityMapper.toEntity(order.getDeliveryInfo()));
+            }
+            return OrderEntityMapper.toModel(existing);
+        }
         OrderEntity entity = OrderEntityMapper.toEntity(order);
         entity.setId(id);
+        entity.setPaymentInfo(existing.getPaymentInfo());
         if (entity.getStoreId() == null) {
             entity.setStoreId(existing.getStoreId());
         }
@@ -266,9 +352,11 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    @Transactional
     public void deleteOrder(Long id) {
-        repository.findById(id).ifPresentOrElse(entity -> {
+        repository.findByIdForUpdate(id).ifPresentOrElse(entity -> {
             securityContextService.validateStoreAccess(entity.getStoreId());
+            rejectPaidCashReversal(entity);
             repository.deleteById(id);
         }, () -> {
             // no-op if missing
@@ -284,9 +372,10 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     public void cancelOrder(Long id) {
-        OrderEntity entity = repository.findById(id)
+        OrderEntity entity = repository.findByIdForUpdate(id)
                 .orElseThrow(() -> new IllegalArgumentException("Order not found: " + id));
         securityContextService.validateStoreAccess(entity.getStoreId());
+        rejectPaidCashReversal(entity);
         String status = entity.getStatus() != null ? entity.getStatus() : "";
         if (OrderStatus.CANCELLED.name().equals(status) || OrderStatus.COMPLETED.name().equals(status)) {
             throw new IllegalStateException("Cannot cancel order in status: " + status);
@@ -302,12 +391,24 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     public void completeOrder(Long id) {
-        OrderEntity entity = repository.findById(id)
+        boolean canUpdate = securityContextService.hasPermission("order.update");
+        if (!canUpdate && !securityContextService.hasPermission("order.complete")) {
+            throw new AccessDeniedException("Order completion permission is required");
+        }
+        OrderEntity entity = repository.findByIdForUpdate(id)
                 .orElseThrow(() -> new IllegalArgumentException("Order not found: " + id));
         securityContextService.validateStoreAccess(entity.getStoreId());
         String status = entity.getStatus() != null ? entity.getStatus() : "";
-        if (OrderStatus.COMPLETED.name().equals(status) || OrderStatus.CANCELLED.name().equals(status)) {
-            throw new IllegalStateException("Cannot complete order in status: " + status);
+        if (isCashOrder(entity)) {
+            businessAuthorization.requireAny(requireOrderBusiness(entity.getStoreId()), "order.complete", "order.update");
+            if (!entity.getPaymentInfo().isPaidInFull(entity.getTotalAmount())) {
+                throw new IllegalStateException("Record the full cash payment before completing this order");
+            }
+            if (OrderStatus.COMPLETED.name().equals(status)) {
+                return;
+            }
+        } else if (!canUpdate) {
+            throw new AccessDeniedException("Order update permission is required");
         }
         if (!COMPLETABLE.contains(status) && !status.isBlank()) {
             throw new IllegalStateException("Cannot complete order in status: " + status);
@@ -338,7 +439,7 @@ public class OrderServiceImpl implements OrderService {
             completeOrder(id);
             return getOrder(id);
         }
-        OrderEntity entity = repository.findById(id)
+        OrderEntity entity = repository.findByIdForUpdate(id)
                 .orElseThrow(() -> new IllegalArgumentException("Order not found: " + id));
         securityContextService.validateStoreAccess(entity.getStoreId());
         String current = entity.getStatus() != null ? entity.getStatus() : "";
@@ -347,6 +448,26 @@ public class OrderServiceImpl implements OrderService {
         }
         entity.setStatus(parsed.name());
         return OrderEntityMapper.toModel(repository.save(entity));
+    }
+
+    private boolean isCashOrder(OrderEntity order) {
+        return order.getPaymentInfo() != null && order.getPaymentInfo().isCash();
+    }
+
+    private Long requireOrderBusiness(Long storeId) {
+        if (storeId == null) {
+            throw new IllegalStateException("A cash order requires a store");
+        }
+        return storeRepository.findById(storeId)
+                .map(StoreEntity::getBusiness)
+                .map(business -> business.getId())
+                .orElseThrow(() -> new IllegalStateException("A cash order requires a store with an owning business"));
+    }
+
+    private void rejectPaidCashReversal(OrderEntity order) {
+        if (isCashOrder(order) && "PAID".equalsIgnoreCase(order.getPaymentInfo().getStatus())) {
+            throw new IllegalStateException("Cannot cancel or delete a cash order after recording payment");
+        }
     }
 
     /**

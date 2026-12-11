@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.inventorymanagement.api.controller;
 
+import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.inventorymanagement.api.dto.ProductLotDTO;
 import biz.craftline.server.feature.inventorymanagement.api.dto.ProductLotTransactionDTO;
 import biz.craftline.server.feature.inventorymanagement.api.mapper.ProductLotDTOMapper;
@@ -27,6 +28,7 @@ import static org.mockito.Mockito.*;
 class ProductLotControllerTest {
 
     @Mock private ProductLotService lotService;
+    @Mock private SecurityContextService securityContextService;
     @Mock private ProductLotDTOMapper productLotDTOMapper;
     @Mock private ProductLotTransactionDTOMapper lotTransactionDTOMapper;
 
@@ -80,6 +82,7 @@ class ProductLotControllerTest {
 
     @Test
     void recordAndListTransactions() {
+        when(securityContextService.getCurrentUserId()).thenReturn(9L);
         ProductLotTransaction tx = ProductLotTransaction.builder().id(1L).build();
         ProductLotTransactionDTO dto = new ProductLotTransactionDTO();
         when(lotService.recordTransaction(eq(1L), eq(TransactionType.BLOCK), eq(2), any(), any(), eq(9L)))
@@ -87,7 +90,7 @@ class ProductLotControllerTest {
         when(lotService.getTransactionsForLot(1L)).thenReturn(List.of(tx));
         when(lotTransactionDTOMapper.toDTO(tx)).thenReturn(dto);
 
-        assertNotNull(controller.recordTransaction(1L, TransactionType.BLOCK, 2, "r", "ref", 9L).getBody().getData());
+        assertNotNull(controller.recordTransaction(1L, TransactionType.BLOCK, 2, "r", "ref", 8L).getBody().getData());
         assertEquals(1, controller.getTransactionsForLot(1L).getBody().getData().size());
     }
 }

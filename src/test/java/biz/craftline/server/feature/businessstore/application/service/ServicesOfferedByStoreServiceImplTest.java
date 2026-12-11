@@ -6,6 +6,7 @@ import biz.craftline.server.feature.businessstore.domain.service.StoreItemPriceS
 import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedServiceEntity;
 import biz.craftline.server.feature.businessstore.infra.mapper.StoreOfferedServiceEntityMapper;
 import biz.craftline.server.feature.businessstore.infra.repository.ServicesOfferedByStoreRepository;
+import biz.craftline.server.feature.businesstype.infra.entity.BusinessServiceEntity;
 import biz.craftline.server.feature.businesstype.infra.repository.BusinessServicesJpaRepository;
 import biz.craftline.server.feature.usermanagement.domain.model.User;
 import biz.craftline.server.feature.usermanagement.domain.service.UserService;
@@ -33,6 +34,7 @@ class ServicesOfferedByStoreServiceImplTest {
     @Mock private SecurityContextService securityContextService;
     @Mock private UserService userService;
     @Mock private StoreItemPriceService storeItemPriceService;
+    @Mock private StoreOfferingAssignSupport assignSupport;
     @InjectMocks private ServicesOfferedByStoreServiceImpl service;
 
     private MockedStatic<UserUtil> userUtil;
@@ -67,7 +69,7 @@ class ServicesOfferedByStoreServiceImplTest {
         when(storeItemPriceService.findByServiceId(id)).thenReturn(Optional.empty());
 
         service.deleteStoreServiceById(id);
-        verify(servicesOfferedByStoreRepository).deleteStoreServiceById(id);
+        verify(servicesOfferedByStoreRepository).deleteById(id);
     }
 
     @Test
@@ -87,7 +89,9 @@ class ServicesOfferedByStoreServiceImplTest {
 
     @Test
     void save_ReturnsSavedService() {
-        StoreOfferedService domain = StoreOfferedService.builder().id(1L).storeId(1L).aliasName("A").build();
+        StoreOfferedService domain = StoreOfferedService.builder().storeId(1L).businessServiceId(2L).aliasName("A").build();
+        when(assignSupport.resolveAndValidateStoreBusiness(1L, null)).thenReturn(3L);
+        when(businessServicesJpaRepository.findById(2L)).thenReturn(Optional.of(new BusinessServiceEntity()));
         StoreOfferedServiceEntity entity = new StoreOfferedServiceEntity();
         StoreOfferedServiceEntity savedEntity = new StoreOfferedServiceEntity();
         StoreOfferedService savedDomain = StoreOfferedService.builder().id(1L).storeId(1L).aliasName("A").build();

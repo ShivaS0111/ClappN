@@ -1,5 +1,7 @@
 package biz.craftline.server.feature.businessstore.api.controller;
 
+import biz.craftline.server.config.security.UserScopeContext;
+import biz.craftline.server.config.security.UserScopeContextHolder;
 import biz.craftline.server.feature.businessstore.api.dto.BusinessDTO;
 import biz.craftline.server.feature.businessstore.api.mapper.BusinessDTOMapper;
 import biz.craftline.server.feature.businessstore.api.request.AddNewBusinessRequest;
@@ -11,11 +13,13 @@ import biz.craftline.server.feature.businessstore.domain.service.BusinessEntityS
 import biz.craftline.server.feature.usermanagement.domain.model.User;
 import biz.craftline.server.feature.usermanagement.domain.service.UserService;
 import biz.craftline.server.util.UserUtil;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.util.List;
 import java.util.Map;
@@ -26,6 +30,11 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class BusinessEntityControllerTest {
+
+    @AfterEach
+    void clearScope() {
+        UserScopeContextHolder.clear();
+    }
 
     @Mock private BusinessDTOMapper mapper;
     @Mock private BusinessEntityService service;
@@ -68,10 +77,18 @@ class BusinessEntityControllerTest {
     }
 
     @Test
+    void addBusiness_deniesNonAdminBeforeProvisioning() {
+        UserScopeContextHolder.set(UserScopeContext.builder().roles(List.of("SYSTEM_ADMIN")).build());
+        assertThrows(AccessDeniedException.class, () -> controller.addBusiness(new AddNewBusinessRequest()));
+        verifyNoInteractions(mapper, service);
+    }
+
+    @Test
     void addAndUpdateBusiness() {
         Business b = biz(1L, "Acme");
         BusinessDTO dto = BusinessDTO.builder().id(1L).businessName("Acme").build();
         AddNewBusinessRequest addReq = new AddNewBusinessRequest();
+        UserScopeContextHolder.set(UserScopeContext.builder().unrestricted(true).build());
         when(mapper.toDomain(addReq)).thenReturn(Business.builder().businessName("New").build());
 
         try (MockedStatic<UserUtil> userUtil = mockStatic(UserUtil.class)) {

@@ -13,6 +13,9 @@ import biz.craftline.server.util.APIResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.SecureRandom;
@@ -69,6 +72,7 @@ public class EmployeeController {
 
     @PostMapping
     @RequirePermission("user.create")
+    @Transactional
     public ResponseEntity<APIResponse<EmployeeResponse>> createEmployee(@RequestBody EmployeeRequest request) {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required");
@@ -82,14 +86,15 @@ public class EmployeeController {
             String sur = request.getSurName() != null ? request.getSurName() : "";
             request.setName((first + " " + last + " " + sur).trim());
         }
+        Employee employee = EmployeeMapper.toDomain(request);
         if (request.getUserId() == null || request.getUserId() <= 0) {
             if (request.getEmail() == null || request.getEmail().isBlank()) {
                 throw new IllegalArgumentException("userId or email is required");
             }
+            employeeService.authorizeProvisioning(employee);
             User user = createUserIfNotExists(request);
-            request.setUserId(user.getId());
+            employee.setUserId(user.getId());
         }
-        Employee employee = EmployeeMapper.toDomain(request);
         Employee created = employeeService.createEmployee(employee);
         return APIResponse.ok(EmployeeMapper.toResponse(created));
     }
@@ -110,21 +115,32 @@ public class EmployeeController {
             newUser.setAccountNonExpired(true);
             newUser.setCredentialsNonExpired(true);
             User created = userService.createUserWithHashedPassword(newUser);
-            try {
-                mailService.sendText(
-                        request.getEmail(),
-                        "Your Clapp account",
-                        "Hello " + request.getName() + ",\n\n"
-                                + "An account was created for you.\n"
-                                + "Email: " + request.getEmail() + "\n"
-                                + "Temporary password: " + tempPassword + "\n\n"
-                                + "Please sign in and change your password."
-                );
-            } catch (Exception mailEx) {
-                log.warn("Failed to send employee invite email to {}: {}", request.getEmail(), mailEx.getMessage());
-            }
+            String email = request.getEmail();
+            String name = request.getName();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    sendInvite(email, name, tempPassword);
+                }
+            });
             return created;
         });
+    }
+
+    private void sendInvite(String email, String name, String tempPassword) {
+        try {
+            mailService.sendText(
+                    email,
+                    "Your Clapp account",
+                    "Hello " + name + ",\n\n"
+                            + "An account was created for you.\n"
+                            + "Email: " + email + "\n"
+                            + "Temporary password: " + tempPassword + "\n\n"
+                            + "Please sign in and change your password."
+            );
+        } catch (Exception mailEx) {
+            log.warn("Failed to send employee invite email");
+        }
     }
 
     private String generateSecurePassword(int length) {
@@ -187,7 +203,7 @@ public class EmployeeController {
             @PathVariable Long id,
             @RequestParam(required = false) String reason) {
         // Soft-delete: deactivate membership instead of hard delete
-        Employee deactivated = employeeService.deactivateEmployee(id, reason);
+        Employee deactivated = employeeService.deleteEmployee(id, reason);
         return APIResponse.ok(EmployeeMapper.toResponse(deactivated));
     }
 }

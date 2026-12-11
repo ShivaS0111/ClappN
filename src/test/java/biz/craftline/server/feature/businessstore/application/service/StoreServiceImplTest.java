@@ -1,16 +1,26 @@
 package biz.craftline.server.feature.businessstore.application.service;
 
+import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.feature.businessstore.domain.model.Business;
 import biz.craftline.server.feature.businessstore.domain.model.Store;
+import biz.craftline.server.feature.businessstore.infra.entity.BusinessEntity;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreEntity;
 import biz.craftline.server.feature.businessstore.infra.mapper.StoreEntityMapper;
 import biz.craftline.server.feature.businessstore.infra.repository.BusinessEntityJpaRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
+import biz.craftline.server.feature.usermanagement.domain.model.User;
+import biz.craftline.server.feature.usermanagement.domain.service.UserService;
+import jakarta.persistence.EntityNotFoundException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.Arrays;
 import java.util.List;
@@ -29,6 +39,8 @@ class StoreServiceImplTest {
     private BusinessEntityJpaRepository businessRepository;
     @Mock
     private SecurityContextService securityContextService;
+    @Mock private BusinessActionAuthorization businessAuthorization;
+    @Mock private UserService userService;
     @InjectMocks
     private StoreServiceImpl service;
 
@@ -36,6 +48,80 @@ class StoreServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         when(securityContextService.getAccessibleStoreIds()).thenReturn(null); // unrestricted (SYSTEM_ADMIN)
+    }
+
+    @AfterEach
+    void clearAuthentication() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void createRequiresAnExistingBusiness() {
+        assertThrows(IllegalArgumentException.class, () -> service.save(Store.builder().build()));
+
+        Store store = Store.builder().business(Business.builder().id(10L).build()).build();
+        assertThrows(EntityNotFoundException.class, () -> service.save(store));
+        verify(businessAuthorization).require(10L, "store.create");
+        verifyNoInteractions(storeRepository);
+    }
+
+    @Test
+    void createBindsTheAuthorizedBusinessFromTheDatabase() {
+        BusinessEntity business = BusinessEntity.builder().id(10L).build();
+        when(businessRepository.findById(10L)).thenReturn(Optional.of(business));
+        Store store = Store.builder().business(Business.builder().id(10L).build()).build();
+        StoreEntity mapped = stubAuthorizedSave(store);
+
+        assertSame(store, service.save(store));
+        assertSame(business, mapped.getBusiness());
+        verify(businessAuthorization).require(10L, "store.create");
+    }
+
+    @Test
+    void updatePreservesStoredOwnershipWhenBusinessIsOmitted() {
+        BusinessEntity business = BusinessEntity.builder().id(10L).build();
+        when(storeRepository.findById(1L)).thenReturn(Optional.of(StoreEntity.builder().business(business).build()));
+        Store update = Store.builder().id(1L).storeName("Updated").build();
+        StoreEntity mapped = stubAuthorizedSave(update);
+
+        assertSame(update, service.save(update));
+        assertSame(business, mapped.getBusiness());
+        verify(businessAuthorization).require(10L, "store.update");
+        verifyNoInteractions(businessRepository);
+    }
+
+    @Test
+    void updateRejectsChangesToTheStoredBusiness() {
+        StoreEntity existing = StoreEntity.builder().business(BusinessEntity.builder().id(10L).build()).build();
+        when(storeRepository.findById(1L)).thenReturn(Optional.of(existing));
+        Store update = Store.builder().id(1L).business(Business.builder().id(20L).build()).build();
+
+        assertThrows(IllegalArgumentException.class, () -> service.save(update));
+        verify(businessAuthorization).require(10L, "store.update");
+        verify(storeRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteRequiresDeletePermissionInTheStoresBusiness() {
+        StoreEntity existing = StoreEntity.builder().business(BusinessEntity.builder().id(10L).build()).build();
+        when(storeRepository.findById(1L)).thenReturn(Optional.of(existing));
+        doThrow(new AccessDeniedException("Denied")).when(businessAuthorization).require(10L, "store.delete");
+
+        assertThrows(AccessDeniedException.class, () -> service.deleteStoreById(1L));
+        verify(storeRepository, never()).deleteStoreById(1L);
+    }
+
+    private StoreEntity stubAuthorizedSave(Store store) {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("owner@example.test", null, List.of()));
+        User owner = new User();
+        owner.setId(5L);
+        when(userService.getUserByEmail("owner@example.test")).thenReturn(Optional.of(owner));
+        StoreEntity mapped = new StoreEntity();
+        when(storeEntityMapper.toEntity(store)).thenReturn(mapped);
+        when(storeRepository.save(mapped)).thenReturn(mapped);
+        when(storeEntityMapper.toDomain(mapped)).thenReturn(store);
+        return mapped;
     }
 
     @Test

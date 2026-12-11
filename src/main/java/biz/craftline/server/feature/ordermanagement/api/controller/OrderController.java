@@ -1,6 +1,7 @@
 package biz.craftline.server.feature.ordermanagement.api.controller;
 
 import biz.craftline.server.config.security.RequirePermission;
+import biz.craftline.server.feature.ordermanagement.api.dto.CashReceiptRequest;
 import biz.craftline.server.feature.ordermanagement.api.dto.OrderDTO;
 import biz.craftline.server.feature.ordermanagement.api.mapper.OrderDTOMapper;
 import biz.craftline.server.feature.ordermanagement.domain.model.Order;
@@ -106,6 +107,14 @@ public class OrderController {
         return APIResponse.success(OrderDTOMapper.toDTO(saved), "Order placed successfully");
     }
 
+    @PostMapping("/{id}/cash-receipt")
+    @RequirePermission("payment.create")
+    public ResponseEntity<APIResponse<OrderDTO>> recordCashReceipt(
+            @PathVariable Long id, @Valid @RequestBody CashReceiptRequest request) {
+        Order order = orderService.recordCashReceipt(id, request.amountReceivedMinor());
+        return APIResponse.success(OrderDTOMapper.toDTO(order), "Cash receipt recorded");
+    }
+
     /**
      * Updates an existing order. Fully maps all fields from the DTO.
      */
@@ -136,7 +145,6 @@ public class OrderController {
      * @param id order ID
      */
     @PostMapping("/{id}/complete")
-    @RequirePermission("order.update")
     public ResponseEntity<APIResponse<Void>> completeOrder(@PathVariable Long id) {
         orderService.completeOrder(id);
         return APIResponse.success(null, "Order completed successfully");

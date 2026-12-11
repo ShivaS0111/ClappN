@@ -19,6 +19,7 @@ public class PaymentInfoEntityMapper {
         model.setPaymentMethod(entity.getPaymentMethod());
         model.setAmount(entity.getAmount());
         model.setStatus(entity.getStatus());
+        model.setPaymentStatus(entity.getStatus());
         return model;
     }
 }

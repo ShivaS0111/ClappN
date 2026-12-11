@@ -3,7 +3,9 @@ package biz.craftline.server.feature.paymentmanagement.api.controller;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderEntity;
 import biz.craftline.server.feature.ordermanagement.infra.repository.OrderRepository;
+import biz.craftline.server.feature.paymentmanagement.api.request.InitiatePaymentRequest;
 import biz.craftline.server.feature.paymentmanagement.domain.service.PaymentService;
+import biz.craftline.server.feature.paymentmanagement.infra.entity.PaymentInfoEntity;
 import biz.craftline.server.feature.paymentmanagement.infra.entity.PaymentTransaction;
 import biz.craftline.server.feature.paymentmanagement.infra.repository.PaymentTransactionRepository;
 import org.junit.jupiter.api.Test;
@@ -30,6 +32,21 @@ class PaymentControllerIdorTest {
 
     @InjectMocks
     private PaymentController controller;
+
+    @Test
+    void gatewayInitiationRejectsCashOrders() {
+        PaymentInfoEntity tender = new PaymentInfoEntity();
+        tender.setPaymentMethod("CASH");
+        OrderEntity order = new OrderEntity();
+        order.setStoreId(1L);
+        order.setPaymentInfo(tender);
+        when(orderRepository.findById(42L)).thenReturn(Optional.of(order));
+        InitiatePaymentRequest request = InitiatePaymentRequest.builder()
+                .orderId(42L).amount(1245L).currency("INR").gateway("RAZORPAY").build();
+
+        assertEquals(HttpStatus.BAD_REQUEST, controller.initiate(request).getStatusCode());
+        verifyNoInteractions(paymentService);
+    }
 
     @Test
     void status_deniesPaymentForForeignStoreOrder() {

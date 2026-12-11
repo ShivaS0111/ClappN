@@ -99,6 +99,7 @@ public final class RbacSeedData {
             "service.create", "service.read", "service.update", "service.delete",
             // Business
             "business.create", "business.read", "business.update", "business.delete",
+            "businesstype.create", "businesstype.update", "businesstype.delete",
             // Vendor
             "vendor.create", "vendor.read", "vendor.update", "vendor.delete",
             "vendor.approve", "vendor.suspend", "vendor.onboarding", "vendor.analytics",
@@ -124,7 +125,7 @@ public final class RbacSeedData {
             // Users
             "user.create", "user.read", "user.update", "user.delete", "user.permissions",
             // Orders / bookings / invoices / payments / pricing
-            "order.create", "order.read", "order.update", "order.cancel", "order.refund", "order.delete",
+            "order.create", "order.read", "order.update", "order.complete", "order.cancel", "order.refund", "order.delete",
             "booking.create", "booking.read", "booking.update", "booking.delete",
             "invoice.create", "invoice.read", "invoice.update", "invoice.delete",
             "payment.create", "payment.read", "payment.update", "payment.refund",
@@ -173,7 +174,7 @@ public final class RbacSeedData {
                 "address.read", "address.create", "address.update",
                 "file.upload",
                 "user.read", "user.create", "user.update", "user.permissions",
-                "order.read", "order.create", "order.update",
+                "order.read", "order.create", "order.update", "order.complete",
                 "booking.read", "booking.create", "booking.update",
                 "invoice.read", "invoice.create",
                 "payment.read", "payment.create",
@@ -340,7 +341,7 @@ public final class RbacSeedData {
 
         map.put("CASHIER", List.of(
                 "store.read",
-                "order.create", "order.read",
+                "order.create", "order.read", "order.complete",
                 "product.read",
                 "finance.view",
                 "store_product.read",

@@ -1,6 +1,8 @@
 package biz.craftline.server.feature.businessstore.application.service;
 
+import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.feature.businessstore.domain.model.Business;
 import biz.craftline.server.feature.businessstore.domain.model.Store;
 import biz.craftline.server.feature.businessstore.domain.service.StoreService;
 import biz.craftline.server.feature.businessstore.infra.entity.BusinessEntity;
@@ -11,11 +13,14 @@ import biz.craftline.server.feature.businessstore.infra.repository.StoreReposito
 import biz.craftline.server.feature.usermanagement.domain.model.User;
 import biz.craftline.server.feature.usermanagement.domain.service.UserService;
 import biz.craftline.server.util.UserUtil;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.AllArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -37,6 +42,9 @@ public class StoreServiceImpl implements StoreService {
 
     @Autowired
     SecurityContextService securityContextService;
+
+    @Autowired
+    BusinessActionAuthorization businessAuthorization;
 
     @Override
     public List<Store> findAll() {
@@ -89,8 +97,9 @@ public class StoreServiceImpl implements StoreService {
     }
 
     @Override
+    @Transactional
     public void deleteStoreById(Long id) {
-        securityContextService.validateStoreAccess(id);
+        authorizeExistingStore(id, "store.delete");
         storeRepository.deleteStoreById(id);
     }
 
@@ -101,28 +110,45 @@ public class StoreServiceImpl implements StoreService {
     }
 
     @Override
+    @Transactional
     public Store save(Store domain) {
+        Business requestedBusiness = domain.getBusiness();
+        Long requestedBusinessId = requestedBusiness == null ? null : requestedBusiness.getId();
+        BusinessEntity owningBusiness;
+        if (domain.getId() == null) {
+            if (requestedBusinessId == null) {
+                throw new IllegalArgumentException("Business ID is required");
+            }
+            securityContextService.validateBusinessAccess(requestedBusinessId);
+            businessAuthorization.require(requestedBusinessId, "store.create");
+            owningBusiness = businessRepository.findById(requestedBusinessId)
+                    .orElseThrow(() -> new EntityNotFoundException("Business not found: " + requestedBusinessId));
+        } else {
+            owningBusiness = authorizeExistingStore(domain.getId(), "store.update").getBusiness();
+            Long owningBusinessId = owningBusiness == null ? null : owningBusiness.getId();
+            if (requestedBusinessId != null && !Objects.equals(requestedBusinessId, owningBusinessId)) {
+                throw new IllegalArgumentException("A store's owning business cannot be changed");
+            }
+        }
+
         String currentUsername = UserUtil.requireCurrentUsername();
         Long loggedUserId = userService.getUserByEmail(currentUsername)
                 .map(User::getId)
                 .orElseThrow(() -> new RuntimeException("Authenticated user not found in database"));
 
-        // Validate scope: if updating an existing store, check access
-        if (domain.getId() != null) {
-            securityContextService.validateStoreAccess(domain.getId());
-        }
-        // If creating under a business, validate business access
-        if (domain.getBusiness() != null && domain.getBusiness().getId() != null) {
-            securityContextService.validateBusinessAccess(domain.getBusiness().getId());
-        }
-
         StoreEntity entity = storeEntityMapper.toEntity(domain);
-        if (domain.getBusiness() != null) {
-            Optional<BusinessEntity> businessEntity = businessRepository.findById(domain.getBusiness().getId());
-            businessEntity.ifPresent(entity::setBusiness);
-        }
+        entity.setBusiness(owningBusiness);
         entity.setCreatedBy(loggedUserId);
         StoreEntity storeEntity = storeRepository.save(entity);
         return storeEntityMapper.toDomain(storeEntity);
+    }
+
+    private StoreEntity authorizeExistingStore(Long storeId, String permission) {
+        securityContextService.validateStoreAccess(storeId);
+        StoreEntity store = storeRepository.findById(storeId)
+                .orElseThrow(() -> new EntityNotFoundException("Store not found: " + storeId));
+        BusinessEntity business = store.getBusiness();
+        businessAuthorization.require(business == null ? null : business.getId(), permission);
+        return store;
     }
 }

@@ -10,7 +10,6 @@ import biz.craftline.server.feature.businessstore.api.request.SearchRequest;
 import biz.craftline.server.feature.businessstore.api.request.StatusUpdateRequest;
 import biz.craftline.server.feature.businessstore.domain.model.Business;
 import biz.craftline.server.feature.businessstore.domain.model.Store;
-import biz.craftline.server.feature.businessstore.domain.service.BusinessEntityService;
 import biz.craftline.server.feature.businessstore.domain.service.ProductsOfferedByStoreService;
 import biz.craftline.server.feature.businessstore.domain.service.ServicesOfferedByStoreService;
 import biz.craftline.server.feature.businessstore.domain.service.StoreService;
@@ -40,7 +39,6 @@ class StoreControllerTest {
 
     @Mock private StoreDTOMapper mapper;
     @Mock private StoreService service;
-    @Mock private BusinessEntityService businessService;
     @Mock private EmployeeService employeeService;
     @Mock private CustomerService customerService;
     @Mock private OrderService orderService;
@@ -55,7 +53,7 @@ class StoreControllerTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller = new StoreController(mapper, service, businessService, employeeService,
+        controller = new StoreController(mapper, service, employeeService,
                 customerService, orderService, servicesOfferedByStoreService,
                 productsOfferedByStoreService, storeOfferedServiceDTOMapper,
                 storeOfferedProductDTOMapper, storeInventoryService);
@@ -132,8 +130,7 @@ class StoreControllerTest {
         AddNewStoreRequest req = new AddNewStoreRequest();
         req.setBusinessId(10L);
         Business biz = Business.builder().id(10L).build();
-        when(businessService.findById(10L)).thenReturn(Optional.of(biz));
-        when(mapper.toDomain(req)).thenReturn(Store.builder().storeName("N").build());
+        when(mapper.toDomain(req)).thenReturn(Store.builder().storeName("N").business(biz).build());
         when(service.save(any())).thenReturn(s);
         when(mapper.toDTO(s)).thenReturn(StoreDTO.builder().id(1L).build());
         assertEquals(HttpStatus.CREATED, controller.addStore(req).getStatusCode());

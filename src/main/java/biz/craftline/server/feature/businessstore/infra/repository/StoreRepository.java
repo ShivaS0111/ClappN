@@ -22,5 +22,7 @@ public interface StoreRepository extends JpaRepository<StoreEntity, Long> {
 
     List<StoreEntity> findByBusinessId(long businessId);
 
+    boolean existsByIdAndBusiness_Id(Long storeId, Long businessId);
+
     List<StoreEntity> findByBusinessIdIn(List<Long> businessIds);
 }

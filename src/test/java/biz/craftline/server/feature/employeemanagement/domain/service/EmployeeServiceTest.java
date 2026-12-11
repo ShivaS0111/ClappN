@@ -1,5 +1,7 @@
 package biz.craftline.server.feature.employeemanagement.domain.service;
 
+import biz.craftline.server.config.security.BusinessActionAuthorization;
+import biz.craftline.server.config.security.MembershipRoleDelegation;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.infra.entity.BusinessEntity;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreEntity;
@@ -14,6 +16,8 @@ import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -33,6 +37,8 @@ class EmployeeServiceTest {
 
     @Mock private MembershipRepository membershipRepository;
     @Mock private RoleRepository roleRepository;
+    @Mock private MembershipRoleDelegation roleDelegation;
+    @Mock private BusinessActionAuthorization businessAuthorization;
     @Mock private StoreRepository storeRepository;
     @Mock private SecurityContextService securityContextService;
     @Mock private MembershipHistoryService membershipHistoryService;
@@ -43,7 +49,6 @@ class EmployeeServiceTest {
     @BeforeEach
     void setUp() {
         lenient().when(securityContextService.getAccessibleStoreIds()).thenReturn(null);
-        lenient().when(securityContextService.isSystemAdmin()).thenReturn(true);
         lenient().doNothing().when(securityContextService).validateStoreAccess(anyLong());
         lenient().doNothing().when(securityContextService).validateBusinessAccess(anyLong());
     }
@@ -147,6 +152,7 @@ class EmployeeServiceTest {
 
     @Test
     void createEmployee_withRoleAndStore() {
+        when(storeRepository.existsByIdAndBusiness_Id(5L, 2L)).thenReturn(true);
         Employee e = new Employee();
         e.setUserId(9L);
         e.setBusinessId(2L);
@@ -273,7 +279,6 @@ class EmployeeServiceTest {
 
     @Test
     void assertCanAccessMembership_deniedForNonAdmin() {
-        when(securityContextService.isSystemAdmin()).thenReturn(false);
         when(securityContextService.getAccessibleBusinessIds()).thenReturn(List.of(99L));
         when(securityContextService.getAccessibleStoreIds()).thenReturn(List.of(88L));
         MembershipEntity m = membership(1L, 9L, 2L);
@@ -312,6 +317,7 @@ class EmployeeServiceTest {
 
     @Test
     void createEmployee_resolvesBusinessFromStore() {
+        when(storeRepository.existsByIdAndBusiness_Id(7L, 4L)).thenReturn(true);
         Employee e = new Employee();
         e.setUserId(9L);
         e.setStoreId(7L);
@@ -355,10 +361,10 @@ class EmployeeServiceTest {
         e.setUserId(9L);
         e.setBusinessId(2L);
         e.setRoleId(99L);
-        when(membershipRepository.findByUserIdAndBusinessId(9L, 2L)).thenReturn(Optional.empty());
         when(roleRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThrows(IllegalArgumentException.class, () -> employeeService.createEmployee(e));
+        verifyNoInteractions(membershipRepository);
     }
 
     @Test
@@ -372,11 +378,67 @@ class EmployeeServiceTest {
         employeeService.updateEmployee(1L, updates);
         assertEquals(5L, m.getBusinessId());
         verify(securityContextService).validateBusinessAccess(5L);
+        verify(businessAuthorization).require(2L, "user.update");
+        verify(businessAuthorization).require(5L, "user.update");
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {2L, 5L})
+    void transferRequiresUpdatePermissionInBothBusinesses(long deniedBusiness) {
+        MembershipEntity existing = membership(1L, 9L, 2L);
+        when(membershipRepository.findById(1L)).thenReturn(Optional.of(existing));
+        doAnswer(invocation -> {
+            if (invocation.getArgument(0, Long.class) == deniedBusiness) {
+                throw new AccessDeniedException("Denied");
+            }
+            return null;
+        }).when(businessAuthorization).require(anyLong(), eq("user.update"));
+        Employee updates = new Employee();
+        updates.setBusinessId(5L);
+
+        assertThrows(AccessDeniedException.class, () -> employeeService.updateEmployee(1L, updates));
+        assertEquals(2L, existing.getBusinessId());
+        verify(membershipRepository, never()).save(any());
+        verifyNoInteractions(membershipHistoryService);
+    }
+
+    @Test
+    void createWithExistingUserRequiresTargetCreatePermission() {
+        Employee employee = new Employee();
+        employee.setUserId(9L);
+        employee.setBusinessId(2L);
+        doThrow(new AccessDeniedException("Denied")).when(businessAuthorization).require(2L, "user.create");
+
+        assertThrows(AccessDeniedException.class, () -> employeeService.createEmployee(employee));
+        verifyNoInteractions(membershipRepository);
+    }
+
+    @Test
+    void softDeleteRequiresTargetDeletePermission() {
+        MembershipEntity existing = membership(1L, 9L, 2L);
+        when(membershipRepository.findById(1L)).thenReturn(Optional.of(existing));
+        doThrow(new AccessDeniedException("Denied")).when(businessAuthorization).require(2L, "user.delete");
+
+        assertThrows(AccessDeniedException.class, () -> employeeService.deleteEmployee(1L, "archive"));
+        assertEquals(MembershipEntity.STATUS_ACTIVE, existing.getStatus());
+        verify(membershipRepository, never()).save(any());
+    }
+
+    @Test
+    void updateEmployee_doesNotTransferAnExistingStoreToAnotherBusiness() {
+        MembershipEntity membership = membership(1L, 9L, 2L);
+        membership.getStoreScopes().add(7L);
+        when(membershipRepository.findById(1L)).thenReturn(Optional.of(membership));
+        Employee updates = new Employee();
+        updates.setBusinessId(5L);
+
+        assertThrows(IllegalArgumentException.class, () -> employeeService.updateEmployee(1L, updates));
+        assertEquals(2L, membership.getBusinessId());
+        verify(membershipRepository, never()).save(any());
     }
 
     @Test
     void assertCanAccessMembership_allowedViaBusiness() {
-        when(securityContextService.isSystemAdmin()).thenReturn(false);
         when(securityContextService.getAccessibleBusinessIds()).thenReturn(List.of(2L));
         MembershipEntity m = membership(1L, 9L, 2L);
         when(membershipRepository.findById(1L)).thenReturn(Optional.of(m));

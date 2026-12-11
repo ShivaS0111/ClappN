@@ -1,15 +1,22 @@
 package biz.craftline.server.feature.businessstore.application.service;
 
+import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.domain.model.Business;
 import biz.craftline.server.feature.businessstore.infra.entity.BusinessEntity;
 import biz.craftline.server.feature.businessstore.infra.mapper.BusinessEntityMapper;
 import biz.craftline.server.feature.businessstore.infra.repository.BusinessEntityJpaRepository;
+import biz.craftline.server.feature.employeemanagement.domain.service.EmployeeService;
+import biz.craftline.server.feature.usermanagement.domain.model.Role;
+import biz.craftline.server.feature.usermanagement.domain.model.User;
+import biz.craftline.server.feature.usermanagement.domain.service.RoleService;
+import biz.craftline.server.feature.usermanagement.domain.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.util.Arrays;
 import java.util.Comparator;
@@ -27,6 +34,10 @@ class BusinessEntityServiceImplTest {
     private BusinessEntityMapper mapper;
     @Mock
     private SecurityContextService securityContextService;
+    @Mock private BusinessActionAuthorization businessAuthorization;
+    @Mock private EmployeeService employeeService;
+    @Mock private RoleService roleService;
+    @Mock private UserService userService;
     @InjectMocks
     private BusinessEntityServiceImpl service;
 
@@ -34,6 +45,31 @@ class BusinessEntityServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         when(securityContextService.getAccessibleBusinessIds()).thenReturn(null); // unrestricted
+    }
+
+    @Test
+    void createBusinessWithOwner_grantsRoleThroughMembershipOnly() {
+        Business business = Business.builder().build();
+        Business saved = Business.builder().id(1L).build();
+        BusinessEntity entity = new BusinessEntity();
+        User owner = new User();
+        owner.setId(2L);
+        Role ownerRole = new Role();
+        ownerRole.setId(3L);
+        when(mapper.toEntity(business)).thenReturn(entity);
+        when(businessEntityRepository.save(entity)).thenReturn(entity);
+        when(mapper.toDomain(entity)).thenReturn(saved);
+        when(userService.getUserByEmail("owner@example.test")).thenReturn(Optional.of(owner));
+        when(roleService.getRoleByName("BUSINESS_OWNER")).thenReturn(Optional.of(ownerRole));
+
+        assertSame(saved, service.createBusinessWithOwner(business, "Owner", "owner@example.test", null, null));
+
+        verify(employeeService).createEmployee(argThat(employee ->
+                Long.valueOf(1L).equals(employee.getBusinessId())
+                        && Long.valueOf(2L).equals(employee.getUserId())
+                        && Long.valueOf(3L).equals(employee.getRoleId())));
+        verify(userService, never()).assignRole(anyLong(), anyLong());
+        verify(businessAuthorization).requirePlatformAdmin();
     }
 
     @Test
@@ -85,6 +121,16 @@ class BusinessEntityServiceImplTest {
         when(mapper.toDomain(savedEntity)).thenReturn(savedBusiness);
         Business result = service.save(business);
         assertEquals(savedBusiness, result);
+        verify(businessAuthorization).require(1L, "business.update");
+    }
+
+    @Test
+    void saveDoesNotWriteWithoutUpdatePermissionInTargetBusiness() {
+        Business business = Business.builder().id(1L).build();
+        doThrow(new AccessDeniedException("Denied")).when(businessAuthorization).require(1L, "business.update");
+
+        assertThrows(AccessDeniedException.class, () -> service.save(business));
+        verifyNoInteractions(businessEntityRepository);
     }
 
     @Test

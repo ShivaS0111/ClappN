@@ -1,20 +1,16 @@
 package biz.craftline.server.feature.businessstore.api.mapper;
 
-import biz.craftline.server.feature.businessstore.api.dto.StoreOfferedProductDTO;
 import biz.craftline.server.feature.businessstore.api.dto.StoreOfferedServiceDTO;
 import biz.craftline.server.feature.businessstore.api.request.AddNewStoreOfferedServiceRequest;
 import biz.craftline.server.feature.businessstore.domain.model.StoreOfferedService;
-import biz.craftline.server.feature.businessstore.domain.model.StoreItemPrice;
-import biz.craftline.server.feature.businesstype.api.mapper.BusinessServiceDTOMapper;
-import biz.craftline.server.feature.businesstype.domain.model.BusinessService;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor
 public class StoreOfferedServiceDTOMapper {
 
-    @Autowired
-    BusinessServiceDTOMapper dtoMapper;
+    private final StoreItemPriceDTOMapper priceMapper;
 
     public StoreOfferedService toDomain(StoreOfferedServiceDTO dto) {
         StoreOfferedService service = new StoreOfferedService();
@@ -47,6 +43,9 @@ public class StoreOfferedServiceDTOMapper {
         dto.setUpdatedAt(service.getUpdatedAt());
         dto.setThumbnailUrl(service.getThumbnailUrl());
         dto.setGalleryUrls(service.getGalleryUrls());
+        if (service.getPrice() != null) {
+            dto.setPrice(priceMapper.toDTO(service.getPrice()));
+        }
         return dto;
     }
 

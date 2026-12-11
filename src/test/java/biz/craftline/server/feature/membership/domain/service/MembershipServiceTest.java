@@ -1,6 +1,9 @@
 package biz.craftline.server.feature.membership.domain.service;
 
+import biz.craftline.server.config.security.BusinessActionAuthorization;
+import biz.craftline.server.config.security.MembershipRoleDelegation;
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
 import biz.craftline.server.feature.membership.domain.model.Membership;
 import biz.craftline.server.feature.membership.infra.entity.MembershipEntity;
 import biz.craftline.server.feature.membership.infra.repository.MembershipRepository;
@@ -29,14 +32,16 @@ class MembershipServiceTest {
 
     @Mock MembershipRepository membershipRepository;
     @Mock RoleRepository roleRepository;
+    @Mock MembershipRoleDelegation roleDelegation;
+    @Mock BusinessActionAuthorization businessAuthorization;
     @Mock SecurityContextService securityContextService;
     @Mock MembershipHistoryService membershipHistoryService;
+    @Mock StoreRepository storeRepository;
 
     @InjectMocks MembershipService membershipService;
 
     @BeforeEach
     void setUp() {
-        lenient().when(securityContextService.isSystemAdmin()).thenReturn(true);
         lenient().when(securityContextService.getAccessibleStoreIds()).thenReturn(null);
         lenient().when(securityContextService.getAccessibleBusinessIds()).thenReturn(null);
     }
@@ -54,6 +59,7 @@ class MembershipServiceTest {
 
     @Test
     void create_success() {
+        when(storeRepository.existsByIdAndBusiness_Id(7L, 2L)).thenReturn(true);
         when(membershipRepository.findByUserIdAndBusinessId(10L, 2L)).thenReturn(Optional.empty());
         RoleEntity role = new RoleEntity();
         role.setId(5L);
@@ -75,6 +81,7 @@ class MembershipServiceTest {
         assertEquals(Set.of(5L), created.getRoleIds());
         assertEquals(Set.of(7L), created.getStoreIds());
         verify(securityContextService).validateBusinessAccess(2L);
+        verify(businessAuthorization).require(2L, "user.create");
         verify(securityContextService).validateStoreAccess(7L);
     }
 
@@ -90,6 +97,8 @@ class MembershipServiceTest {
 
     @Test
     void update_replacesRolesAndStores() {
+        when(storeRepository.existsByIdAndBusiness_Id(3L, 2L)).thenReturn(true);
+        when(storeRepository.existsByIdAndBusiness_Id(4L, 2L)).thenReturn(true);
         MembershipEntity m = entity(1L, 10L, 2L);
         when(membershipRepository.findById(1L)).thenReturn(Optional.of(m));
         RoleEntity role = new RoleEntity();
@@ -109,6 +118,17 @@ class MembershipServiceTest {
     }
 
     @Test
+    void create_rejectsStoreOutsideMembershipBusiness() {
+        Membership request = new Membership();
+        request.setUserId(10L);
+        request.setBusinessId(2L);
+        request.setStoreIds(Set.of(7L));
+
+        assertThrows(IllegalArgumentException.class, () -> membershipService.create(request));
+        verifyNoInteractions(membershipRepository, membershipHistoryService);
+    }
+
+    @Test
     void deactivate_setsInactive() {
         MembershipEntity m = entity(1L, 10L, 2L);
         when(membershipRepository.findById(1L)).thenReturn(Optional.of(m));
@@ -116,6 +136,7 @@ class MembershipServiceTest {
 
         Membership result = membershipService.deactivate(1L);
         assertEquals(MembershipEntity.STATUS_INACTIVE, result.getStatus());
+        verify(businessAuthorization).require(2L, "user.update");
     }
 
     @Test
@@ -127,6 +148,21 @@ class MembershipServiceTest {
 
         Membership result = membershipService.activate(1L);
         assertEquals(MembershipEntity.STATUS_ACTIVE, result.getStatus());
+        verify(businessAuthorization).require(2L, "user.update");
+    }
+
+    @Test
+    void updateRequiresPermissionInStoredBusinessBeforeMutation() {
+        MembershipEntity existing = entity(1L, 10L, 2L);
+        when(membershipRepository.findById(1L)).thenReturn(Optional.of(existing));
+        doThrow(new AccessDeniedException("Denied")).when(businessAuthorization).require(2L, "user.update");
+        Membership updates = new Membership();
+        updates.setStatus(MembershipEntity.STATUS_INACTIVE);
+
+        assertThrows(AccessDeniedException.class, () -> membershipService.update(1L, updates));
+        assertEquals(MembershipEntity.STATUS_ACTIVE, existing.getStatus());
+        verify(membershipRepository, never()).save(any());
+        verifyNoInteractions(membershipHistoryService);
     }
 
     @Test
@@ -137,7 +173,6 @@ class MembershipServiceTest {
 
     @Test
     void getById_deniedForNonAdmin() {
-        when(securityContextService.isSystemAdmin()).thenReturn(false);
         when(securityContextService.getAccessibleBusinessIds()).thenReturn(List.of(99L));
         when(securityContextService.getAccessibleStoreIds()).thenReturn(List.of(88L));
         when(membershipRepository.findById(1L)).thenReturn(Optional.of(entity(1L, 10L, 2L)));

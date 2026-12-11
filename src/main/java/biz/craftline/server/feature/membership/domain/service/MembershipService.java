@@ -1,6 +1,9 @@
 package biz.craftline.server.feature.membership.domain.service;
 
+import biz.craftline.server.config.security.BusinessActionAuthorization;
+import biz.craftline.server.config.security.MembershipRoleDelegation;
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
 import biz.craftline.server.feature.membership.api.mapper.MembershipMapper;
 import biz.craftline.server.feature.membership.domain.model.Membership;
 import biz.craftline.server.feature.membership.infra.entity.EmployeeProfileHistoryEntity;
@@ -34,6 +37,9 @@ public class MembershipService {
     private final RoleRepository roleRepository;
     private final SecurityContextService securityContextService;
     private final MembershipHistoryService membershipHistoryService;
+    private final StoreRepository storeRepository;
+    private final MembershipRoleDelegation roleDelegation;
+    private final BusinessActionAuthorization businessAuthorization;
 
     @Transactional(readOnly = true)
     public List<Membership> listAccessible() {
@@ -94,7 +100,8 @@ public class MembershipService {
             throw new IllegalArgumentException("businessId is required");
         }
         securityContextService.validateBusinessAccess(request.getBusinessId());
-        validateStoreScopes(request.getStoreIds());
+        businessAuthorization.require(request.getBusinessId(), "user.create");
+        validateStoreScopes(request.getBusinessId(), request.getStoreIds());
 
         membershipRepository.findByUserIdAndBusinessId(request.getUserId(), request.getBusinessId())
                 .ifPresent(existing -> {
@@ -126,6 +133,7 @@ public class MembershipService {
         MembershipEntity entity = membershipRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Membership not found: " + id));
         assertCanAccess(entity);
+        businessAuthorization.require(entity.getBusinessId(), "user.update");
 
         String previousStatus = entity.getStatus();
 
@@ -137,14 +145,18 @@ public class MembershipService {
                 && !Objects.equals(updates.getUserId(), entity.getUserId())) {
             throw new IllegalArgumentException("userId cannot be changed");
         }
+        validateStoreScopes(entity.getBusinessId(), updates.getStoreIds());
         if (updates.getStatus() != null && !updates.getStatus().isBlank()) {
-            entity.setStatus(updates.getStatus().trim().toUpperCase());
+            String status = updates.getStatus().trim().toUpperCase();
+            if (updates.getRoleIds() == null && MembershipEntity.STATUS_ACTIVE.equals(status)) {
+                validateReactivation(entity);
+            }
+            entity.setStatus(status);
         }
         if (updates.getRoleIds() != null) {
             applyRoles(entity, updates.getRoleIds());
         }
         if (updates.getStoreIds() != null) {
-            validateStoreScopes(updates.getStoreIds());
             applyStoreScopes(entity, updates.getStoreIds());
         }
         MembershipEntity saved = membershipRepository.save(entity);
@@ -162,6 +174,7 @@ public class MembershipService {
         MembershipEntity entity = membershipRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Membership not found: " + id));
         assertCanAccess(entity);
+        businessAuthorization.require(entity.getBusinessId(), "user.update");
         String previousStatus = entity.getStatus();
         entity.setStatus(MembershipEntity.STATUS_INACTIVE);
         MembershipEntity saved = membershipRepository.save(entity);
@@ -182,7 +195,9 @@ public class MembershipService {
         MembershipEntity entity = membershipRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Membership not found: " + id));
         assertCanAccess(entity);
+        businessAuthorization.require(entity.getBusinessId(), "user.update");
         String previousStatus = entity.getStatus();
+        validateReactivation(entity);
         entity.setStatus(MembershipEntity.STATUS_ACTIVE);
         MembershipEntity saved = membershipRepository.save(entity);
         membershipHistoryService.recordStatusChange(
@@ -226,6 +241,12 @@ public class MembershipService {
             List<MembershipHistoryService.EmploymentPeriod> employmentPeriods) {
     }
 
+    private void validateReactivation(MembershipEntity entity) {
+        if (!MembershipEntity.STATUS_ACTIVE.equalsIgnoreCase(entity.getStatus()) && entity.getRoles() != null) {
+            entity.getRoles().forEach(role -> roleDelegation.validate(entity.getBusinessId(), role));
+        }
+    }
+
     private void applyRoles(MembershipEntity entity, Set<Long> roleIds) {
         if (roleIds == null) {
             return;
@@ -235,6 +256,7 @@ public class MembershipService {
             if (roleId == null) continue;
             RoleEntity role = roleRepository.findById(roleId)
                     .orElseThrow(() -> new IllegalArgumentException("Role not found: " + roleId));
+            roleDelegation.validate(entity.getBusinessId(), role);
             roles.add(role);
         }
         if (entity.getRoles() == null) {
@@ -251,13 +273,17 @@ public class MembershipService {
         entity.setStoreScopes(new HashSet<>(storeIds));
     }
 
-    private void validateStoreScopes(Set<Long> storeIds) {
+    private void validateStoreScopes(Long businessId, Set<Long> storeIds) {
         if (storeIds == null) {
             return;
         }
         for (Long storeId : storeIds) {
-            if (storeId != null) {
-                securityContextService.validateStoreAccess(storeId);
+            if (storeId == null) {
+                throw new IllegalArgumentException("Store scope IDs cannot be null");
+            }
+            securityContextService.validateStoreAccess(storeId);
+            if (!storeRepository.existsByIdAndBusiness_Id(storeId, businessId)) {
+                throw new IllegalArgumentException("Assigned stores must belong to the membership business");
             }
         }
     }
@@ -279,9 +305,6 @@ public class MembershipService {
     }
 
     private void assertCanAccess(MembershipEntity m) {
-        if (securityContextService.isSystemAdmin()) {
-            return;
-        }
         if (m.getBusinessId() != null) {
             List<Long> businessIds = securityContextService.getAccessibleBusinessIds();
             if (businessIds == null || businessIds.contains(m.getBusinessId())) {

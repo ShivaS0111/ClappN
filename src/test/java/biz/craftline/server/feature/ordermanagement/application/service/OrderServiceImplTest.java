@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.ordermanagement.application.service;
 
+import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.infra.entity.BusinessEntity;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreEntity;
@@ -18,6 +19,8 @@ import biz.craftline.server.feature.ordermanagement.infra.mapper.OrderItemEntity
 import biz.craftline.server.feature.ordermanagement.infra.repository.OrderAllocatedLotRepository;
 import biz.craftline.server.feature.ordermanagement.infra.repository.OrderItemRepository;
 import biz.craftline.server.feature.ordermanagement.infra.repository.OrderRepository;
+import biz.craftline.server.feature.paymentmanagement.domain.model.PaymentInfo;
+import biz.craftline.server.feature.paymentmanagement.infra.entity.PaymentInfoEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,6 +51,7 @@ class OrderServiceImplTest {
     @Mock private OrderCatalogPriceResolver orderCatalogPriceResolver;
     @Mock private PromotionService promotionService;
     @Mock private StoreRepository storeRepository;
+    @Mock private BusinessActionAuthorization businessAuthorization;
 
     @InjectMocks
     private OrderServiceImpl orderService;
@@ -513,11 +517,11 @@ class OrderServiceImplTest {
 
     @Test
     void updateOrder_notFoundAndSuccess() {
-        when(repository.findById(1L)).thenReturn(Optional.empty());
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.empty());
         assertNull(orderService.updateOrder(1L, new Order()));
 
         OrderEntity existing = entity(1L, 1L);
-        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(existing));
         when(repository.save(any())).thenReturn(existing);
         doNothing().when(securityContextService).validateStoreAccess(1L);
         Order updated = new Order();
@@ -529,7 +533,7 @@ class OrderServiceImplTest {
     void cancelOrder_setsCancelledStatus() {
         OrderEntity created = entity(1L, 1L);
         created.setStatus("CREATED");
-        when(repository.findById(1L)).thenReturn(Optional.of(created));
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(created));
         when(orderItemRepository.findByOrder_Id(1L)).thenReturn(List.of());
         doNothing().when(securityContextService).validateStoreAccess(1L);
 
@@ -541,19 +545,78 @@ class OrderServiceImplTest {
     void completeOrder_setsCompletedStatus() {
         OrderEntity created = entity(2L, 1L);
         created.setStatus("CREATED");
-        when(repository.findById(2L)).thenReturn(Optional.of(created));
+        when(repository.findByIdForUpdate(2L)).thenReturn(Optional.of(created));
         when(orderItemRepository.findByOrder_Id(2L)).thenReturn(List.of());
         doNothing().when(securityContextService).validateStoreAccess(1L);
+        when(securityContextService.hasPermission("order.update")).thenReturn(true);
 
         orderService.completeOrder(2L);
         verify(repository).save(argThat(e -> "COMPLETED".equals(e.getStatus())));
     }
 
     @Test
+    void cashCompletionRequiresFullRecordedPaymentOnBothLifecycleRoutes() {
+        OrderEntity order = cashOrderForReceipt();
+        when(securityContextService.hasPermission("order.update")).thenReturn(true);
+
+        assertThrows(IllegalStateException.class, () -> orderService.completeOrder(1L));
+        order.getPaymentInfo().setStatus("PAID");
+        order.getPaymentInfo().setAmount(12.44);
+        assertThrows(IllegalStateException.class, () -> orderService.updateOrderStatus(1L, "COMPLETED"));
+
+        assertEquals("BLOCKED", order.getStatus());
+        verifyNoInteractions(orderItemRepository, productLotService);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void cashierCanCompletePaidCashAndRetryWithoutReapplyingInventory() {
+        OrderEntity order = cashOrderForReceipt();
+        order.getPaymentInfo().setStatus("PAID");
+        order.getPaymentInfo().setAmount(12.45);
+        allowCashierCompletion();
+        when(orderItemRepository.findByOrder_Id(1L)).thenReturn(List.of());
+
+        orderService.completeOrder(1L);
+        orderService.completeOrder(1L);
+
+        assertEquals("COMPLETED", order.getStatus());
+        verify(businessAuthorization, times(2)).requireAny(10L, "order.complete", "order.update");
+        verify(orderItemRepository).findByOrder_Id(1L);
+        verify(repository).save(order);
+    }
+
+    @Test
+    void narrowCompletionPermissionDoesNotAuthorizeNonCashCompletion() {
+        allowCashierCompletion();
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(entity(1L, 1L)));
+
+        assertThrows(AccessDeniedException.class, () -> orderService.completeOrder(1L));
+        verifyNoInteractions(orderItemRepository);
+    }
+
+    @Test
+    void targetBusinessCanDenyCashCompletionDespiteRequestPermission() {
+        OrderEntity order = cashOrderForReceipt();
+        allowCashierCompletion();
+        doThrow(new AccessDeniedException("Denied")).when(businessAuthorization)
+                .requireAny(10L, "order.complete", "order.update");
+
+        assertThrows(AccessDeniedException.class, () -> orderService.completeOrder(1L));
+        assertEquals("BLOCKED", order.getStatus());
+        verifyNoInteractions(orderItemRepository);
+    }
+
+    private void allowCashierCompletion() {
+        when(securityContextService.hasPermission(anyString()))
+                .thenAnswer(call -> "order.complete".equals(call.getArgument(0)));
+    }
+
+    @Test
     void cancelOrder_invalidStatus() {
         OrderEntity entity = entity(1L, 1L);
         entity.setStatus("COMPLETED");
-        when(repository.findById(1L)).thenReturn(Optional.of(entity));
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(entity));
         doNothing().when(securityContextService).validateStoreAccess(1L);
         assertThrows(IllegalStateException.class, () -> orderService.cancelOrder(1L));
     }
@@ -567,10 +630,11 @@ class OrderServiceImplTest {
         OrderAllocatedLotEntity alloc = new OrderAllocatedLotEntity();
         alloc.setProductLotId(5L);
         alloc.setAllocatedQuantity(3);
-        when(repository.findById(1L)).thenReturn(Optional.of(entity));
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(entity));
         when(orderItemRepository.findByOrder_Id(1L)).thenReturn(List.of(item));
         when(allocatedLotRepository.findByOrderItemIdIn(List.of(10L))).thenReturn(List.of(alloc));
         doNothing().when(securityContextService).validateStoreAccess(1L);
+        when(securityContextService.hasPermission("order.update")).thenReturn(true);
 
         orderService.completeOrder(1L);
         verify(productLotService, atLeastOnce()).recordTransaction(eq(5L), any(), eq(3), anyString(), anyString(), eq(0L));
@@ -578,7 +642,7 @@ class OrderServiceImplTest {
 
     @Test
     void deleteOrder_noOpWhenMissing() {
-        when(repository.findById(1L)).thenReturn(Optional.empty());
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.empty());
         orderService.deleteOrder(1L);
         verify(repository, never()).deleteById(any());
     }
@@ -586,9 +650,128 @@ class OrderServiceImplTest {
     @Test
     void deleteOrder_deniesForeignStore() {
         OrderEntity entity = entity(1L, 88L);
-        when(repository.findById(1L)).thenReturn(Optional.of(entity));
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(entity));
         doThrow(new AccessDeniedException("denied")).when(securityContextService).validateStoreAccess(88L);
         assertThrows(AccessDeniedException.class, () -> orderService.deleteOrder(1L));
+    }
+
+    @Test
+    void placementStartsCashPendingAndReturnsPaymentState() {
+        OrderItem item = new OrderItem();
+        item.setItemType(3L);
+        item.setItemIId(10L);
+        item.setQuantity(2);
+        PaymentInfo requestedPayment = new PaymentInfo();
+        requestedPayment.setPaymentMethod("CASH");
+        requestedPayment.setStatus("PAID");
+        requestedPayment.setAmount(1.0);
+        Order request = Order.builder().storeId(1L).items(List.of(item)).paymentInfo(requestedPayment).build();
+        when(orderCatalogPriceResolver.resolveUnitPrice(eq(1L), any())).thenReturn(Optional.of(5.0));
+        when(repository.save(any(OrderEntity.class))).thenAnswer(call -> {
+            OrderEntity saved = call.getArgument(0);
+            saved.setId(1L);
+            return saved;
+        });
+        when(orderItemRepository.save(any(OrderItemEntity.class))).thenAnswer(call -> call.getArgument(0));
+        when(orderItemRepository.findByOrder_Id(1L)).thenReturn(List.of());
+
+        Order placed = orderService.placeOrder(request);
+
+        assertEquals("BLOCKED", placed.getStatus());
+        assertEquals(10.0, placed.getTotalAmount());
+        assertEquals("PENDING", placed.getPaymentInfo().getPaymentStatus());
+        assertNull(placed.getPaymentInfo().getAmount());
+    }
+
+    @Test
+    void recordsOnlyTheSavedTotalAndReturnsTheSameReceiptOnRetry() {
+        OrderEntity order = cashOrderForReceipt();
+        var recorded = orderService.recordCashReceipt(1L, 2000L);
+        var repeated = orderService.recordCashReceipt(1L, 2000L);
+
+        assertEquals("BLOCKED", recorded.getStatus());
+        assertEquals("PAID", recorded.getPaymentInfo().getPaymentStatus());
+        assertEquals(12.45, recorded.getPaymentInfo().getAmount());
+        assertEquals(recorded.getPaymentInfo().getAmount(), repeated.getPaymentInfo().getAmount());
+        assertEquals("PAID", order.getPaymentInfo().getStatus());
+        verify(businessAuthorization, times(2)).require(10L, "payment.create");
+    }
+
+    @Test
+    void cashReceiptRejectsInsufficientCashAndTerminalOrders() {
+        OrderEntity order = cashOrderForReceipt();
+        assertThrows(IllegalArgumentException.class, () -> orderService.recordCashReceipt(1L, 1244L));
+        order.setStatus("COMPLETED");
+        assertThrows(IllegalStateException.class, () -> orderService.recordCashReceipt(1L, 1245L));
+        order.setStatus("CANCELLED");
+        assertThrows(IllegalStateException.class, () -> orderService.recordCashReceipt(1L, 1245L));
+        assertEquals("PENDING", order.getPaymentInfo().getStatus());
+        assertNull(order.getPaymentInfo().getAmount());
+    }
+
+    @Test
+    void legacyCashPayableUsesMinorUnitRounding() {
+        OrderEntity order = cashOrderForReceipt();
+        order.setTotalAmount(new BigDecimal("12.454"));
+
+        assertEquals(12.45, orderService.recordCashReceipt(1L, 1245L).getPaymentInfo().getAmount());
+    }
+
+    @Test
+    void cashReceiptRequiresPaymentPermissionInTheOrdersBusiness() {
+        OrderEntity order = cashOrderForReceipt();
+        doThrow(new AccessDeniedException("Denied")).when(businessAuthorization).require(10L, "payment.create");
+
+        assertThrows(AccessDeniedException.class, () -> orderService.recordCashReceipt(1L, 1245L));
+        assertEquals("PENDING", order.getPaymentInfo().getStatus());
+    }
+
+    @Test
+    void genericUpdatePreservesCashPayableAndTender() {
+        OrderEntity order = pendingCashOrder();
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
+        PaymentInfo requested = new PaymentInfo();
+        requested.setPaymentMethod("CARD");
+        requested.setStatus("PAID");
+        Order update = Order.builder().totalAmount(0.01).paymentInfo(requested).notes("Updated").build();
+
+        Order updated = orderService.updateOrder(1L, update);
+
+        assertEquals("Updated", updated.getNotes());
+        assertEquals(12.45, updated.getTotalAmount());
+        assertEquals("CASH", updated.getPaymentInfo().getPaymentMethod());
+        assertEquals("PENDING", updated.getPaymentInfo().getPaymentStatus());
+    }
+
+    @Test
+    void paidCashOrderCannotBeCancelledOrDeleted() {
+        OrderEntity order = pendingCashOrder();
+        order.getPaymentInfo().setStatus("PAID");
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
+
+        assertThrows(IllegalStateException.class, () -> orderService.cancelOrder(1L));
+        assertThrows(IllegalStateException.class, () -> orderService.deleteOrder(1L));
+        verifyNoInteractions(orderItemRepository, productLotService);
+        verify(repository, never()).deleteById(any());
+    }
+
+    private OrderEntity cashOrderForReceipt() {
+        OrderEntity order = pendingCashOrder();
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
+        when(storeRepository.findById(1L)).thenReturn(Optional.of(StoreEntity.builder()
+                .business(BusinessEntity.builder().id(10L).build()).build()));
+        return order;
+    }
+
+    private OrderEntity pendingCashOrder() {
+        OrderEntity order = entity(1L, 1L);
+        order.setStatus("BLOCKED");
+        order.setTotalAmount(new BigDecimal("12.45"));
+        PaymentInfoEntity payment = new PaymentInfoEntity();
+        payment.setPaymentMethod("CASH");
+        payment.setStatus("PENDING");
+        order.setPaymentInfo(payment);
+        return order;
     }
 
     private static OrderEntity entity(long id, long storeId) {

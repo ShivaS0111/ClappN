@@ -1,6 +1,8 @@
 package biz.craftline.server.feature.businessstore.api.controller;
 
 import biz.craftline.server.config.security.RequirePermission;
+import biz.craftline.server.config.security.UserScopeContext;
+import biz.craftline.server.config.security.UserScopeContextHolder;
 import biz.craftline.server.feature.businessstore.api.dto.BusinessDTO;
 import biz.craftline.server.feature.businessstore.api.mapper.BusinessDTOMapper;
 import biz.craftline.server.feature.businessstore.api.request.AddNewBusinessRequest;
@@ -20,6 +22,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -95,10 +98,14 @@ public class BusinessEntityController {
     @Operation(summary = "Add new business", description = "Creates a new business.")
     @ApiResponse(responseCode = "200", description = "Business created successfully.")
     @PostMapping
-    //@RequirePermission("business.create")
+    @RequirePermission("business.create")
     @Transactional
     public ResponseEntity<APIResponse<BusinessDTO>> addBusiness(
             @Valid @RequestBody AddNewBusinessRequest request) {
+        UserScopeContext scope = UserScopeContextHolder.get();
+        if (scope == null || !scope.isUnrestricted()) {
+            throw new AccessDeniedException("Only SYSTEM_ADMIN can create businesses");
+        }
         Business business = mapper.toDomain(request);
         business.setCreatedBy(getCurrentUserId());
         Business savedBusiness = service.createBusinessWithOwner(

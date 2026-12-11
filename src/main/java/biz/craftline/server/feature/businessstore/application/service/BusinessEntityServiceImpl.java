@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.businessstore.application.service;
 
+import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.domain.model.Business;
 import biz.craftline.server.feature.businessstore.domain.service.BusinessEntityService;
@@ -11,8 +12,6 @@ import biz.craftline.server.feature.employeemanagement.domain.service.EmployeeSe
 import biz.craftline.server.feature.usermanagement.domain.model.User;
 import biz.craftline.server.feature.usermanagement.domain.service.RoleService;
 import biz.craftline.server.feature.usermanagement.domain.service.UserService;
-import biz.craftline.server.feature.usermanagement.infra.entity.RoleEntity;
-import biz.craftline.server.feature.usermanagement.infra.repository.RoleRepository;
 import lombok.AllArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +38,9 @@ public class BusinessEntityServiceImpl implements BusinessEntityService {
     SecurityContextService securityContextService;
 
     @Autowired
+    private BusinessActionAuthorization businessAuthorization;
+
+    @Autowired
     private UserService userService;
     @Autowired
     private EmployeeService employeeService;
@@ -62,6 +64,7 @@ public class BusinessEntityServiceImpl implements BusinessEntityService {
     @Override
     public void deleteBusinessTypeById(Long id) {
         securityContextService.validateBusinessAccess(id);
+        businessAuthorization.require(id, "business.delete");
         businessEntityRepository.deleteBusinessTypeById(id);
     }
 
@@ -73,8 +76,12 @@ public class BusinessEntityServiceImpl implements BusinessEntityService {
 
     @Override
     public Business save(Business business) {
-        if (business.getId() != null) {
-            securityContextService.validateBusinessAccess(business.getId());
+        Long businessId = business.getId();
+        if (businessId == null) {
+            businessAuthorization.requirePlatformAdmin();
+        } else {
+            securityContextService.validateBusinessAccess(businessId);
+            businessAuthorization.require(businessId, "business.update");
         }
         BusinessEntity entity = mapper.toEntity(business);
         return mapper.toDomain(businessEntityRepository.save(entity));
@@ -97,6 +104,9 @@ public class BusinessEntityServiceImpl implements BusinessEntityService {
     @Override
     @Transactional
     public Business createBusinessWithOwner(Business business, String ownerName, String ownerEmail, String ownerPhone, String ownerPassword) {
+        if (business.getId() != null) {
+            throw new IllegalArgumentException("A new business cannot have an ID");
+        }
         // Save business
         Business savedBusiness = save(business);
 
@@ -105,7 +115,7 @@ public class BusinessEntityServiceImpl implements BusinessEntityService {
 
         User savedOwner;
         if(existingUser.isPresent()) {
-            log.info("Owner email already exists: {}. Assigning BUSINESS_OWNER role and creating employee record.", ownerEmail);
+            log.info("Using existing owner account for business {}", savedBusiness.getId());
             savedOwner = existingUser.get();
         }else {
             User ownerUser = new User();
@@ -121,12 +131,10 @@ public class BusinessEntityServiceImpl implements BusinessEntityService {
             savedOwner = userService.createUserWithHashedPassword(ownerUser);
         }
 
-        // Assign BUSINESS_OWNER role
         Long ownerRoleId = roleService.getRoleByName("BUSINESS_OWNER")
                 .orElseThrow(() -> new RuntimeException("BUSINESS_OWNER role not found")).getId();
-        userService.assignRole(savedOwner.getId(), ownerRoleId);
 
-        // Create Employee record
+        // Grant ownership through the business membership.
         Employee ownerEmployee = new Employee();
         ownerEmployee.setUserId(savedOwner.getId());
         ownerEmployee.setRoleId(ownerRoleId);
@@ -135,7 +143,7 @@ public class BusinessEntityServiceImpl implements BusinessEntityService {
         ownerEmployee.setEmail(ownerEmail);
         ownerEmployee.setPhone(ownerPhone);
         ownerEmployee.setEmployeeCode("OWNER-" + savedBusiness.getId());
-        employeeService.createEmployee(ownerEmployee,false);
+        employeeService.createEmployee(ownerEmployee);
 
         return savedBusiness;
     }

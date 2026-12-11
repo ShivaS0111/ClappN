@@ -52,6 +52,9 @@ public class PaymentController {
             OrderEntity order = orderRepository.findById(req.getOrderId())
                     .orElseThrow(() -> new IllegalArgumentException("Order not found: " + req.getOrderId()));
             securityContextService.validateStoreAccess(order.getStoreId());
+            if (order.getPaymentInfo() != null && order.getPaymentInfo().isCash()) {
+                return ResponseEntity.badRequest().body("Cash orders use the cash receipt endpoint");
+            }
 
             // Amount must match order total in minor units (paise/cents)
             if (order.getTotalAmount() != null) {

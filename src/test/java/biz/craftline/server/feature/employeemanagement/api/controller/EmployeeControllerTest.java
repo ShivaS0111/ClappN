@@ -10,7 +10,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.Optional;
@@ -86,12 +88,36 @@ class EmployeeControllerTest {
         user.setEmail("new@test.com");
         when(userService.findUserIdByIdOrEmail(null, "new@test.com")).thenReturn(Optional.empty());
         when(userService.createUserWithHashedPassword(any())).thenReturn(user);
-        doNothing().when(mailService).sendText(anyString(), anyString(), anyString());
         Employee created = employee(1L, "New");
         created.setUserId(7L);
         when(employeeService.createEmployee(any())).thenReturn(created);
 
-        assertNotNull(controller.createEmployee(req).getBody().getData());
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertNotNull(controller.createEmployee(req).getBody().getData());
+            var calls = inOrder(employeeService, userService);
+            calls.verify(employeeService).authorizeProvisioning(any());
+            calls.verify(userService).findUserIdByIdOrEmail(null, "new@test.com");
+            calls.verify(userService).createUserWithHashedPassword(any());
+            calls.verify(employeeService).createEmployee(any());
+            verifyNoInteractions(mailService);
+            TransactionSynchronizationManager.getSynchronizations().forEach(callback -> callback.afterCommit());
+            verify(mailService).sendText(eq("new@test.com"), eq("Your Clapp account"), anyString());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void createEmployee_deniedProvisioningDoesNotLookUpOrCreateAccount() {
+        EmployeeRequest req = new EmployeeRequest();
+        req.setBusinessId(10L);
+        req.setEmail("new@test.com");
+        doThrow(new AccessDeniedException("Role cannot be delegated")).when(employeeService).authorizeProvisioning(any());
+
+        assertThrows(AccessDeniedException.class, () -> controller.createEmployee(req));
+        verifyNoInteractions(userService, mailService);
+        verify(employeeService, never()).createEmployee(any());
     }
 
     @Test
@@ -103,8 +129,8 @@ class EmployeeControllerTest {
         when(employeeService.updateEmployee(eq(1L), any())).thenReturn(updated);
         assertNotNull(controller.updateEmployee(1L, req).getBody().getData());
 
-        when(employeeService.deactivateEmployee(1L, null)).thenReturn(updated);
+        when(employeeService.deleteEmployee(1L, null)).thenReturn(updated);
         assertNotNull(controller.deleteEmployee(1L, null).getBody().getData());
-        verify(employeeService).deactivateEmployee(1L, null);
+        verify(employeeService).deleteEmployee(1L, null);
     }
 }

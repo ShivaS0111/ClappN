@@ -128,6 +128,8 @@ public class OrderDTOMapper {
         PaymentInfoDTO dto = new PaymentInfoDTO();
         dto.setPaymentMethod(info.getPaymentMethod());
         dto.setPaymentStatus(info.getPaymentStatus());
+        dto.setAmount(info.getAmount());
+        dto.setStatus(info.getStatus());
         dto.setTransactionId(info.getTransactionId());
         return dto;
     }
