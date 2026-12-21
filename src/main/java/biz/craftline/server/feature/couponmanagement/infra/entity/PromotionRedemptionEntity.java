@@ -39,4 +39,7 @@ public class PromotionRedemptionEntity {
     @CreationTimestamp
     @Column(name = "redeemed_at", updatable = false)
     private Timestamp redeemedAt;
+
+    @Column(name = "reversed_at")
+    private Timestamp reversedAt;
 }

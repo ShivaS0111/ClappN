@@ -12,6 +12,8 @@ public interface ProductLotTransactionRepository extends JpaRepository<ProductLo
 
     List<ProductLotTransactionEntity> findByProductLot(ProductLotEntity productLot);
 
+    boolean existsByProductLot(ProductLotEntity productLot);
+
     List<ProductLotTransactionEntity> findByCorrelationId(String correlationId);
 
 }

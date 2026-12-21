@@ -1,14 +1,17 @@
 package biz.craftline.server.feature.inventorymanagement.application.service;
 
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.feature.inventorymanagement.application.enums.InventoryAction;
 import biz.craftline.server.feature.inventorymanagement.domain.model.StoreInventory;
 import biz.craftline.server.feature.inventorymanagement.infra.entity.StoreInventoryEntity;
+import biz.craftline.server.feature.inventorymanagement.infra.entity.StoreInventoryTransactionEntity;
 import biz.craftline.server.feature.inventorymanagement.infra.mapper.StoreInventoryEntityMapper;
 import biz.craftline.server.feature.inventorymanagement.infra.repository.InventoryTransactionRepository;
 import biz.craftline.server.feature.inventorymanagement.infra.repository.StoreInventoryRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
@@ -93,6 +96,40 @@ class StoreInventoryServiceImplTest {
         assertEquals(15, inv.getAvailable());
         assertEquals(15, inv.getTotalQuantity());
         assertEquals(15, result.getAvailable());
+    }
+
+    @Test
+    void adjustLotQuantity_reconcilesTotalsAndRecordsAdjustment() {
+        StoreInventoryEntity inv = StoreInventoryEntity.builder()
+                .id(1L).storeId(1L).productId(2L).totalQuantity(19).available(16).blocked(1).sold(2).build();
+        when(storeInventoryRepository.findByStoreIdAndProductId(1L, 2L)).thenReturn(Optional.of(inv));
+        when(storeInventoryRepository.save(inv)).thenReturn(inv);
+
+        service.adjustLotQuantity(1L, 2L, -12, "LOT_DELETE", "3", "Lot deleted");
+
+        assertEquals(7, inv.getTotalQuantity());
+        assertEquals(4, inv.getAvailable());
+        assertEquals(1, inv.getBlocked());
+        assertEquals(2, inv.getSold());
+        ArgumentCaptor<StoreInventoryTransactionEntity> captured = ArgumentCaptor.forClass(StoreInventoryTransactionEntity.class);
+        verify(inventoryTransactionRepository).save(captured.capture());
+        assertEquals(InventoryAction.ADJUST, captured.getValue().getAction());
+        assertEquals(-12, captured.getValue().getQuantityChange());
+        assertEquals("LOT_DELETE", captured.getValue().getReferenceType());
+        assertEquals("3", captured.getValue().getReferenceId());
+    }
+
+    @Test
+    void adjustLotQuantity_rejectsNegativeAvailableStock() {
+        StoreInventoryEntity inv = StoreInventoryEntity.builder()
+                .id(1L).storeId(1L).productId(2L).totalQuantity(10).available(2).blocked(8).build();
+        when(storeInventoryRepository.findByStoreIdAndProductId(1L, 2L)).thenReturn(Optional.of(inv));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.adjustLotQuantity(1L, 2L, -3, "LOT_UPDATE", "3", "Lot quantity updated"));
+        assertEquals(10, inv.getTotalQuantity());
+        assertEquals(2, inv.getAvailable());
+        verify(storeInventoryRepository, never()).save(any());
+        verifyNoInteractions(inventoryTransactionRepository);
     }
 
     @Test

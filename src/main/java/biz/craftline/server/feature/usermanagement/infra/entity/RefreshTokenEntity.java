@@ -11,7 +11,10 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 @Entity
-@Table(name = "refresh_tokens", indexes = {@Index(name = "idx_refresh_token", columnList = "token")})
+@Table(name = "refresh_tokens", indexes = {
+        @Index(name = "idx_refresh_token", columnList = "token"),
+        @Index(name = "idx_refresh_username", columnList = "username")
+})
 @NoArgsConstructor
 public class RefreshTokenEntity {
 
@@ -34,6 +37,12 @@ public class RefreshTokenEntity {
     @Column(name = "expires_at", nullable = false)
     private LocalDateTime expiresAt;
 
+    @Column(name = "session_version", nullable = false)
+    private long sessionVersion;
+
+    @Column(name = "user_id")
+    private Long userId;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
@@ -42,6 +51,12 @@ public class RefreshTokenEntity {
         this.token = token;
         this.username = username;
         this.expiresAt = expiresAt;
+    }
+
+    public RefreshTokenEntity(String token, String username, LocalDateTime expiresAt, Long userId, long sessionVersion) {
+        this(token, username, expiresAt);
+        this.userId = userId;
+        this.sessionVersion = sessionVersion;
     }
 }
 

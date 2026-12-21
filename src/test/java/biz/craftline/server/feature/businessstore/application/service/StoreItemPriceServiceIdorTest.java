@@ -1,7 +1,11 @@
 package biz.craftline.server.feature.businessstore.application.service;
 
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.enums.Item;
+import biz.craftline.server.feature.businessstore.domain.model.StoreItemPrice;
+import biz.craftline.server.feature.businessstore.infra.entity.StoreItemPriceEntity;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedProductEntity;
+import biz.craftline.server.feature.inventorymanagement.infra.entity.ProductLotEntity;
 import biz.craftline.server.feature.businessstore.infra.mapper.StoreItemPriceEntityMapper;
 import biz.craftline.server.feature.businessstore.infra.repository.ProductsOfferedByStoreRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.ServicesOfferedByStoreRepository;
@@ -13,9 +17,14 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.data.domain.PageRequest;
+import jakarta.persistence.EntityNotFoundException;
 
+import java.util.List;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
@@ -33,15 +42,45 @@ class StoreItemPriceServiceIdorTest {
     private StoreItemPriceServiceImpl service;
 
     @Test
-    void findByLotId_deniesForeignStoreProduct() {
+    void findByLotId_doesNotResolveOfferingId() {
         when(productLotRepository.findById(5L)).thenReturn(Optional.empty());
-        StoreOfferedProductEntity product = StoreOfferedProductEntity.builder()
-                .id(5L).storeId(77L).build();
-        when(productsOfferedByStoreRepository.findById(5L)).thenReturn(Optional.of(product));
-        doThrow(new AccessDeniedException("denied"))
-                .when(securityContextService).validateStoreAccess(77L);
-
-        assertThrows(AccessDeniedException.class, () -> service.findByLotId(5L));
+        assertThrows(EntityNotFoundException.class, () -> service.findByLotId(5L));
+        verifyNoInteractions(productsOfferedByStoreRepository);
         verify(repository, never()).findByItemIdAndItemType(anyLong(), anyLong());
+    }
+
+    @Test
+    void createCannotOverwriteAndUpdateCannotCreate() {
+        ProductLotEntity lot = ProductLotEntity.builder().id(5L).storeId(2L).productId(10L).build();
+        StoreItemPrice input = StoreItemPrice.builder().itemId(5L).price(10.0).build();
+        StoreItemPriceEntity existing = StoreItemPriceEntity.builder().id(3L).build();
+        when(securityContextService.getAccessibleStoreIds()).thenReturn(List.of(2L));
+        when(productsOfferedByStoreRepository.findById(10L)).thenReturn(Optional.of(StoreOfferedProductEntity.builder().id(10L).storeId(2L).build()));
+        when(productLotRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(lot));
+        when(repository.findActivePrices(Item.ProductLot.getType(), 5L, PageRequest.of(0, 1)))
+                .thenReturn(List.of(existing), List.of());
+        assertThrows(IllegalStateException.class, () -> service.addLotPrice(input));
+        assertThrows(EntityNotFoundException.class, () -> service.updateLotPrice(input));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void updateClosesCurrentPriceAndInsertsLotPrice() {
+        ProductLotEntity lot = ProductLotEntity.builder().id(5L).storeId(2L).productId(10L).build();
+        StoreItemPrice input = StoreItemPrice.builder().id(3L).itemId(5L).price(12.0).build();
+        StoreItemPriceEntity existing = StoreItemPriceEntity.builder().id(3L).build();
+        StoreItemPriceEntity replacement = StoreItemPriceEntity.builder().itemId(5L).itemType(2L).price(12.0).build();
+        when(securityContextService.getAccessibleStoreIds()).thenReturn(List.of(2L));
+        when(productsOfferedByStoreRepository.findById(10L)).thenReturn(Optional.of(StoreOfferedProductEntity.builder().id(10L).storeId(2L).build()));
+        when(productLotRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(lot));
+        when(repository.findActivePrices(2L, 5L, PageRequest.of(0, 1))).thenReturn(List.of(existing));
+        when(mapper.toEntity(input)).thenReturn(replacement);
+        when(repository.save(any(StoreItemPriceEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(mapper.toDomain(replacement)).thenReturn(input);
+        assertEquals(input, service.updateLotPrice(input).orElseThrow());
+        assertEquals(2L, input.getItemType());
+        assertNotNull(existing.getValidTo());
+        verify(repository).save(existing);
+        verify(repository).save(replacement);
     }
 }

@@ -148,12 +148,13 @@ INSERT INTO `permission` (`name`) VALUES
 ('user.delete'),
 ('user.permissions'),
 
--- Order Management (5)
+-- Order Management (6)
 ('order.create'),
 ('order.read'),
 ('order.update'),
 ('order.cancel'),
 ('order.refund'),
+('order.discount'),
 
 -- Finance (4)
 ('finance.view'),
@@ -358,7 +359,7 @@ WHERE `name` IN (
   'address.read', 'address.create', 'address.update',
   'file.upload',
   'user.read', 'user.create', 'user.update', 'user.permissions',
-  'order.read', 'order.create', 'order.update',
+  'order.read', 'order.create', 'order.update', 'order.discount',
   'booking.read', 'booking.create', 'booking.update',
   'invoice.read', 'invoice.create',
   'payment.read', 'payment.create',

@@ -9,10 +9,7 @@ import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 
 @AllArgsConstructor
@@ -22,30 +19,12 @@ public class OrderAllocationServiceImpl {
     private final ProductLotService productLotService;
     private final OrderAllocatedLotRepository allocatedLotRepository;
 
-    private static final DateTimeFormatter DATE_FORMATTER =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd");
-
-    private LocalDate parseOrMax(String date) {
-        if (date == null || date.isBlank()) {
-            return LocalDate.MAX;
-        }
-        // Stored values may carry a time part (yyyy-MM-ddTHH:mm:ss)
-        String day = date.length() > 10 ? date.substring(0, 10) : date;
-        return LocalDate.parse(day, DATE_FORMATTER);
-    }
-
     /**
      * FEFO allocation: allocate across lots by expiry ASC (partial allowed)
      */
     @Transactional
     public List<OrderAllocatedLot> allocate(Long storeId, Long productId, int quantity, Long orderItemId) {
-        List<ProductLot> lots = new ArrayList<>(
-                productLotService.findByStoreIdAndProductIdAndActiveTrue(storeId, productId));
-
-        // sort by expiry (nulls last)
-        lots.sort(Comparator.comparing(
-                l -> parseOrMax(l.getExpiryAt())
-        ));
+        List<ProductLot> lots = productLotService.findAvailableLotsForAllocation(storeId, productId);
 
         int remaining = quantity;
         List<OrderAllocatedLot> allocations = new ArrayList<>();

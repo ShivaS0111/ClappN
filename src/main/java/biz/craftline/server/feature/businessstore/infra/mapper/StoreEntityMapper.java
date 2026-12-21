@@ -2,6 +2,7 @@ package biz.craftline.server.feature.businessstore.infra.mapper;
 
 import biz.craftline.server.feature.businessstore.domain.model.Business;
 import biz.craftline.server.feature.businessstore.domain.model.Store;
+import biz.craftline.server.feature.businessstore.infra.entity.BusinessEntity;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreEntity;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -37,14 +38,14 @@ public class StoreEntityMapper {
                 .build();
     }
 
-    public StoreEntity toEntity(Store store){
+    public StoreEntity toEntity(Store store, BusinessEntity owningBusiness) {
         return StoreEntity.builder()
                 .id(store.getId())
                 .storeName(store.getStoreName())
                 .description(store.getDescription())
                 .status(store.getStatus())
                 .businessType(store.getBusinessType())
-                .business( store.getBusiness() != null ? mapper.toEntity(store.getBusiness()) : null)
+                .business(owningBusiness)
                 .addressId(store.getAddressId())
                 .address(store.getAddress())
                 .phone(store.getPhone())

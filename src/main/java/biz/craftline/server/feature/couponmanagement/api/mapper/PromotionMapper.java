@@ -82,6 +82,8 @@ public final class PromotionMapper {
                 targets.add(t);
             }
             p.setTargets(targets);
+        } else {
+            p.setTargets(null);
         }
         return p;
     }

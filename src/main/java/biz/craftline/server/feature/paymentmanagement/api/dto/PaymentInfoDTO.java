@@ -15,6 +15,11 @@ public class PaymentInfoDTO {
     private Long id;
     /** Payment amount */
     private Double amount;
+    private Long cashReceivedMinor;
+
+    public Long getCashReceivedMinor() { return cashReceivedMinor; }
+    public void setCashReceivedMinor(Long cashReceivedMinor) { this.cashReceivedMinor = cashReceivedMinor; }
+
     /** Payment status */
     private String status;
 

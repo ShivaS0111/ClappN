@@ -1,24 +1,5 @@
-# Flyway migrations (canonical)
-#
-# Location: src/main/resources/db/migration/
-# Naming:   V{version}__description.sql
-#
-# Current chain: V1…V14 → V15 membership + employee_profile → V16 drop legacy employee
-#
-# V15–V16 model
-# - membership: User ↔ Business with status, roles (membership_role), store scopes
-# - employee_profile: HR fields (employee_number, hire_date, job_title, …) per membership
-# - V15 migrates legacy `employee` rows; V16 drops the `employee` table
-# - SYSTEM_ADMIN stays on user_roles
-#
-# Existing databases
-# - If flyway_schema_history already has versions but checksums fail after
-#   restoring scripts: run `mvnw flyway:repair` once, then restart.
-# - Do not delete applied migrations; only add new Vn scripts.
-#
-# New / empty databases
-# - baseline-on-migrate + baseline-version=1 marks V1 as baseline, then
-#   applies V2+. Core tables still expected from app bootstrap/dumps for
-#   early history; from V5 onward scripts create/alter tables safely.
-#
-# Archive copies under ClappN/db/ are non-canonical — edit classpath files only.
+# Flyway migrations
+
+See the [MySQL setup guide](../../../../../db/README.md) for provisioning and release checks. Keep applied migrations immutable and add the next sequential version for every change. The backend test suite verifies the historical checksums through V30. Extend that checkpoint when publishing later migrations.
+
+V1 is a historical marker. The bootstrap supplies its original schema. V15 migrates legacy employees to memberships and profiles, and V16 removes the legacy employee table. V26 records GST snapshots, V27 stores GST defaults, V28 records invoice item identity, and V29 adds split GST rates. V30 aligns GST rate precision and customer/booking columns using forward changes.

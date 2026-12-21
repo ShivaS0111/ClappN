@@ -69,9 +69,7 @@ public class UserController {
     @PutMapping("/{id}")
     @RequirePermission("user.update")
     public ResponseEntity<APIResponse<UserDto>> updateUser(@PathVariable Long id, @RequestBody UserUpdateRequest request) {
-        User user = userService.getUserById(id).orElseThrow(() -> new EntityNotFoundException("User not found"));
-        UserMapper.updateDomain(user, request);
-        User updated = userService.updateUser(id, user);
+        User updated = userService.updateUser(id, request);
         return APIResponse.success(UserMapper.toDto(updated));
     }
 

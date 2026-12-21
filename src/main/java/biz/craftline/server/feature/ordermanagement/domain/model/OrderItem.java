@@ -30,11 +30,16 @@ public class OrderItem {
     // Item details & pricing
     private String itemName;
     private Double gstPercentage;
+    private String gstMode;
     private Double gstAmount;
     private Double sgstPercentage;
     private Double cgstPercentage;
     private Double discountAmount;
+
+    private java.math.BigDecimal billDiscountShare;
     private String discountType;
+    private String manualDiscountType;
+    private Double manualDiscountValue;
 
     /** Virtual product details (if applicable) */
     private VirtualProductDetails virtualProductDetails;

@@ -35,6 +35,15 @@ public class InvoicePdfService {
             document.add(new Paragraph(" ", normal));
             document.add(new Paragraph("Order ID: " + invoice.getOrderId(), normal));
             document.add(new Paragraph("Store ID: " + invoice.getStoreId(), normal));
+            var billing = invoice.getBillingCustomer();
+            if (billing != null) {
+                document.add(new Paragraph("Bill to: " + billing.getName(), normal));
+                if (billing.getPhone() != null && !billing.getPhone().isBlank())
+                    document.add(new Paragraph("Phone: " + billing.getPhone(), normal));
+                if (billing.getAddress() != null && !billing.getAddress().isBlank())
+                    document.add(new Paragraph("Address: " + billing.getAddress(), normal));
+            }
+            document.add(new Paragraph("Currency: INR", normal));
             if (invoice.getInvoiceDate() != null) {
                 document.add(new Paragraph(
                         "Date: " + invoice.getInvoiceDate().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME), normal));
@@ -42,21 +51,32 @@ public class InvoicePdfService {
             document.add(new Paragraph("Status: " + invoice.getStatus(), normal));
             document.add(new Paragraph(" ", normal));
 
-            PdfPTable table = new PdfPTable(4);
+            PdfPTable table = new PdfPTable(6);
             table.setWidthPercentage(100);
-            table.setWidths(new float[]{3f, 1f, 1.5f, 1.5f});
-            addHeader(table, "Product", headerFont);
+            table.setWidths(new float[]{2.8f, 0.8f, 1.3f, 1.3f, 2.2f, 1.4f});
+            addHeader(table, "Item", headerFont);
             addHeader(table, "Qty", headerFont);
             addHeader(table, "Unit Price", headerFont);
-            addHeader(table, "Line Total", headerFont);
+            addHeader(table, "Line Discount", headerFont);
+            addHeader(table, "GST", headerFont);
+            addHeader(table, "Line Subtotal", headerFont);
 
             if (invoice.getItems() != null) {
                 for (InvoiceItem item : invoice.getItems()) {
                     BigDecimal unit = item.getUnitPrice() != null ? item.getUnitPrice() : BigDecimal.ZERO;
                     BigDecimal line = unit.multiply(BigDecimal.valueOf(item.getQuantity()));
-                    table.addCell(new Phrase(String.valueOf(item.getProductId()), normal));
+                    table.addCell(new Phrase(itemLabel(item), normal));
                     table.addCell(new Phrase(String.valueOf(item.getQuantity()), normal));
                     table.addCell(new Phrase(unit.toPlainString(), normal));
+                    table.addCell(new Phrase(item.getDiscountAmount() == null ? "-" : item.getDiscountAmount().toPlainString(), normal));
+                    String gst = item.getGstAmount() == null ? "-" : item.getGstAmount().toPlainString()
+                            + ("NONE".equals(item.getGstMode()) ? "" : " (" + item.getGstRate().stripTrailingZeros().toPlainString()
+                            + "% " + item.getGstMode().toLowerCase(java.util.Locale.ROOT) + ")");
+                    if (item.getCgstRate() != null && item.getSgstRate() != null) {
+                        gst += " CGST " + item.getCgstRate().stripTrailingZeros().toPlainString() + "% + SGST/UTGST "
+                                + item.getSgstRate().stripTrailingZeros().toPlainString() + "%";
+                    }
+                    table.addCell(new Phrase(gst, normal));
                     table.addCell(new Phrase(line.toPlainString(), normal));
                 }
             }
@@ -64,6 +84,12 @@ public class InvoicePdfService {
             document.add(table);
             document.add(new Paragraph(" ", normal));
             BigDecimal total = invoice.getTotalAmount() != null ? invoice.getTotalAmount() : BigDecimal.ZERO;
+            if (invoice.getSubtotal() != null) document.add(new Paragraph("Subtotal: " + invoice.getSubtotal().toPlainString(), normal));
+            if (invoice.getDiscountAmount() != null) document.add(new Paragraph("Discounts: " + invoice.getDiscountAmount().toPlainString(), normal));
+            if (invoice.getGstAmount() != null && invoice.getGstExtra() != null) {
+                document.add(new Paragraph("GST included: " + invoice.getGstAmount().subtract(invoice.getGstExtra()).toPlainString(), normal));
+                document.add(new Paragraph("GST extra: " + invoice.getGstExtra().toPlainString(), normal));
+            }
             document.add(new Paragraph("Total: " + total.toPlainString(), headerFont));
 
             document.close();
@@ -73,6 +99,21 @@ public class InvoicePdfService {
         } catch (Exception e) {
             throw new IllegalStateException("Failed to generate invoice PDF", e);
         }
+    }
+
+    private String itemLabel(InvoiceItem item) {
+        Long type = item.getItemType();
+        String kind = type == null ? "Item" : switch (type.intValue()) {
+            case 1 -> "Product";
+            case 2 -> "Virtual product";
+            case 3 -> "Service";
+            default -> "Item";
+        };
+        String label = kind + " #" + item.getProductId();
+        if (item.getItemName() != null && !item.getItemName().isBlank()) {
+            label += "\n" + item.getItemName();
+        }
+        return label;
     }
 
     private void addHeader(PdfPTable table, String text, Font font) {

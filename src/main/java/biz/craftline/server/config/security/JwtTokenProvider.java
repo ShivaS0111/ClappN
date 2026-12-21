@@ -1,6 +1,5 @@
 package biz.craftline.server.config.security;
 
-import biz.craftline.server.feature.usermanagement.api.controller.AuthController;
 import biz.craftline.server.feature.usermanagement.domain.model.TokenInfo;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
@@ -11,7 +10,6 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
-import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
@@ -45,7 +43,7 @@ public class JwtTokenProvider {
 
 
     // Helper methods
-    private String generateRefreshToken(String username) {
+    private String generateRefreshToken() {
         String refreshToken = UUID.randomUUID().toString();
         return refreshToken;
     }
@@ -56,6 +54,12 @@ public class JwtTokenProvider {
 
     public TokenInfo generateTokenWithClaims(String username, List<String> permissions,
                                               List<String> roles, List<Long> storeIds, List<Long> businessIds) {
+        return generateTokenWithClaims(username, permissions, roles, storeIds, businessIds, null, 0);
+    }
+
+    public TokenInfo generateTokenWithClaims(String username, List<String> permissions,
+                                              List<String> roles, List<Long> storeIds, List<Long> businessIds,
+                                              Long userId, long sessionVersion) {
         Date expiryDate = new Date(System.currentTimeMillis() + jwtExpirationInMs);
 
         String jwt = Jwts.builder()
@@ -64,17 +68,30 @@ public class JwtTokenProvider {
                 .claim("roles", roles)
                 .claim("storeIds", storeIds)
                 .claim("businessIds", businessIds)
+                .claim("uid", userId)
+                .claim("sessionVersion", sessionVersion)
                 .issuedAt(new Date())
                 .expiration(expiryDate)
                 .signWith(getSigningKey())
                 .compact();
 
-        String refreshToken = generateRefreshToken(username);
+        String refreshToken = generateRefreshToken();
         return TokenInfo.builder()
                 .token(jwt)
                 .tokenExpiry(expiryDate.toInstant().getEpochSecond())
                 .refreshToken(refreshToken)
                 .build();
+    }
+
+    public record SessionIdentity(String username, Long userId, Long sessionVersion) {}
+
+    public SessionIdentity readSessionIdentity(String token) {
+        Claims claims = Jwts.parser().setSigningKey(getSigningKey()).build()
+                .parseClaimsJws(token).getBody();
+        Number userId = claims.get("uid", Number.class);
+        Number version = claims.get("sessionVersion", Number.class);
+        return new SessionIdentity(claims.getSubject(), userId == null ? null : userId.longValue(),
+                version == null ? null : version.longValue());
     }
 
     public String getUsernameFromToken(String token) {

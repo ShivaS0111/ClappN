@@ -18,15 +18,24 @@ import biz.craftline.server.feature.couponmanagement.infra.entity.PromotionRedem
 import biz.craftline.server.feature.couponmanagement.infra.entity.PromotionUsageStatsEntity;
 import biz.craftline.server.feature.couponmanagement.infra.repository.PromotionRedemptionRepository;
 import biz.craftline.server.feature.couponmanagement.infra.repository.PromotionRepository;
+import biz.craftline.server.feature.ordermanagement.application.service.OrderCatalogPriceResolver;
+import biz.craftline.server.feature.ordermanagement.domain.model.OrderItem;
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -40,11 +49,18 @@ public class PromotionService {
     private final StoreRepository storeRepository;
     private final SecurityContextService securityContextService;
     private final PromotionEvaluator promotionEvaluator;
+    private final OrderCatalogPriceResolver orderCatalogPriceResolver;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     @Transactional(readOnly = true)
     public List<Promotion> listByBusiness(Long businessId) {
         securityContextService.validateBusinessAccess(businessId);
+        List<Long> accessibleStores = securityContextService.getAccessibleStoreIds();
         return promotionRepository.findByBusinessId(businessId).stream()
+                .filter(promotion -> accessibleStores == null || promotion.getStoreId() == null
+                        || accessibleStores.contains(promotion.getStoreId()))
                 .map(PromotionMapper::fromEntity)
                 .collect(Collectors.toList());
     }
@@ -111,9 +127,15 @@ public class PromotionService {
 
     @Transactional
     public Promotion update(Long id, Promotion updates) {
-        PromotionEntity entity = require(id);
+        PromotionEntity entity = lockPromotion(id);
         assertCanAccess(entity);
         validateRequest(updates, false);
+        PromotionBenefitType effectiveType = PromotionBenefitType.from(
+                updates.getBenefitType() != null ? updates.getBenefitType() : entity.getBenefitType());
+        BigDecimal effectiveValue = updates.getBenefitValue() != null ? updates.getBenefitValue() : entity.getBenefitValue();
+        if (effectiveType == PromotionBenefitType.PERCENT_OFF && effectiveValue.compareTo(BigDecimal.valueOf(100)) > 0) {
+            throw new IllegalArgumentException("PERCENT_OFF benefitValue cannot exceed 100");
+        }
 
         if (updates.getName() != null && !updates.getName().isBlank()) {
             entity.setName(updates.getName().trim());
@@ -128,7 +150,7 @@ public class PromotionService {
             entity.setBenefitValue(updates.getBenefitValue());
         }
         if (updates.getStoreId() != null) {
-            securityContextService.validateStoreAccess(updates.getStoreId());
+            assertStoreBusiness(updates.getStoreId(), entity.getBusinessId());
             entity.setStoreId(updates.getStoreId());
         }
         if (updates.getMinCartAmount() != null) {
@@ -174,7 +196,7 @@ public class PromotionService {
 
     @Transactional
     public Promotion setStatus(Long id, String status) {
-        PromotionEntity entity = require(id);
+        PromotionEntity entity = lockPromotion(id);
         assertCanAccess(entity);
         entity.setStatus(PromotionStatus.from(status).name());
         return PromotionMapper.fromEntity(promotionRepository.save(entity));
@@ -182,8 +204,19 @@ public class PromotionService {
 
     @Transactional(readOnly = true)
     public PromotionApplyResult preview(PromotionOrderContext ctx) {
-        resolveBusinessIfNeeded(ctx);
         securityContextService.validateStoreAccess(ctx.getStoreId());
+        if (!securityContextService.hasPermission("order.create") && !securityContextService.hasPermission("coupon.read")) {
+            throw new AccessDeniedException("Order creation or coupon read permission is required");
+        }
+        ctx.setBusinessId(resolveBusinessId(ctx.getStoreId()));
+        ctx.setUserId(securityContextService.getCurrentUserId());
+        for (PromotionOrderContext.Line line : ctx.getLines()) {
+            OrderItem item = OrderItem.builder().itemType(line.getItemType()).itemIId(line.getItemId())
+                    .quantity(line.getQuantity()).build();
+            double price = orderCatalogPriceResolver.resolvePreviewUnitPrice(ctx.getStoreId(), item)
+                    .orElseThrow(() -> new IllegalArgumentException("No sell price configured for item " + line.getItemId()));
+            line.setUnitPrice(BigDecimal.valueOf(price));
+        }
         return promotionEvaluator.evaluate(ctx, true);
     }
 
@@ -199,36 +232,66 @@ public class PromotionService {
     }
 
     @Transactional
-    public void redeem(List<Long> promotionIds, Long orderId, Long userId, Long storeId, BigDecimal totalDiscount) {
-        if (promotionIds == null || promotionIds.isEmpty()) {
-            return;
-        }
-        BigDecimal share = totalDiscount != null ? totalDiscount : BigDecimal.ZERO;
-        BigDecimal perPromo = promotionIds.size() == 1
-                ? share
-                : share.divide(BigDecimal.valueOf(promotionIds.size()), 4, java.math.RoundingMode.HALF_UP);
-        for (Long promoId : promotionIds) {
-            PromotionEntity entity = require(promoId);
+    public void redeem(Map<Long, BigDecimal> discounts, Long orderId, Long userId, Long storeId) {
+        for (Long promoId : discounts.keySet().stream().sorted().toList()) {
+            BigDecimal amount = discounts.get(promoId);
+            if (amount.signum() <= 0) continue;
+            PromotionEntity entity = lockPromotion(promoId);
+            PromotionUsageStatsEntity stats = usageStats(entity);
+            if (entity.getMaxGlobalRedemptions() != null && stats.getRedemptionCount() >= entity.getMaxGlobalRedemptions()) {
+                throw new IllegalStateException("Promotion redemption limit reached");
+            }
+            if (entity.getMaxPerUser() != null && userId != null
+                    && redemptionRepository.findByPromotionIdAndUserIdAndReversedAtIsNull(promoId, userId).size()
+                    >= entity.getMaxPerUser()) {
+                throw new IllegalStateException("Promotion redemption limit reached for this user");
+            }
             redemptionRepository.save(PromotionRedemptionEntity.builder()
                     .promotionId(promoId)
                     .orderId(orderId)
                     .userId(userId)
                     .storeId(storeId)
-                    .discountAmount(perPromo)
+                    .discountAmount(amount)
                     .build());
-            PromotionUsageStatsEntity stats = entity.getUsageStats();
-            if (stats == null) {
-                stats = PromotionUsageStatsEntity.builder()
-                        .promotion(entity)
-                        .redemptionCount(0L)
-                        .totalDiscountGiven(BigDecimal.ZERO)
-                        .build();
-                entity.setUsageStats(stats);
-            }
             stats.setRedemptionCount(stats.getRedemptionCount() + 1);
-            stats.setTotalDiscountGiven(stats.getTotalDiscountGiven().add(perPromo));
+            stats.setTotalDiscountGiven(stats.getTotalDiscountGiven().add(amount));
             promotionRepository.save(entity);
         }
+    }
+
+    @Transactional
+    public void reverseRedemptions(Long orderId) {
+        Map<Long, List<PromotionRedemptionEntity>> byPromotion = redemptionRepository.findByOrderIdAndReversedAtIsNull(orderId)
+                .stream().collect(Collectors.groupingBy(PromotionRedemptionEntity::getPromotionId, TreeMap::new, Collectors.toList()));
+        Timestamp reversedAt = Timestamp.from(Instant.now());
+        for (var entry : byPromotion.entrySet()) {
+            PromotionEntity promotion = lockPromotion(entry.getKey());
+            PromotionUsageStatsEntity stats = usageStats(promotion);
+            BigDecimal amount = BigDecimal.ZERO;
+            for (PromotionRedemptionEntity redemption : entry.getValue()) {
+                amount = amount.add(redemption.getDiscountAmount());
+                redemption.setReversedAt(reversedAt);
+                redemptionRepository.save(redemption);
+            }
+            stats.setRedemptionCount(Math.max(0L, stats.getRedemptionCount() - entry.getValue().size()));
+            stats.setTotalDiscountGiven(stats.getTotalDiscountGiven().subtract(amount).max(BigDecimal.ZERO));
+            promotionRepository.save(promotion);
+        }
+    }
+
+    private PromotionEntity lockPromotion(Long id) {
+        PromotionEntity promotion = promotionRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new EntityNotFoundException("Promotion not found: " + id));
+        // The evaluator may have loaded usage stats before the lock was acquired.
+        entityManager.refresh(promotion, LockModeType.PESSIMISTIC_WRITE);
+        return promotion;
+    }
+
+    private PromotionUsageStatsEntity usageStats(PromotionEntity entity) {
+        if (entity.getUsageStats() == null) {
+            entity.setUsageStats(PromotionUsageStatsEntity.builder().promotion(entity).build());
+        }
+        return entity.getUsageStats();
     }
 
     public Long resolveBusinessId(Long storeId) {
@@ -263,6 +326,9 @@ public class PromotionService {
         } else if (request.getBenefitType() != null) {
             PromotionBenefitType.from(request.getBenefitType());
         }
+        if (request.getBenefitValue() != null && request.getBenefitValue().signum() <= 0) {
+            throw new IllegalArgumentException("benefitValue must be positive");
+        }
         if (request.getApplicationLevel() != null) {
             PromotionApplicationLevel.from(request.getApplicationLevel());
         }
@@ -295,7 +361,14 @@ public class PromotionService {
     private void assertCreateAccess(Promotion request) {
         securityContextService.validateBusinessAccess(request.getBusinessId());
         if (request.getStoreId() != null) {
-            securityContextService.validateStoreAccess(request.getStoreId());
+            assertStoreBusiness(request.getStoreId(), request.getBusinessId());
+        }
+    }
+
+    private void assertStoreBusiness(Long storeId, Long businessId) {
+        securityContextService.validateStoreAccess(storeId);
+        if (!Objects.equals(resolveBusinessId(storeId), businessId)) {
+            throw new IllegalArgumentException("Store does not belong to the promotion business");
         }
     }
 

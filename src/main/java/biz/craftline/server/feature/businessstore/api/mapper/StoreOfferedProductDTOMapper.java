@@ -27,6 +27,7 @@ public class StoreOfferedProductDTOMapper {
         dto.setStoreId(product.getStoreId());
         dto.setStatus(product.getStatus());
         dto.setBusinessProductId(product.getBusinessProductId());
+        dto.setGstDefaults(product.getGstDefaults());
         dto.setCreatedBy(product.getCreatedBy());
         dto.setCreatedAt(product.getCreatedAt());
         dto.setUpdatedAt(product.getUpdatedAt());

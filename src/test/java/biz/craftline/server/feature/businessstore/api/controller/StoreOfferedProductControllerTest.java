@@ -118,7 +118,7 @@ class StoreOfferedProductControllerTest {
     void priceList() {
         StoreItemPrice price = StoreItemPrice.builder().id(1L).build();
         StoreItemPriceDTO dto = new StoreItemPriceDTO();
-        when(priceHandleService.findAllByLotId(5L)).thenReturn(List.of(price));
+        when(priceHandleService.findAllByStoreProductId(5L)).thenReturn(List.of(price));
         when(priceMapper.toDTO(price)).thenReturn(dto);
 
         ResponseEntity<APIResponse<List<StoreItemPriceDTO>>> response = controller.priceList(5L);

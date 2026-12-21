@@ -171,11 +171,11 @@ public class StoreOfferedProductController {
     }
 
     @GetMapping("/product-price-list/{productId}")
-    @RequirePermission("store_product.read")
+    @RequirePermission("pricing.read")
     public ResponseEntity<APIResponse<List<StoreItemPriceDTO>>> priceList(
-            @PathVariable("productId") Long lotId
+            @PathVariable("productId") Long productId
     ) {
-        List<StoreItemPrice> list = priceHandleService.findAllByLotId(lotId);
+        List<StoreItemPrice> list = priceHandleService.findAllByStoreProductId(productId);
         List<StoreItemPriceDTO> dtoList = list.stream()
                 .map(priceMapper::toDTO)
                 .collect(Collectors.toList());

@@ -1,5 +1,7 @@
 package biz.craftline.server.feature.ordermanagement.application.service;
 
+import biz.craftline.server.feature.ordermanagement.domain.model.BillingCustomer;
+
 import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreEntity;
@@ -7,6 +9,7 @@ import biz.craftline.server.feature.businessstore.infra.repository.StoreReposito
 import biz.craftline.server.feature.couponmanagement.application.service.PromotionApplyResult;
 import biz.craftline.server.feature.couponmanagement.application.service.PromotionOrderContext;
 import biz.craftline.server.feature.couponmanagement.domain.service.PromotionService;
+import biz.craftline.server.feature.customermanagement.domain.service.CustomerService;
 import biz.craftline.server.feature.inventorymanagement.application.enums.TransactionType;
 import biz.craftline.server.feature.inventorymanagement.domain.service.ProductLotService;
 import biz.craftline.server.feature.ordermanagement.api.dto.DiscountMismatchDetails;
@@ -37,6 +40,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -53,6 +57,7 @@ public class OrderServiceImpl implements OrderService {
     private final PromotionService promotionService;
     private final StoreRepository storeRepository;
     private final BusinessActionAuthorization businessAuthorization;
+    private final CustomerService customerService;
 
     /**
      * Global fallback when place-order / store / business do not configure the flag.
@@ -111,7 +116,22 @@ public class OrderServiceImpl implements OrderService {
         return order;
     }
 
+    @Override
+    public boolean isStoreActive(Long storeId) {
+        securityContextService.validateStoreAccess(storeId);
+        return storeRepository.existsByIdAndStatus(storeId, 1);
+    }
+
+    private void requireActiveStore(Long storeId) {
+        if (storeId != null && !Integer.valueOf(1).equals(storeRepository.lockSalesStatus(storeId))) {
+            throw new IllegalStateException("Store is inactive. Select an active store to process sales.");
+        }
+    }
+
+    @Transactional
     public Order placeOrder1(Order order) {
+        securityContextService.validateStoreAccess(order.getStoreId());
+        requireActiveStore(order.getStoreId());
         OrderEntity entity = OrderEntityMapper.toEntity(order);
         entity.setId(null);
         entity.setPaymentInfo(pendingTender(order));
@@ -123,6 +143,7 @@ public class OrderServiceImpl implements OrderService {
     public Order placeOrder(Order request) {
         // Validate store access
         securityContextService.validateStoreAccess(request.getStoreId());
+        requireActiveStore(request.getStoreId());
         // basic validation
         if (request.getItems() == null || request.getItems().isEmpty()) {
             throw new IllegalArgumentException("Order must have items");
@@ -131,10 +152,40 @@ public class OrderServiceImpl implements OrderService {
         if (tender != null && tender.isCash() && request.getStoreId() == null) {
             throw new IllegalArgumentException("Cash orders require a store");
         }
+        BillingCustomer billing = BillingCustomer.legacy(request.getCustomerId());
+        if (tender != null && tender.isCash() && request.getCustomerId() != null) {
+            if (!securityContextService.hasPermission("customer.read")) {
+                throw new AccessDeniedException("Customer access required");
+            }
+            var customer = customerService.findById(request.getCustomerId())
+                    .orElseThrow(() -> new IllegalArgumentException("Customer not found"));
+            boolean inStore = customer.getStoreId() != null
+                    ? Objects.equals(customer.getStoreId(), request.getStoreId())
+                    : customer.getBusinessId() != null && Objects.equals(customer.getBusinessId(), requireOrderBusiness(request.getStoreId()));
+            if (!inStore) {
+                throw new AccessDeniedException("Customer is outside the checkout store");
+            }
+            billing = BillingCustomer.capture(customer);
+            if (customer.getStatus() != 1 && customer.getStatus() != 2) {
+                throw new IllegalArgumentException("Select an active customer or continue as guest");
+            }
+        }
 
+        var manualLineClaims = request.getItems().stream()
+                .map(item -> new ManualCheckoutDiscounts.Claim(item.getManualDiscountType(), item.getManualDiscountValue()))
+                .toList();
+        var manualBillClaim = new ManualCheckoutDiscounts.Claim(request.getManualBillDiscountType(),
+                request.getManualBillDiscountValue());
+        boolean hasManual = ManualCheckoutDiscounts.supplied(manualLineClaims, manualBillClaim);
+        if (hasManual) {
+            Long targetBusinessId = requireOrderBusiness(request.getStoreId());
+            businessAuthorization.require(targetBusinessId, "order.create");
+            businessAuthorization.require(targetBusinessId, ManualCheckoutDiscounts.PERMISSION);
+        }
         // Capture client-claimed discounts for verification (FE may show/apply for display).
         // Never trust these blindly — recompute and reject mismatches below.
         Double clientBillDiscount = request.getBillDiscount();
+        Double clientSubtotal = request.getSubtotal();
         Double clientTotalDiscount = request.getTotalDiscount();
         Double clientTotalAmount = request.getTotalAmount();
         List<Double> clientLineDiscounts = new ArrayList<>();
@@ -184,18 +235,36 @@ public class OrderServiceImpl implements OrderService {
 
         boolean acceptLower = resolveAcceptLowerClientDiscount(
                 request.getAcceptLowerClientDiscount(), request.getStoreId());
-        ResolvedDiscounts resolved = resolveDiscountClaims(
-                request.getDiscountResolution(),
-                acceptLower,
-                clientBillDiscount, clientTotalDiscount, clientTotalAmount,
-                clientLineDiscounts, promoResult);
+        boolean hasGstMode = request.getItems().stream().anyMatch(item -> item.getGstMode() != null);
+        Double discountClaimPayable = hasGstMode ? null : clientTotalAmount;
+
+        ManualCheckoutDiscounts.Result manual = null;
+        ResolvedDiscounts resolved;
+        if (hasManual) {
+            var gross = promoLines.stream()
+                    .map(line -> line.getUnitPrice().multiply(BigDecimal.valueOf(line.getQuantity()))).toList();
+            manual = ManualCheckoutDiscounts.calculate(gross, promoResult, manualLineClaims, manualBillClaim);
+            resolved = new ResolvedDiscounts(manual.subtotal(), manual.billDiscount(),
+                    manual.manualBill().signum() > 0 ? manualBillClaim.snapshotType() : promoResult.getBillDiscountType(),
+                    manual.totalDiscount(), promoResult.getCouponCode(), manual.payable(), manual.lineDiscounts());
+            if (clientSubtotal != null && !moneyEquals(BigDecimal.valueOf(clientSubtotal), manual.subtotal(), new BigDecimal("0.02"))) {
+                throw new IllegalStateException("Catalog prices changed. Refresh the preview before placing the order.");
+            }
+        } else {
+            resolved = resolveDiscountClaims(
+                    request.getDiscountResolution(),
+                    acceptLower,
+                    clientSubtotal, clientBillDiscount, clientTotalDiscount, discountClaimPayable,
+                    clientLineDiscounts, promoResult);
+        }
 
         for (int i = 0; i < request.getItems().size(); i++) {
             BigDecimal lineDisc = i < resolved.lineDiscounts.size()
                     ? resolved.lineDiscounts.get(i) : BigDecimal.ZERO;
             request.getItems().get(i).setDiscountAmount(lineDisc.doubleValue());
             if (lineDisc.compareTo(BigDecimal.ZERO) > 0) {
-                request.getItems().get(i).setDiscountType("PROMOTION");
+                request.getItems().get(i).setDiscountType(manual != null && manual.manualLines().get(i).signum() > 0
+                        ? manualLineClaims.get(i).snapshotType() : "PROMOTION");
             } else {
                 request.getItems().get(i).setDiscountType(null);
             }
@@ -205,12 +274,35 @@ public class OrderServiceImpl implements OrderService {
         request.setBillDiscountType(resolved.billDiscountType);
         request.setTotalDiscount(resolved.totalDiscount.doubleValue());
         request.setCouponCode(resolved.couponCode);
-        BigDecimal payable = tender != null && tender.isCash()
-                ? resolved.payable.setScale(2, RoundingMode.HALF_UP) : resolved.payable;
+        var gstLines = request.getItems().stream().map(item -> new CheckoutGst.Line(
+                BigDecimal.valueOf(item.getPrice()).multiply(BigDecimal.valueOf(item.getQuantity())),
+                item.getGstPercentage(), item.getGstMode(), item.getCgstPercentage(), item.getSgstPercentage())).toList();
+        var gst = manual == null
+                ? CheckoutGst.calculate(gstLines, resolved.lineDiscounts, resolved.billDiscount)
+                : ManualCheckoutDiscounts.calculateGst(gstLines, manual);
+        for (int i = 0; i < request.getItems().size(); i++) {
+            var line = request.getItems().get(i);
+            line.setGstAmount(gst.lineAmounts().get(i).doubleValue());
+            if (line.getGstMode() == null || "NONE".equals(line.getGstMode())) {
+                line.setGstPercentage(0.0);
+                line.setSgstPercentage(null);
+                line.setCgstPercentage(null);
+            } else if (line.getCgstPercentage() != null && line.getSgstPercentage() != null) {
+                line.setGstPercentage(line.getCgstPercentage() + line.getSgstPercentage());
+            }
+        }
+        request.setTotalGst(gst.total().doubleValue());
+        BigDecimal payable = resolved.payable.add(gst.extra());
+        if (tender != null && tender.isCash()) payable = payable.setScale(2, RoundingMode.HALF_UP);
+        if ((hasGstMode || hasManual) && clientTotalAmount != null && (hasManual || request.getDiscountResolution() == null)
+                && !moneyEquals(BigDecimal.valueOf(clientTotalAmount), payable, new BigDecimal("0.02"))) {
+            throw new IllegalStateException("Checkout total changed. Refresh the preview before placing the order.");
+        }
         request.setTotalAmount(payable.doubleValue());
 
         // persist order entity (without items first to avoid cascade issues)
         var entity = OrderEntityMapper.toEntity(request);
+        entity.setBillingCustomer(billing);
         entity.setId(null);
         entity.setPaymentInfo(tender);
         entity.setItems(null); // detach items — we save them manually below
@@ -236,6 +328,8 @@ public class OrderServiceImpl implements OrderService {
             itemEnt.setOrder(saved);
             itemEnt.setPrice(it.getPrice());
             itemEnt.setDiscountAmount(it.getDiscountAmount());
+            itemEnt.setBillDiscountShare(manual == null ? gst.billShares().get(i)
+                    : manual.gstDiscounts().get(i).subtract(manual.lineDiscounts().get(i)));
             itemEnt.setDiscountType(it.getDiscountType());
             if (itemEnt.getStatus() == null) {
                 itemEnt.setStatus(OrderItemStatus.PENDING);
@@ -244,21 +338,23 @@ public class OrderServiceImpl implements OrderService {
 
             // Allocate inventory for physical products (itemType 1 = PRODUCT)
             if (it.getItemType() != null && it.getItemType() == 1) {
-                allocationService.allocate(request.getStoreId(), it.getItemIId(), it.getQuantity(), savedItem.getId());
+                Long offeringId = orderCatalogPriceResolver.resolveProductOfferingId(request.getStoreId(), it.getItemIId())
+                        .orElseThrow(() -> new IllegalArgumentException("Product is not offered by this store"));
+                allocationService.allocate(request.getStoreId(), offeringId, it.getQuantity(), savedItem.getId());
             }
         }
 
         saved.setStatus(OrderStatus.BLOCKED.toString());
         repository.save(saved);
 
-        if (promoResult.getAppliedPromotionIds() != null && !promoResult.getAppliedPromotionIds().isEmpty()
-                && resolved.totalDiscount.compareTo(BigDecimal.ZERO) > 0) {
+        BigDecimal redeemable = hasManual ? nz(promoResult.getTotalDiscount()) : resolved.totalDiscount;
+        if (redeemable.signum() > 0) {
             promotionService.redeem(
-                    promoResult.getAppliedPromotionIds(),
+                    hasManual ? promoResult.attributeDiscounts(promoResult.getLineDiscounts(), promoResult.getBillDiscount())
+                            : promoResult.attributeDiscounts(resolved.lineDiscounts, resolved.billDiscount),
                     saved.getId(),
                     userId,
-                    request.getStoreId(),
-                    resolved.totalDiscount);
+                    request.getStoreId());
         }
 
         return OrderEntityMapper.toDomain(saved, orderItemRepository.findByOrder_Id(saved.getId()));
@@ -288,6 +384,7 @@ public class OrderServiceImpl implements OrderService {
             throw new IllegalStateException("Cash receipts require an order with a store");
         }
         securityContextService.validateStoreAccess(storeId);
+        requireActiveStore(storeId);
         businessAuthorization.require(requireOrderBusiness(storeId), "payment.create");
 
         PaymentInfoEntity tender = order.getPaymentInfo();
@@ -314,6 +411,7 @@ public class OrderServiceImpl implements OrderService {
             throw new IllegalStateException("Cash receipt cannot be recorded in order status: " + order.getStatus());
         }
         tender.setAmount(total.doubleValue());
+        tender.setCashReceivedMinor(amountReceivedMinor);
         tender.setStatus("PAID");
         return OrderEntityMapper.toModel(order);
     }
@@ -324,8 +422,10 @@ public class OrderServiceImpl implements OrderService {
         OrderEntity existing = repository.findByIdForUpdate(id).orElse(null);
         if (existing == null) return null;
         securityContextService.validateStoreAccess(existing.getStoreId());
+        requireActiveStore(existing.getStoreId());
         if (order.getStoreId() != null) {
             securityContextService.validateStoreAccess(order.getStoreId());
+            requireActiveStore(order.getStoreId());
         }
         if (isCashOrder(existing)) {
             if (order.getStoreId() != null && !order.getStoreId().equals(existing.getStoreId())) {
@@ -334,12 +434,19 @@ public class OrderServiceImpl implements OrderService {
             if (order.getStatus() != null && !order.getStatus().equals(existing.getStatus())) {
                 throw new IllegalArgumentException("Use order lifecycle actions to change cash order status");
             }
-            existing.setCustomerId(order.getCustomerId());
+            if (order.getCustomerId() != null && !Objects.equals(existing.getCustomerId(), order.getCustomerId())) {
+                throw new IllegalArgumentException("A cash order cannot change its billing customer");
+            }
             existing.setNotes(order.getNotes());
             if (order.getDeliveryInfo() != null) {
                 existing.setDeliveryInfo(DeliveryInfoEntityMapper.toEntity(order.getDeliveryInfo()));
             }
             return OrderEntityMapper.toModel(existing);
+        }
+        if (OrderStatus.CANCELLED.name().equalsIgnoreCase(order.getStatus())
+                && !OrderStatus.CANCELLED.name().equals(existing.getStatus())) {
+            cancelOrder(id);
+            return getOrder(id);
         }
         OrderEntity entity = OrderEntityMapper.toEntity(order);
         entity.setId(id);
@@ -357,6 +464,10 @@ public class OrderServiceImpl implements OrderService {
         repository.findByIdForUpdate(id).ifPresentOrElse(entity -> {
             securityContextService.validateStoreAccess(entity.getStoreId());
             rejectPaidCashReversal(entity);
+            String status = entity.getStatus() != null ? entity.getStatus() : "";
+            if (CANCELLABLE.contains(status) || status.isBlank()) {
+                cancelOrder(id);
+            }
             repository.deleteById(id);
         }, () -> {
             // no-op if missing
@@ -384,6 +495,7 @@ public class OrderServiceImpl implements OrderService {
             throw new IllegalStateException("Cannot cancel order in status: " + status);
         }
         releaseAllocations(id, false);
+        promotionService.reverseRedemptions(id);
         entity.setStatus(OrderStatus.CANCELLED.name());
         repository.save(entity);
     }
@@ -398,6 +510,7 @@ public class OrderServiceImpl implements OrderService {
         OrderEntity entity = repository.findByIdForUpdate(id)
                 .orElseThrow(() -> new IllegalArgumentException("Order not found: " + id));
         securityContextService.validateStoreAccess(entity.getStoreId());
+        requireActiveStore(entity.getStoreId());
         String status = entity.getStatus() != null ? entity.getStatus() : "";
         if (isCashOrder(entity)) {
             businessAuthorization.requireAny(requireOrderBusiness(entity.getStoreId()), "order.complete", "order.update");
@@ -442,6 +555,7 @@ public class OrderServiceImpl implements OrderService {
         OrderEntity entity = repository.findByIdForUpdate(id)
                 .orElseThrow(() -> new IllegalArgumentException("Order not found: " + id));
         securityContextService.validateStoreAccess(entity.getStoreId());
+        requireActiveStore(entity.getStoreId());
         String current = entity.getStatus() != null ? entity.getStatus() : "";
         if (OrderStatus.CANCELLED.name().equals(current) || OrderStatus.COMPLETED.name().equals(current)) {
             throw new IllegalStateException("Cannot change status from terminal state: " + current);
@@ -503,6 +617,7 @@ public class OrderServiceImpl implements OrderService {
     private static ResolvedDiscounts resolveDiscountClaims(
             String discountResolution,
             boolean acceptLowerClientDiscount,
+            Double clientSubtotal,
             Double clientBillDiscount,
             Double clientTotalDiscount,
             Double clientTotalAmount,
@@ -512,6 +627,7 @@ public class OrderServiceImpl implements OrderService {
         boolean anyClaim = (clientBillDiscount != null && clientBillDiscount != 0.0)
                 || (clientTotalDiscount != null && clientTotalDiscount != 0.0)
                 || clientTotalAmount != null
+                || clientSubtotal != null
                 || (clientLineDiscounts != null && clientLineDiscounts.stream()
                 .anyMatch(d -> d != null && d != 0.0));
 
@@ -528,6 +644,35 @@ public class OrderServiceImpl implements OrderService {
                 ? BigDecimal.valueOf(clientTotalAmount)
                 : nz(server.getSubtotal()).subtract(claimedTotalDisc).max(BigDecimal.ZERO);
 
+        String resolution = discountResolution != null
+                ? discountResolution.trim().toUpperCase(Locale.ROOT) : null;
+        if (DiscountMismatchDetails.OPT_APPLY_SERVER_FULL.equals(resolution)) {
+            return serverResolved;
+        }
+        boolean subtotalChanged = clientSubtotal != null
+                && !moneyEquals(BigDecimal.valueOf(clientSubtotal), server.getSubtotal(), tol);
+        boolean inconsistentPayable = clientTotalAmount != null
+                && !moneyEquals(claimedPayable, nz(server.getSubtotal()).subtract(claimedTotalDisc).max(BigDecimal.ZERO), tol);
+        if (subtotalChanged || inconsistentPayable) {
+            DiscountMismatchDetails mismatch = buildMismatchDetails(
+                    false, clientBillDiscount, clientTotalDiscount, clientTotalAmount,
+                    clientLineDiscounts, claimedTotalDisc, claimedPayable, server);
+            mismatch.setReasonCode("PRICE_CHANGED");
+            mismatch.setReason("Catalog prices or payable amounts changed. Review the current server total before placing the order.");
+            if (clientSubtotal != null) mismatch.getClient().setSubtotal(BigDecimal.valueOf(clientSubtotal));
+            mismatch.setOptions(List.of(
+                    DiscountMismatchDetails.ResolutionOption.builder()
+                            .code(DiscountMismatchDetails.OPT_APPLY_SERVER_FULL)
+                            .label("Use current server total")
+                            .description("Payable: " + server.getPayable())
+                            .build(),
+                    DiscountMismatchDetails.ResolutionOption.builder()
+                            .code(DiscountMismatchDetails.OPT_RECONFIGURE)
+                            .label("Review cart")
+                            .build()));
+            throw new DiscountMismatchException(mismatch);
+        }
+
         boolean amountsMatch = amountsMatchClient(clientBillDiscount, clientTotalDiscount, clientTotalAmount,
                 clientLineDiscounts, server, tol);
         if (amountsMatch) {
@@ -537,19 +682,22 @@ public class OrderServiceImpl implements OrderService {
         // Higher discount claim, or lower payable than entitled → not proceedable
         boolean clientHigherDiscount = claimedTotalDisc.subtract(serverTotalDisc).compareTo(tol) > 0;
         boolean clientLowerPayable = nz(server.getPayable()).subtract(claimedPayable).compareTo(tol) > 0;
-        boolean proceedable = !clientHigherDiscount && !clientLowerPayable;
-
-        String resolution = discountResolution != null
-                ? discountResolution.trim().toUpperCase(Locale.ROOT) : null;
+        List<BigDecimal> acceptedLines = toBigDecimals(clientLineDiscounts, server.getLineDiscounts().size());
+        BigDecimal acceptedBill = clientBillDiscount != null ? BigDecimal.valueOf(clientBillDiscount) : BigDecimal.ZERO;
+        boolean componentsValid = acceptedBill.signum() >= 0 && acceptedBill.compareTo(nz(server.getBillDiscount())) <= 0;
+        for (int i = 0; i < acceptedLines.size(); i++) {
+            BigDecimal line = acceptedLines.get(i);
+            componentsValid &= line.signum() >= 0 && line.compareTo(server.getLineDiscounts().get(i)) <= 0;
+        }
+        BigDecimal componentTotal = acceptedLines.stream().reduce(acceptedBill, BigDecimal::add);
+        boolean proceedable = !clientHigherDiscount && !clientLowerPayable && componentsValid
+                && moneyEquals(claimedTotalDisc, componentTotal, tol);
 
         // Optional one-shot: accept lower client claim without 409 acknowledge
         if (resolution == null && acceptLowerClientDiscount && proceedable) {
             resolution = DiscountMismatchDetails.OPT_APPLY_CLIENT_CLAIMED;
         }
 
-        if (DiscountMismatchDetails.OPT_APPLY_SERVER_FULL.equals(resolution)) {
-            return serverResolved;
-        }
         if (DiscountMismatchDetails.OPT_APPLY_CLIENT_CLAIMED.equals(resolution)) {
             if (!proceedable) {
                 throw new DiscountMismatchException(buildMismatchDetails(
@@ -557,7 +705,7 @@ public class OrderServiceImpl implements OrderService {
                         clientLineDiscounts, claimedTotalDisc, claimedPayable, server));
             }
             return ResolvedDiscounts.fromClientClaim(
-                    server, clientBillDiscount, clientTotalDiscount, claimedPayable, clientLineDiscounts);
+                    server, acceptedBill, acceptedLines);
         }
 
         throw new DiscountMismatchException(buildMismatchDetails(
@@ -730,24 +878,17 @@ public class OrderServiceImpl implements OrderService {
 
         static ResolvedDiscounts fromClientClaim(
                 PromotionApplyResult server,
-                Double clientBillDiscount,
-                Double clientTotalDiscount,
-                BigDecimal claimedPayable,
-                List<Double> clientLineDiscounts) {
-            List<BigDecimal> lines = toBigDecimals(clientLineDiscounts,
-                    server.getLineDiscounts() != null ? server.getLineDiscounts().size() : 0);
-            BigDecimal bill = clientBillDiscount != null
-                    ? BigDecimal.valueOf(clientBillDiscount) : BigDecimal.ZERO;
-            BigDecimal totalDisc = clientTotalDiscount != null
-                    ? BigDecimal.valueOf(clientTotalDiscount)
-                    : sumLineDiscounts(clientLineDiscounts).add(bill);
+                BigDecimal acceptedBill,
+                List<BigDecimal> lines) {
+            BigDecimal bill = acceptedBill.setScale(4, RoundingMode.HALF_UP);
+            BigDecimal totalDisc = lines.stream().reduce(bill, BigDecimal::add);
             return new ResolvedDiscounts(
                     nz(server.getSubtotal()),
-                    bill.setScale(4, RoundingMode.HALF_UP),
+                    bill,
                     server.getBillDiscountType(),
                     totalDisc.setScale(4, RoundingMode.HALF_UP),
                     server.getCouponCode(),
-                    claimedPayable.setScale(4, RoundingMode.HALF_UP),
+                    nz(server.getSubtotal()).subtract(totalDisc).max(BigDecimal.ZERO),
                     lines);
         }
     }

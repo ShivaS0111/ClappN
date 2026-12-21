@@ -8,6 +8,7 @@ import biz.craftline.server.feature.ordermanagement.infra.mapper.BookingDetailsE
 import biz.craftline.server.feature.ordermanagement.infra.repository.BookingDetailsRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
 import java.util.List;
@@ -23,6 +24,17 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
                                      SecurityContextService securityContextService) {
         this.repository = repository;
         this.securityContextService = securityContextService;
+    }
+
+    @Override
+    public boolean canAssignStaff(Long storeId, Long staffId) {
+        securityContextService.validateStoreAccess(storeId);
+        try {
+            securityContextService.requireBookingStaff(storeId, staffId);
+            return true;
+        } catch (IllegalArgumentException unavailable) {
+            return false;
+        }
     }
 
     @Override
@@ -53,8 +65,11 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
     }
 
     @Override
+    @Transactional
     public BookingDetails addBookingDetails(BookingDetails bookingDetails) {
         securityContextService.validateStoreAccess(bookingDetails.getStoreId());
+        securityContextService.requireOperationalStore(bookingDetails.getStoreId());
+        securityContextService.requireBookingStaff(bookingDetails.getStoreId(), bookingDetails.getStaffId());
         if (bookingDetails.getBookingStatus() == null) {
             bookingDetails.setBookingStatus("PENDING");
         }
@@ -64,23 +79,30 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
     }
 
     @Override
+    @Transactional
     public BookingDetails updateBookingDetails(Long id, BookingDetails bookingDetails) {
         BookingDetailsEntity existing = repository.findById(id).orElse(null);
         if (existing == null) return null;
         securityContextService.validateStoreAccess(existing.getStoreId());
-        if (bookingDetails.getStoreId() != null) {
+        securityContextService.requireOperationalStore(existing.getStoreId());
+        if (bookingDetails.getStoreId() == null) bookingDetails.setStoreId(existing.getStoreId());
+        if (!java.util.Objects.equals(existing.getStoreId(), bookingDetails.getStoreId())) {
+            securityContextService.requireOperationalStore(bookingDetails.getStoreId());
             securityContextService.validateStoreAccess(bookingDetails.getStoreId());
         }
         BookingDetailsEntity entity = BookingDetailsEntityMapper.toEntity(bookingDetails);
+        securityContextService.requireBookingStaff(entity.getStoreId(), entity.getStaffId());
         entity.setId(id);
         BookingDetailsEntity saved = repository.save(entity);
         return BookingDetailsEntityMapper.toModel(saved);
     }
 
     @Override
+    @Transactional
     public void deleteBookingDetails(Long id) {
         repository.findById(id).ifPresent(entity -> {
             securityContextService.validateStoreAccess(entity.getStoreId());
+            securityContextService.requireOperationalStore(entity.getStoreId());
             repository.deleteById(id);
         });
     }
@@ -138,9 +160,12 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
     }
 
     @Override
+    @Transactional
     public BookingDetails updateBookingStatus(Long id, String status) {
         return repository.findById(id).map(entity -> {
             securityContextService.validateStoreAccess(entity.getStoreId());
+            securityContextService.requireOperationalStore(entity.getStoreId());
+            if (!"CANCELLED".equalsIgnoreCase(status)) securityContextService.requireBookingStaff(entity.getStoreId(), entity.getStaffId());
             entity.setBookingStatus(status);
             BookingDetailsEntity saved = repository.save(entity);
             return BookingDetailsEntityMapper.toModel(saved);

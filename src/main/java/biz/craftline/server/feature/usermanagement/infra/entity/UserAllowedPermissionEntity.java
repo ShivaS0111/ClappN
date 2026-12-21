@@ -13,6 +13,7 @@ import java.sql.Timestamp;
 @Setter
 @Getter
 @Entity
+@org.hibernate.annotations.Where(clause = "archived = false")
 @Table(name = "user_allowed_permissions")
 @NoArgsConstructor
 @AllArgsConstructor

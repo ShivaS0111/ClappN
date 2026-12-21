@@ -30,6 +30,7 @@ public class PackagesOfferedByStoreServiceImpl implements StoreOfferedPackageSer
         StoreOfferedPackageEntity entity = repository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Package not found: " + id));
         securityContextService.validateStoreAccess(entity.getStoreId());
+        securityContextService.requireOperationalStore(entity.getStoreId());
         repository.delete(entity);
     }
 
@@ -46,6 +47,12 @@ public class PackagesOfferedByStoreServiceImpl implements StoreOfferedPackageSer
     @Transactional
     public StoreOfferedPackage save(StoreOfferedPackage entity) {
         securityContextService.validateStoreAccess(entity.getStoreId());
+        securityContextService.requireOperationalStore(entity.getStoreId());
+        if (entity.getId() != null) {
+            var existing = repository.findById(entity.getId())
+                    .orElseThrow(() -> new IllegalArgumentException("Package not found"));
+            securityContextService.requireOperationalStore(existing.getStoreId());
+        }
         StoreOfferedPackageEntity saved = repository.save(toEntity(entity));
         return toDomain(saved);
     }

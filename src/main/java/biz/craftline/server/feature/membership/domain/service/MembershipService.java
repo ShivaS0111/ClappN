@@ -118,7 +118,9 @@ public class MembershipService {
                 .storeScopes(new HashSet<>())
                 .build();
 
-        applyRoles(entity, request.getRoleIds());
+        Set<RoleEntity> roles = resolveRoles(entity.getBusinessId(), request.getRoleIds());
+        MembershipStoreAssignmentPolicy.validate(roles, request.getStoreIds());
+        entity.setRoles(roles);
         applyStoreScopes(entity, request.getStoreIds());
 
         MembershipEntity saved = membershipRepository.save(entity);
@@ -146,6 +148,10 @@ public class MembershipService {
             throw new IllegalArgumentException("userId cannot be changed");
         }
         validateStoreScopes(entity.getBusinessId(), updates.getStoreIds());
+        Set<RoleEntity> roles = updates.getRoleIds() == null
+                ? entity.getRoles() : resolveRoles(entity.getBusinessId(), updates.getRoleIds());
+        Set<Long> stores = updates.getStoreIds() == null ? entity.getStoreScopes() : updates.getStoreIds();
+        MembershipStoreAssignmentPolicy.validate(roles, stores);
         if (updates.getStatus() != null && !updates.getStatus().isBlank()) {
             String status = updates.getStatus().trim().toUpperCase();
             if (updates.getRoleIds() == null && MembershipEntity.STATUS_ACTIVE.equals(status)) {
@@ -154,7 +160,7 @@ public class MembershipService {
             entity.setStatus(status);
         }
         if (updates.getRoleIds() != null) {
-            applyRoles(entity, updates.getRoleIds());
+            entity.setRoles(roles);
         }
         if (updates.getStoreIds() != null) {
             applyStoreScopes(entity, updates.getStoreIds());
@@ -247,23 +253,19 @@ public class MembershipService {
         }
     }
 
-    private void applyRoles(MembershipEntity entity, Set<Long> roleIds) {
-        if (roleIds == null) {
-            return;
-        }
+    private Set<RoleEntity> resolveRoles(Long businessId, Set<Long> roleIds) {
         Set<RoleEntity> roles = new HashSet<>();
+        if (roleIds == null) {
+            return roles;
+        }
         for (Long roleId : roleIds) {
             if (roleId == null) continue;
             RoleEntity role = roleRepository.findById(roleId)
                     .orElseThrow(() -> new IllegalArgumentException("Role not found: " + roleId));
-            roleDelegation.validate(entity.getBusinessId(), role);
+            roleDelegation.validate(businessId, role);
             roles.add(role);
         }
-        if (entity.getRoles() == null) {
-            entity.setRoles(new HashSet<>());
-        }
-        entity.getRoles().clear();
-        entity.getRoles().addAll(roles);
+        return roles;
     }
 
     private void applyStoreScopes(MembershipEntity entity, Set<Long> storeIds) {

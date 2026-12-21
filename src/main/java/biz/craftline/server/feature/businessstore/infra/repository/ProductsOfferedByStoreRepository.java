@@ -2,6 +2,8 @@ package biz.craftline.server.feature.businessstore.infra.repository;
 
 import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedProductEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -9,6 +11,14 @@ import java.util.List;
 import java.util.Optional;
 
 public interface ProductsOfferedByStoreRepository extends JpaRepository<StoreOfferedProductEntity, Long> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM StoreOfferedProductEntity p WHERE p.id = :id")
+    Optional<StoreOfferedProductEntity> findByIdForUpdate(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM StoreOfferedProductEntity p WHERE p.storeId = :storeId AND p.businessProductId = :productId")
+    Optional<StoreOfferedProductEntity> findByStoreAndProductForUpdate(@Param("storeId") Long storeId, @Param("productId") Long productId);
 
     void deleteStoreProductById(Long id);
 

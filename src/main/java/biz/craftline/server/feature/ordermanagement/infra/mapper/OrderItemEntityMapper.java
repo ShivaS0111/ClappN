@@ -14,6 +14,7 @@ public class OrderItemEntityMapper {
         entity.setPrice(model.getPrice());
         // Item details & pricing
         entity.setItemName(model.getItemName());
+        entity.setGstMode(model.getGstMode());
         entity.setGstPercentage(model.getGstPercentage());
         entity.setGstAmount(model.getGstAmount());
         entity.setSgstPercentage(model.getSgstPercentage());
@@ -37,11 +38,13 @@ public class OrderItemEntityMapper {
         model.setPrice(entity.getPrice());
         // Item details & pricing
         model.setItemName(entity.getItemName());
+        model.setGstMode(entity.getGstMode());
         model.setGstPercentage(entity.getGstPercentage());
         model.setGstAmount(entity.getGstAmount());
         model.setSgstPercentage(entity.getSgstPercentage());
         model.setCgstPercentage(entity.getCgstPercentage());
         model.setDiscountAmount(entity.getDiscountAmount());
+        model.setBillDiscountShare(entity.getBillDiscountShare());
         model.setDiscountType(entity.getDiscountType());
         model.setVirtualProductDetails(VirtualProductDetailsEntityMapper.toModel(entity.getVirtualProductDetails()));
         model.setBookingDetails(BookingDetailsEntityMapper.toModel(entity.getBookingDetails()));

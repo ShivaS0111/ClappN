@@ -23,8 +23,22 @@ public class InvoiceItemEntity {
 
     @Column(name = "product_id", nullable = false)
     private Long productId;
+    private Long itemType;
+    private String itemName;
 
     private int quantity;
 
     private BigDecimal unitPrice;
+    private String gstMode;
+    @Column(precision = 40, scale = 4)
+    private BigDecimal gstRate;
+    @Column(precision = 40, scale = 4)
+    private BigDecimal cgstRate;
+    @Column(precision = 40, scale = 4)
+    private BigDecimal sgstRate;
+    private BigDecimal gstAmount;
+    private BigDecimal discountAmount;
+
+    @jakarta.persistence.Column(name = "bill_discount_share", precision = 19, scale = 2)
+    private java.math.BigDecimal billDiscountShare;
 }

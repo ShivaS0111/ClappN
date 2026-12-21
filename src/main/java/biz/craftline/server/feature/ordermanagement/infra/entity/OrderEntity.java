@@ -1,5 +1,7 @@
 package biz.craftline.server.feature.ordermanagement.infra.entity;
 
+import biz.craftline.server.feature.ordermanagement.domain.model.BillingCustomer;
+
 import biz.craftline.server.feature.paymentmanagement.infra.entity.PaymentInfoEntity;
 import jakarta.persistence.*;
 import lombok.Data;
@@ -18,6 +20,9 @@ public class OrderEntity {
 
     @Column(name = "store_id")
     private Long storeId;
+
+    @Embedded
+    private BillingCustomer billingCustomer;
 
     @Column(nullable = true)
     private Long customerId;

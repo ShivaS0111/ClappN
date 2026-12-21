@@ -18,6 +18,7 @@ public class PaymentInfoEntityMapper {
         PaymentInfo model = new PaymentInfo();
         model.setPaymentMethod(entity.getPaymentMethod());
         model.setAmount(entity.getAmount());
+        model.setCashReceivedMinor(entity.getCashReceivedMinor());
         model.setStatus(entity.getStatus());
         model.setPaymentStatus(entity.getStatus());
         return model;

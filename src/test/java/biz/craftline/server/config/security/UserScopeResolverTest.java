@@ -86,8 +86,6 @@ class UserScopeResolverTest {
         user.getRoles().add(role("SYSTEM_ADMIN", "store.read"));
         when(userRepository.findByEmailWithRolesAndPermissions("user@test.com")).thenReturn(Optional.of(user));
         when(membershipRepository.findByUserIdAndStatus(5L, MembershipEntity.STATUS_ACTIVE)).thenReturn(List.of());
-        when(allowedPermissionRepository.findByUserId(5L)).thenReturn(List.of());
-        when(deniedPermissionRepository.findByUserId(5L)).thenReturn(List.of());
 
         storeBelongsTo(999L, 888L);
         UserScopeContext ctx = resolver.resolve("user@test.com", 999L, 888L);
@@ -116,9 +114,8 @@ class UserScopeResolverTest {
         when(userRepository.findByEmailWithRolesAndPermissions("user@test.com")).thenReturn(Optional.of(user));
         when(membershipRepository.findByUserIdAndStatus(5L, MembershipEntity.STATUS_ACTIVE))
                 .thenReturn(List.of(membership));
-        when(allowedPermissionRepository.findByUserId(5L)).thenReturn(List.of());
-        when(deniedPermissionRepository.findByUserId(5L)).thenReturn(List.of());
 
+        when(storeRepository.findStoreIdsByBusiness(10L)).thenReturn(List.of(1L, 2L));
         storeBelongsTo(1L, 10L);
         UserScopeContext ctx = resolver.resolve("user@test.com", 1L, 10L);
 
@@ -143,15 +140,11 @@ class UserScopeResolverTest {
                 .storeScopes(Set.of())
                 .build();
 
-        StoreEntity s1 = StoreEntity.builder().id(11L).build();
-        StoreEntity s2 = StoreEntity.builder().id(12L).build();
 
         when(userRepository.findByEmailWithRolesAndPermissions("user@test.com")).thenReturn(Optional.of(user));
         when(membershipRepository.findByUserIdAndStatus(5L, MembershipEntity.STATUS_ACTIVE))
                 .thenReturn(List.of(membership));
-        when(storeRepository.findByBusinessId(10L)).thenReturn(List.of(s1, s2));
-        when(allowedPermissionRepository.findByUserId(5L)).thenReturn(List.of());
-        when(deniedPermissionRepository.findByUserId(5L)).thenReturn(List.of());
+        when(storeRepository.findStoreIdsByBusiness(10L)).thenReturn(List.of(11L, 12L));
 
         UserScopeContext ctx = resolver.resolve("user@test.com", null, null);
 
@@ -173,16 +166,14 @@ class UserScopeResolverTest {
                 .build();
 
         PermissionEntity extra = new PermissionEntity("customer.create");
-        UserAllowedPermissionEntity allowed = new UserAllowedPermissionEntity(user, extra);
+        membership.getAllowedPermissions().add(extra);
 
         PermissionEntity deny = new PermissionEntity("order.read");
-        UserDeniedPermissionEntity denied = new UserDeniedPermissionEntity(user, deny);
+        membership.getDeniedPermissions().add(deny);
 
         when(userRepository.findByEmailWithRolesAndPermissions("user@test.com")).thenReturn(Optional.of(user));
         when(membershipRepository.findByUserIdAndStatus(5L, MembershipEntity.STATUS_ACTIVE))
                 .thenReturn(List.of(membership));
-        when(allowedPermissionRepository.findByUserId(5L)).thenReturn(List.of(allowed));
-        when(deniedPermissionRepository.findByUserId(5L)).thenReturn(List.of(denied));
 
         UserScopeContext ctx = resolver.resolve("user@test.com", null, null);
 
@@ -244,6 +235,8 @@ class UserScopeResolverTest {
                         .roles(Set.of(role("CASHIER", "order.create"))).build()));
         storeBelongsTo(2L, 20L);
 
+        when(storeRepository.findStoreIdsByBusiness(10L)).thenReturn(List.of(1L));
+        when(storeRepository.findStoreIdsByBusiness(20L)).thenReturn(List.of(2L));
         UserScopeContext context = resolver.resolve("user@test.com", 2L, null);
 
         assertEquals(20L, context.getActiveBusinessId());
@@ -276,19 +269,50 @@ class UserScopeResolverTest {
                 .storeScopes(Set.of(1L, 2L, 3L))
                 .build();
 
-        StoreEntity s1 = StoreEntity.builder().id(1L).build();
-        StoreEntity s2 = StoreEntity.builder().id(2L).build();
 
         when(userRepository.findByEmailWithRolesAndPermissions("user@test.com")).thenReturn(Optional.of(user));
         when(membershipRepository.findByUserIdAndStatus(5L, MembershipEntity.STATUS_ACTIVE))
                 .thenReturn(List.of(membership));
-        when(storeRepository.findByBusinessId(eq(10L))).thenReturn(List.of(s1, s2));
-        when(allowedPermissionRepository.findByUserId(5L)).thenReturn(List.of());
-        when(deniedPermissionRepository.findByUserId(5L)).thenReturn(List.of());
+        when(storeRepository.findStoreIdsByBusiness(eq(10L))).thenReturn(List.of(1L, 2L));
 
         UserScopeContext ctx = resolver.resolve("user@test.com", null, 10L);
 
         assertEquals(Set.of(1L, 2L), Set.copyOf(ctx.getEffectiveStoreIds()));
         assertEquals(List.of(10L), ctx.getEffectiveBusinessIds());
+    }
+
+    @Test
+    void multipleMembershipsRequireSelectionAndKeepOverridesLocal() {
+        var manager = MembershipEntity.builder().businessId(10L).storeScopes(Set.of(1L))
+                .roles(Set.of(role("STORE_MANAGER", "inventory.read", "user.read")))
+                .deniedPermissions(Set.of(new PermissionEntity("inventory.read"))).build();
+        var cashier = MembershipEntity.builder().businessId(20L).storeScopes(Set.of(2L))
+                .roles(Set.of(role("CASHIER", "order.read")))
+                .allowedPermissions(Set.of(new PermissionEntity("inventory.read"))).build();
+        when(userRepository.findByEmailWithRolesAndPermissions(user.getEmail())).thenReturn(Optional.of(user));
+        when(membershipRepository.findByUserIdAndStatus(5L, MembershipEntity.STATUS_ACTIVE))
+                .thenReturn(List.of(manager, cashier));
+        when(storeRepository.findStoreIdsByBusiness(10L)).thenReturn(List.of(1L));
+        when(storeRepository.findStoreIdsByBusiness(20L)).thenReturn(List.of(2L));
+
+        var discovery = resolver.resolve(user.getEmail(), null, null);
+        assertEquals(List.of(10L, 20L), discovery.getAccessibleBusinessIds());
+        assertTrue(discovery.getEffectiveBusinessIds().isEmpty());
+        assertTrue(discovery.getEffectiveStoreIds().isEmpty());
+        assertTrue(discovery.getRoles().isEmpty());
+        assertTrue(discovery.getPermissions().isEmpty());
+        assertFalse(discovery.canAccessStore(1L));
+        assertFalse(discovery.canAccessBusiness(20L));
+
+        var a = resolver.resolve(user.getEmail(), null, 10L);
+        assertEquals(Set.of("user.read"), a.getPermissions());
+        assertTrue(a.canAccessStore(1L));
+        assertFalse(a.canAccessStore(2L));
+        assertFalse(a.canAccessBusiness(20L));
+        var b = resolver.resolve(user.getEmail(), null, 20L);
+        assertEquals(Set.of("order.read", "inventory.read"), b.getPermissions());
+        assertFalse(b.canAccessStore(1L));
+        assertTrue(b.canAccessStore(2L));
+        assertFalse(b.canAccessBusiness(10L));
     }
 }

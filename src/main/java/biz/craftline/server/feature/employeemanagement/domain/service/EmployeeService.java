@@ -3,11 +3,14 @@ package biz.craftline.server.feature.employeemanagement.domain.service;
 import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.MembershipRoleDelegation;
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.config.security.UserScopeContext;
+import biz.craftline.server.config.security.UserScopeContextHolder;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreEntity;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
 import biz.craftline.server.feature.employeemanagement.api.mapper.EmployeeMapper;
 import biz.craftline.server.feature.employeemanagement.domain.model.Employee;
 import biz.craftline.server.feature.membership.domain.service.MembershipHistoryService;
+import biz.craftline.server.feature.membership.domain.service.MembershipStoreAssignmentPolicy;
 import biz.craftline.server.feature.membership.infra.entity.EmployeeProfileEntity;
 import biz.craftline.server.feature.membership.infra.entity.EmployeeProfileHistoryEntity;
 import biz.craftline.server.feature.membership.infra.entity.MembershipEntity;
@@ -142,6 +145,8 @@ public class EmployeeService {
                         .roles(new HashSet<>())
                         .storeScopes(new HashSet<>())
                         .build());
+        if (employee.getStoreId() == null) checkRetainedStores(membership);
+        validateRequiredStoreAssignment(membership, role, employee);
 
         // Brand-new membership: previous state is null so history reflects the initial grant
         // instead of a no-op ACTIVE->ACTIVE entry.
@@ -199,6 +204,7 @@ public class EmployeeService {
         String previousStatus = membership.getStatus();
         Long previousBusinessId = membership.getBusinessId();
         businessAuthorization.require(previousBusinessId, "user.update");
+        securityContextService.requireOperationalBusiness(previousBusinessId);
         Map<String, String> beforeProfile = MembershipHistoryService.withBusinessId(
                 MembershipHistoryService.snapshotProfile(membership.getProfile()), previousBusinessId);
 
@@ -207,8 +213,12 @@ public class EmployeeService {
         if (businessChanged) {
             securityContextService.validateBusinessAccess(destinationBusinessId);
             businessAuthorization.require(destinationBusinessId, "user.update");
+            securityContextService.requireOperationalBusiness(destinationBusinessId);
         }
-        if (updates.getStoreId() != null) {
+        List<Long> storeIds = updates.getStoreIds();
+        if (storeIds != null) {
+            validateStoreAssignmentUpdate(membership, destinationBusinessId, updates);
+        } else if (updates.getStoreId() != null) {
             securityContextService.validateStoreAccess(updates.getStoreId());
             validateStoreOwnership(updates.getStoreId(), destinationBusinessId);
         } else if (businessChanged && membership.getStoreScopes() != null) {
@@ -224,14 +234,20 @@ public class EmployeeService {
                 && !MembershipEntity.STATUS_ACTIVE.equalsIgnoreCase(previousStatus))) {
             validateRetainedRoles(membership, destinationBusinessId);
         }
+        if (storeIds == null && updates.getStoreId() == null) checkRetainedStores(membership);
+        validateRequiredStoreAssignment(membership, role, updates);
         if (businessChanged) {
+            membership.getAllowedPermissions().clear();
+            membership.getDeniedPermissions().clear();
             membership.setBusinessId(destinationBusinessId);
         }
         if (updates.getStatus() != null && !updates.getStatus().isBlank()) {
             membership.setStatus(updates.getStatus());
         }
         applyRole(membership, role);
-        if (updates.getStoreId() != null) {
+        if (storeIds != null) {
+            membership.setStoreScopes(new HashSet<>(storeIds));
+        } else if (updates.getStoreId() != null) {
             applyStoreScope(membership, updates.getStoreId());
         }
         applyProfile(membership, updates);
@@ -248,6 +264,68 @@ public class EmployeeService {
         }
         return EmployeeMapper.fromMembership(saved);
     }
+
+    @Transactional(readOnly = true)
+    public StoreAssignment getStoreAssignment(Long id) {
+        MembershipEntity membership = membershipRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Employee (membership) not found: " + id));
+        assertCanAccessMembership(membership);
+        Long businessId = membership.getBusinessId();
+        businessAuthorization.require(businessId, "user.update");
+        businessAuthorization.require(businessId, "store.read");
+        UserScopeContext actor = UserScopeContextHolder.require();
+        Set<Long> scopes = membership.getStoreScopes();
+        boolean businessWide = scopes == null || scopes.isEmpty();
+        List<Long> assigned = businessWide ? List.of() : scopes.stream()
+                .filter(actor::canAccessStore).sorted().toList();
+        List<StoreOption> stores = storeRepository.findByBusinessId(businessId).stream()
+                .filter(store -> actor.canAccessStore(store.getId()))
+                .map(store -> new StoreOption(store.getId(), store.getStoreName()))
+                .toList();
+        return new StoreAssignment(assigned, businessWide, canReplaceStoreAssignment(membership, actor),
+                actor.canAccessBusinessWideStores(businessId),
+                MembershipStoreAssignmentPolicy.requiresSelectedStores(membership.getRoles()), stores);
+    }
+
+    private void validateRequiredStoreAssignment(MembershipEntity membership, RoleEntity replacementRole, Employee request) {
+        Set<RoleEntity> roles = replacementRole == null ? membership.getRoles() : Set.of(replacementRole);
+        if (request.getStoreId() == null) {
+            MembershipStoreAssignmentPolicy.validate(roles,
+                    request.getStoreIds() == null ? membership.getStoreScopes() : request.getStoreIds());
+        }
+    }
+
+    private boolean canReplaceStoreAssignment(MembershipEntity membership, UserScopeContext actor) {
+        Set<Long> scopes = membership.getStoreScopes();
+        return scopes == null || scopes.isEmpty()
+                ? actor.canAccessBusinessWideStores(membership.getBusinessId())
+                : scopes.stream().allMatch(actor::canAccessStore);
+    }
+
+    private void validateStoreAssignmentUpdate(MembershipEntity membership, Long destinationBusinessId, Employee updates) {
+        if (updates.getStoreId() != null) {
+            throw new IllegalArgumentException("Supply either storeIds or storeId");
+        }
+        UserScopeContext actor = UserScopeContextHolder.require();
+        if (!canReplaceStoreAssignment(membership, actor)) {
+            throw new AccessDeniedException("You do not have access to manage all current store assignments");
+        }
+        if (updates.getStoreIds().isEmpty() && !actor.canAccessBusinessWideStores(destinationBusinessId)) {
+            throw new AccessDeniedException("Business-wide store access is required to assign business-wide scope");
+        }
+        for (Long storeId : updates.getStoreIds()) {
+            if (storeId == null) {
+                throw new IllegalArgumentException("Store assignment IDs cannot be null");
+            }
+            securityContextService.validateStoreAccess(storeId);
+            validateStoreOwnership(storeId, destinationBusinessId);
+        }
+    }
+
+    public record StoreAssignment(List<Long> storeIds, boolean businessWide, boolean canEdit,
+                                  boolean canAssignBusinessWide, boolean requiresSelectedStores, List<StoreOption> stores) {}
+
+    public record StoreOption(Long id, String name) {}
 
     @Transactional
     public void deleteEmployee(Long id) {
@@ -274,6 +352,7 @@ public class EmployeeService {
                 .orElseThrow(() -> new EntityNotFoundException("Employee (membership) not found: " + id));
         assertCanAccessMembership(membership);
         businessAuthorization.require(membership.getBusinessId(), permission);
+        securityContextService.requireOperationalBusiness(membership.getBusinessId());
         String previousStatus = membership.getStatus();
         Long previousBusinessId = membership.getBusinessId();
         Map<String, String> beforeProfile = MembershipHistoryService.withBusinessId(
@@ -315,6 +394,8 @@ public class EmployeeService {
                 .orElseThrow(() -> new EntityNotFoundException("Employee (membership) not found: " + id));
         assertCanAccessMembership(membership);
         businessAuthorization.require(membership.getBusinessId(), "user.update");
+        securityContextService.requireOperationalBusiness(membership.getBusinessId());
+        checkRetainedStores(membership);
         String previousStatus = membership.getStatus();
         Long previousBusinessId = membership.getBusinessId();
         Map<String, String> beforeProfile = MembershipHistoryService.withBusinessId(
@@ -420,6 +501,7 @@ public class EmployeeService {
         }
         securityContextService.validateBusinessAccess(businessId);
         businessAuthorization.require(businessId, "user.create");
+        securityContextService.requireOperationalBusiness(businessId);
         if (employee.getStoreId() != null) {
             securityContextService.validateStoreAccess(employee.getStoreId());
             validateStoreOwnership(employee.getStoreId(), businessId);
@@ -446,7 +528,14 @@ public class EmployeeService {
                 .orElse(null);
     }
 
+    private void checkRetainedStores(MembershipEntity membership) {
+        if (membership.getStoreScopes() != null) {
+            membership.getStoreScopes().forEach(securityContextService::requireOperationalStore);
+        }
+    }
+
     private void validateStoreOwnership(Long storeId, Long businessId) {
+        securityContextService.requireOperationalStore(storeId);
         if (businessId == null || !storeRepository.existsByIdAndBusiness_Id(storeId, businessId)) {
             throw new IllegalArgumentException("Assigned stores must belong to the employee business");
         }

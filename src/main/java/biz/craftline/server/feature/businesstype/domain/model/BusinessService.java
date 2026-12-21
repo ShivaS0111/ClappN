@@ -20,6 +20,8 @@ public class BusinessService {
     private Long businessId;
     private BusinessType businessType;
     private Float amount;
+
+    private GstDefaults gstDefaults;
     private Long currency;
     private List<Category> categories;
     private Long duration;//in minutes

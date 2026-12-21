@@ -15,6 +15,8 @@ public interface CustomerService {
     Optional<Customer> findById(Long id);
     
     List<Customer> findByStoreId(Long storeId);
+
+    List<Customer> searchForCheckout(Long storeId, String query);
     
     List<Customer> findByBusinessId(Long businessId);
     

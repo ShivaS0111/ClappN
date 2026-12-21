@@ -1,7 +1,8 @@
 package biz.craftline.server.feature.usermanagement.api.controller;
 
 import biz.craftline.server.config.mail.MailService;
-import biz.craftline.server.config.security.JwtTokenProvider;
+import biz.craftline.server.config.security.AccountSessionService;
+import biz.craftline.server.feature.usermanagement.domain.service.AuthenticationSessionService;
 import biz.craftline.server.config.security.UserScopeContext;
 import biz.craftline.server.config.security.UserScopeContextHolder;
 import biz.craftline.server.feature.usermanagement.api.dto.LoginRequest;
@@ -18,9 +19,7 @@ import biz.craftline.server.feature.usermanagement.api.dto.LogoutRequest;
 import biz.craftline.server.feature.usermanagement.api.dto.RefreshTokenRequest;
 import biz.craftline.server.feature.usermanagement.api.dto.ResetPasswordRequest;
 import biz.craftline.server.feature.usermanagement.infra.entity.PasswordResetTokenEntity;
-import biz.craftline.server.feature.usermanagement.infra.entity.RefreshTokenEntity;
 import biz.craftline.server.feature.usermanagement.infra.repository.PasswordResetTokenRepository;
-import biz.craftline.server.feature.usermanagement.infra.repository.RefreshTokenRepository;
 import biz.craftline.server.util.APIResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,10 +30,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
@@ -49,11 +45,10 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class AuthControllerTest {
 
-    @Mock private AuthenticationManager authenticationManager;
-    @Mock private JwtTokenProvider tokenProvider;
+    @Mock private AuthenticationSessionService authenticationSessions;
+    @Mock private AccountSessionService accountSessions;
     @Mock private UserService userService;
     @Mock private RBACService rbacService;
-    @Mock private RefreshTokenRepository refreshTokenRepository;
     @Mock private PasswordResetTokenRepository passwordResetTokenRepository;
     @Mock private MailService mailService;
 
@@ -72,46 +67,25 @@ class AuthControllerTest {
     }
 
     @Test
-    void login_success() {
+    void login_success() throws Exception {
         LoginRequest req = new LoginRequest();
         req.setUsername("user@test.com");
         req.setPassword("pass");
-
-        Authentication auth = mock(Authentication.class);
-        when(auth.isAuthenticated()).thenReturn(true);
-        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class))).thenReturn(auth);
-
         AuthUser user = new AuthUser();
-        user.setId(1L);
         user.setEmail("user@test.com");
-        user.setVerified(1);
-        user.setRoles(List.of("MANAGER"));
-        user.setStoreIds(List.of(1L));
-        user.setBusinessIds(List.of(2L));
-        when(userService.getAuthUserByEmail("user@test.com")).thenReturn(user);
-        when(rbacService.getUserPermissions("user@test.com")).thenReturn(List.of("order.read"));
-
-        TokenInfo tokenInfo = TokenInfo.builder()
-                .token("jwt")
-                .refreshToken("refresh")
-                .tokenExpiry(123L)
-                .build();
-        when(tokenProvider.generateTokenWithClaims(eq("user@test.com"), anyList(), anyList(), anyList(), anyList()))
-                .thenReturn(tokenInfo);
-
-        ResponseEntity<APIResponse<LoginResponse>> response = authController.authenticateUser(req);
+        TokenInfo tokenInfo = TokenInfo.builder().token("jwt").refreshToken("refresh").tokenExpiry(123L).build();
+        when(authenticationSessions.login(req)).thenReturn(new LoginResponse(user, tokenInfo));
+        var response = authController.authenticateUser(req);
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertTrue(response.getBody().isSuccess());
         assertEquals("jwt", response.getBody().getData().getTokenInfo().getToken());
-        verify(refreshTokenRepository).save(any());
     }
 
     @Test
-    void login_badCredentials() {
+    void login_badCredentials() throws Exception {
         LoginRequest req = new LoginRequest();
         req.setUsername("user@test.com");
         req.setPassword("bad");
-        when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("bad"));
+        when(authenticationSessions.login(req)).thenThrow(new BadCredentialsException("bad"));
 
         ResponseEntity<APIResponse<LoginResponse>> response = authController.authenticateUser(req);
         assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
@@ -120,21 +94,12 @@ class AuthControllerTest {
     }
 
     @Test
-    void login_unverifiedAccount_forbidden() {
+    void login_unverifiedAccount_forbidden() throws Exception {
         LoginRequest req = new LoginRequest();
         req.setUsername("user@test.com");
         req.setPassword("pass");
-
-        Authentication auth = mock(Authentication.class);
-        when(authenticationManager.authenticate(any())).thenReturn(auth);
-
-        AuthUser user = new AuthUser();
-        user.setEmail("user@test.com");
-        user.setVerified(0);
-        when(userService.getAuthUserByEmail("user@test.com")).thenReturn(user);
-
-        ResponseEntity<APIResponse<LoginResponse>> response = authController.authenticateUser(req);
-        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+        when(authenticationSessions.login(req)).thenThrow(new javax.security.auth.login.AccountLockedException("Account not verified"));
+        assertEquals(HttpStatus.FORBIDDEN, authController.authenticateUser(req).getStatusCode());
     }
 
     @Test
@@ -176,8 +141,7 @@ class AuthControllerTest {
 
     @Test
     void validateToken_success() {
-        when(tokenProvider.validateToken("abc")).thenReturn(true);
-        when(tokenProvider.getUsernameFromToken("abc")).thenReturn("user@test.com");
+        when(accountSessions.authenticatedUsername("abc")).thenReturn(Optional.of("user@test.com"));
         when(rbacService.getUserPermissions("user@test.com")).thenReturn(List.of("order.read"));
 
         var response = authController.validateToken("Bearer abc");
@@ -186,11 +150,11 @@ class AuthControllerTest {
     }
 
     @Test
-    void login_serverError() {
+    void login_serverError() throws Exception {
         LoginRequest req = new LoginRequest();
         req.setUsername("user@test.com");
         req.setPassword("pass");
-        when(authenticationManager.authenticate(any())).thenThrow(new RuntimeException("db down"));
+        when(authenticationSessions.login(req)).thenThrow(new RuntimeException("db down"));
 
         ResponseEntity<APIResponse<LoginResponse>> response = authController.authenticateUser(req);
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
@@ -200,21 +164,8 @@ class AuthControllerTest {
     void refreshToken_success() {
         RefreshTokenRequest req = new RefreshTokenRequest();
         req.setRefreshToken("rt-1");
-        RefreshTokenEntity entity = new RefreshTokenEntity("rt-1", "user@test.com", LocalDateTime.now().plusDays(1));
-        when(refreshTokenRepository.findByTokenAndRevokedFalse("rt-1")).thenReturn(Optional.of(entity));
-
-        AuthUser user = new AuthUser();
-        user.setEmail("user@test.com");
-        user.setRoles(List.of("MANAGER"));
-        user.setStoreIds(List.of(1L));
-        user.setBusinessIds(List.of(2L));
-        when(userService.getAuthUserByEmail("user@test.com")).thenReturn(user);
-        when(rbacService.getUserPermissions("user@test.com")).thenReturn(List.of("order.read"));
-        when(tokenProvider.generateTokenWithClaims(anyString(), anyList(), anyList(), anyList(), anyList()))
-                .thenReturn(TokenInfo.builder().token("new-jwt").refreshToken("new-rt").build());
-        when(refreshTokenRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-
-        ResponseEntity<APIResponse<TokenInfo>> response = authController.refreshToken(req);
+        when(authenticationSessions.refresh("rt-1")).thenReturn(Optional.of(TokenInfo.builder().token("new-jwt").refreshToken("new-rt").build()));
+        var response = authController.refreshToken(req);
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals("new-jwt", response.getBody().getData().getToken());
     }
@@ -223,41 +174,25 @@ class AuthControllerTest {
     void refreshToken_expired() {
         RefreshTokenRequest req = new RefreshTokenRequest();
         req.setRefreshToken("rt-old");
-        RefreshTokenEntity entity = new RefreshTokenEntity("rt-old", "user@test.com", LocalDateTime.now().minusHours(1));
-        when(refreshTokenRepository.findByTokenAndRevokedFalse("rt-old")).thenReturn(Optional.of(entity));
-        when(refreshTokenRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-
-        ResponseEntity<APIResponse<TokenInfo>> response = authController.refreshToken(req);
-        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+        when(authenticationSessions.refresh("rt-old")).thenReturn(Optional.empty());
+        assertEquals(HttpStatus.UNAUTHORIZED, authController.refreshToken(req).getStatusCode());
     }
 
     @Test
     void refreshToken_reuseRevokesAll() {
         RefreshTokenRequest req = new RefreshTokenRequest();
         req.setRefreshToken("rt-reused");
-        when(refreshTokenRepository.findByTokenAndRevokedFalse("rt-reused")).thenReturn(Optional.empty());
-        RefreshTokenEntity revoked = new RefreshTokenEntity("rt-reused", "user@test.com", LocalDateTime.now().plusDays(1));
-        revoked.setRevoked(true);
-        when(refreshTokenRepository.findByToken("rt-reused")).thenReturn(Optional.of(revoked));
-        when(refreshTokenRepository.findAllByUsername("user@test.com")).thenReturn(List.of(revoked));
-        when(refreshTokenRepository.saveAll(any())).thenReturn(List.of());
-
-        ResponseEntity<APIResponse<TokenInfo>> response = authController.refreshToken(req);
-        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
-        verify(refreshTokenRepository).saveAll(any());
+        when(authenticationSessions.refresh("rt-reused")).thenReturn(Optional.empty());
+        assertEquals(HttpStatus.UNAUTHORIZED, authController.refreshToken(req).getStatusCode());
+        verify(authenticationSessions).refresh("rt-reused");
     }
 
     @Test
     void logout_revokesToken() {
         LogoutRequest req = new LogoutRequest();
         req.setRefreshToken("rt-1");
-        RefreshTokenEntity entity = new RefreshTokenEntity("rt-1", "user@test.com", LocalDateTime.now().plusDays(1));
-        when(refreshTokenRepository.findByToken("rt-1")).thenReturn(Optional.of(entity));
-        when(refreshTokenRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-
-        ResponseEntity<APIResponse<String>> response = authController.logout(req);
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertTrue(entity.isRevoked());
+        assertEquals(HttpStatus.OK, authController.logout(req).getStatusCode());
+        verify(authenticationSessions).logout("rt-1");
     }
 
     @Test
@@ -291,7 +226,6 @@ class AuthControllerTest {
         req.setNewPassword("newpass1");
         PasswordResetTokenEntity token = new PasswordResetTokenEntity("tok", "user@test.com", LocalDateTime.now().plusHours(1));
         when(passwordResetTokenRepository.findByTokenAndUsedFalse("tok")).thenReturn(Optional.of(token));
-        when(refreshTokenRepository.findAllByUsername("user@test.com")).thenReturn(List.of());
         doNothing().when(userService).updatePassword("user@test.com", "newpass1");
 
         ResponseEntity<APIResponse<String>> response = authController.resetPassword(req);
@@ -320,18 +254,13 @@ class AuthControllerTest {
     @Test
     void revokeAllRefreshTokens_success() {
         when(rbacService.currentUserHasRole("SYSTEM_ADMIN")).thenReturn(true);
-        RefreshTokenEntity rt = new RefreshTokenEntity("rt", "user@test.com", LocalDateTime.now().plusDays(1));
-        when(refreshTokenRepository.findAllByUsername("user@test.com")).thenReturn(List.of(rt));
-        when(refreshTokenRepository.saveAll(any())).thenReturn(List.of());
-
-        ResponseEntity<APIResponse<String>> response = authController.revokeAllRefreshTokens("user@test.com");
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertTrue(rt.isRevoked());
+        assertEquals(HttpStatus.OK, authController.revokeAllRefreshTokens("user@test.com").getStatusCode());
+        verify(accountSessions).revokeAll("user@test.com");
     }
 
     @Test
     void validateToken_invalidToken() {
-        when(tokenProvider.validateToken("bad")).thenReturn(false);
+        when(accountSessions.authenticatedUsername("bad")).thenReturn(Optional.empty());
         var response = authController.validateToken("Bearer bad");
         assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
     }
@@ -341,8 +270,7 @@ class AuthControllerTest {
         UserScopeContextHolder.set(UserScopeContext.builder()
                 .userId(1L).email("user@test.com").roles(List.of()).permissions(Set.of("order.read"))
                 .unrestricted(false).build());
-        when(tokenProvider.validateToken("abc")).thenReturn(true);
-        when(tokenProvider.getUsernameFromToken("abc")).thenReturn("user@test.com");
+        when(accountSessions.authenticatedUsername("abc")).thenReturn(Optional.of("user@test.com"));
 
         var response = authController.validateToken("Bearer abc");
         assertEquals(HttpStatus.OK, response.getStatusCode());
@@ -371,7 +299,6 @@ class AuthControllerTest {
         req.setCurrentPassword("old");
         req.setNewPassword("newpass1");
         doNothing().when(userService).changePassword("user@test.com", "old", "newpass1");
-        when(refreshTokenRepository.findAllByUsername("user@test.com")).thenReturn(List.of());
 
         var response = authController.changePassword(req);
         assertEquals(HttpStatus.OK, response.getStatusCode());

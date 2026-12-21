@@ -2,6 +2,7 @@ package biz.craftline.server.feature.employeemanagement.api.controller;
 
 import biz.craftline.server.config.mail.MailService;
 import biz.craftline.server.config.security.RequirePermission;
+import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.employeemanagement.api.dto.EmployeeRequest;
 import biz.craftline.server.feature.employeemanagement.api.dto.EmployeeResponse;
 import biz.craftline.server.feature.employeemanagement.api.mapper.EmployeeMapper;
@@ -30,6 +31,9 @@ public class EmployeeController {
     private EmployeeService employeeService;
 
     @Autowired
+    private SecurityContextService securityContextService;
+
+    @Autowired
     private UserService userService;
 
     @Autowired
@@ -38,9 +42,10 @@ public class EmployeeController {
     @GetMapping
     @RequirePermission("user.read")
     public ResponseEntity<APIResponse<List<EmployeeResponse>>> getAllEmployees() {
+        List<Long> accessibleStores = securityContextService.getAccessibleStoreIds();
         List<EmployeeResponse> list = employeeService.getAllEmployees()
                 .stream()
-                .map(EmployeeMapper::toResponse).toList();
+                .map(employee -> EmployeeMapper.toScopedListResponse(employee, accessibleStores)).toList();
         return APIResponse.ok(list);
     }
 
@@ -61,6 +66,12 @@ public class EmployeeController {
         return APIResponse.ok(list);
     }
 
+    @GetMapping("/{id}/store-assignment")
+    @RequirePermission("user.update")
+    public ResponseEntity<APIResponse<EmployeeService.StoreAssignment>> getStoreAssignment(@PathVariable Long id) {
+        return APIResponse.ok(employeeService.getStoreAssignment(id));
+    }
+
     @GetMapping("/store/{storeId}")
     @RequirePermission("user.read")
     public ResponseEntity<APIResponse<List<EmployeeResponse>>> getAllEmployeesByStore(@PathVariable Long storeId) {
@@ -76,6 +87,9 @@ public class EmployeeController {
     public ResponseEntity<APIResponse<EmployeeResponse>> createEmployee(@RequestBody EmployeeRequest request) {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required");
+        }
+        if (request.getStoreIds() != null) {
+            throw new IllegalArgumentException("Use storeId when creating an employee");
         }
         if (request.getBusinessId() == null && request.getStoreId() == null) {
             throw new IllegalArgumentException("businessId or storeId is required");
@@ -163,7 +177,7 @@ public class EmployeeController {
             request.setName((first + " " + last + " " + sur).trim());
         }
         Employee updated = employeeService.updateEmployee(id, EmployeeMapper.toDomain(request));
-        return APIResponse.ok(EmployeeMapper.toResponse(updated));
+        return APIResponse.ok(EmployeeMapper.toScopedListResponse(updated, securityContextService.getAccessibleStoreIds()));
     }
 
     @PostMapping("/{id}/deactivate")

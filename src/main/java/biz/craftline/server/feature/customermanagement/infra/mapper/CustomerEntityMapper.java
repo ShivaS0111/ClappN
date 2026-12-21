@@ -4,6 +4,8 @@ import biz.craftline.server.feature.customermanagement.domain.model.Customer;
 import biz.craftline.server.feature.customermanagement.infra.entity.CustomerEntity;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
+
 /**
  * Mapper between Customer domain model and CustomerEntity.
  */
@@ -31,7 +33,7 @@ public class CustomerEntityMapper {
                 .loyaltyPoints(entity.getLoyaltyPoints())
                 .preferredPayment(entity.getPreferredPayment())
                 .totalOrders(entity.getTotalOrders())
-                .totalSpent(entity.getTotalSpent())
+                .totalSpent(entity.getTotalSpent().doubleValue())
                 .joinDate(entity.getJoinDate())
                 .lastOrderDate(entity.getLastOrderDate())
                 .createdAt(entity.getCreatedAt())
@@ -60,7 +62,7 @@ public class CustomerEntityMapper {
                 .loyaltyPoints(domain.getLoyaltyPoints())
                 .preferredPayment(domain.getPreferredPayment())
                 .totalOrders(domain.getTotalOrders())
-                .totalSpent(domain.getTotalSpent())
+                .totalSpent(BigDecimal.valueOf(domain.getTotalSpent()))
                 .joinDate(domain.getJoinDate())
                 .lastOrderDate(domain.getLastOrderDate())
                 .build();

@@ -46,6 +46,13 @@ public class BusinessServiceController {
         return APIResponse.success(mapper.toDTO(bs));
     }
 
+    @DeleteMapping("/{serviceId}")
+    @RequirePermission("service.delete")
+    public ResponseEntity<Void> delete(@PathVariable("serviceId") Long serviceId) {
+        service.deleteServiceById(serviceId);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/list")
     @RequirePermission("service.read")
     public ResponseEntity<APIResponse<List<BusinessServiceDTO>>> list() {

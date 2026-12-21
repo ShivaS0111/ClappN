@@ -21,4 +21,7 @@ public class MeContextResponse {
     private Long activeStoreId;
     private Long activeBusinessId;
     private boolean unrestricted;
+    private List<Long> inactiveBusinessIds;
+    private List<Long> inactiveStoreIds;
+    private String employeeStatus;
 }

@@ -1,5 +1,7 @@
 package biz.craftline.server.feature.businesstype.infra.entity;
 
+import biz.craftline.server.feature.businesstype.domain.model.GstDefaults;
+
 import biz.craftline.server.feature.businesstype.domain.model.Brand;
 import biz.craftline.server.feature.businesstype.domain.model.Category;
 import jakarta.persistence.*;
@@ -51,6 +53,10 @@ public class BusinessProductEntity {
 
     /** Optional business default sell price; store may override via store_item_price. Null = unset. */
     private Float amount;
+
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "gst_defaults", columnDefinition = "json")
+    private GstDefaults gstDefaults;
 
     private Long currency;
 

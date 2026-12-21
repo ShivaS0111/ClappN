@@ -57,6 +57,9 @@ public class StoreItemPriceDTOMapper {
                 .currency(store.getCurrency())
                 .countryId(store.getCountryId())
                 .status(store.getStatus())
+                .validFrom(store.getValidFrom())
+                .validTo(store.getValidTo())
+                .createdAt(store.getCreatedAt())
                 .build();
     }
 }

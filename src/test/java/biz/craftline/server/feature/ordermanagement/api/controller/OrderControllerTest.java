@@ -1,12 +1,14 @@
 package biz.craftline.server.feature.ordermanagement.api.controller;
 
-import biz.craftline.server.feature.businessstore.api.mapper.StoreDTOMapper;
+import biz.craftline.server.config.security.SecurityContextService;
+
 import biz.craftline.server.feature.businessstore.domain.service.StoreService;
-import biz.craftline.server.feature.customermanagement.api.mapper.CustomerDTOMapper;
-import biz.craftline.server.feature.customermanagement.domain.service.CustomerService;
+import biz.craftline.server.feature.businessstore.domain.model.Store;
 import biz.craftline.server.feature.ordermanagement.api.dto.CashReceiptRequest;
 import biz.craftline.server.feature.ordermanagement.api.dto.OrderDTO;
 import biz.craftline.server.feature.ordermanagement.domain.model.Order;
+import biz.craftline.server.feature.ordermanagement.domain.model.BillingCustomer;
+import biz.craftline.server.feature.customermanagement.domain.model.Customer;
 import biz.craftline.server.feature.ordermanagement.domain.service.OrderService;
 import biz.craftline.server.feature.paymentmanagement.domain.model.PaymentInfo;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,17 +27,56 @@ class OrderControllerTest {
 
     @Mock private OrderService orderService;
     @Mock private StoreService storeService;
-    @Mock private StoreDTOMapper storeDTOMapper;
-    @Mock private CustomerService customerService;
-    @Mock private CustomerDTOMapper customerDTOMapper;
+    @Mock private SecurityContextService security;
 
     private OrderController controller;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller = new OrderController(orderService, storeService, storeDTOMapper,
-                customerService, customerDTOMapper);
+        controller = new OrderController(orderService, storeService, security);
+    }
+
+    @Test
+    void billingUsesSaleTimeDataAndRedactsContactsWithoutCustomerRead() {
+        Customer customer = Customer.builder().id(9L).firstName("Mira").lastName("Patel")
+                .phone("12345").address("Lake Road").city("Pune").build();
+        Order order = new Order();
+        order.setCustomerId(9L);
+        order.setBillingCustomer(BillingCustomer.capture(customer));
+        customer.setFirstName("Changed");
+        when(orderService.getOrder(7L)).thenReturn(order);
+        when(orderService.getAllOrders()).thenReturn(List.of(order));
+        var restricted = controller.getOrder(7L).getBody().getData().getBillingCustomer();
+        assertEquals("Registered customer", restricted.getName());
+        assertNull(restricted.getPhone());
+        assertNull(restricted.getAddress());
+        when(security.hasPermission("customer.read")).thenReturn(true);
+        var original = controller.getAllOrders().getBody().getData().get(0).getBillingCustomer();
+        assertEquals("Mira Patel", original.getName());
+        assertEquals("Lake Road, Pune", original.getAddress());
+        assertEquals("12345", original.getPhone());
+        order.setBillingCustomer(null);
+        assertEquals("Customer #9", controller.getOrder(7L).getBody().getData().getBillingCustomer().getName());
+        order.setCustomerId(null);
+        assertEquals("Guest Customer", controller.getOrder(7L).getBody().getData().getBillingCustomer().getName());
+    }
+
+    @Test
+    void receiptUsesOrderStoreAndRestrictsContactDetails() {
+        Order order = new Order();
+        order.setStoreId(3L);
+        when(orderService.getOrder(11L)).thenReturn(order);
+        when(storeService.findStoreById(3L)).thenReturn(Store.builder()
+                .storeName("Lake Boutique").phone("12345").address("Lake Road").build());
+        var restricted = controller.getOrder(11L).getBody().getData();
+        assertEquals("Lake Boutique", restricted.getStoreName());
+        assertNull(restricted.getStorePhone());
+        assertNull(restricted.getStoreAddress());
+        when(security.hasPermission("store.read")).thenReturn(true);
+        var permitted = controller.getOrder(11L).getBody().getData();
+        assertEquals("12345", permitted.getStorePhone());
+        assertEquals("Lake Road", permitted.getStoreAddress());
     }
 
     @Test

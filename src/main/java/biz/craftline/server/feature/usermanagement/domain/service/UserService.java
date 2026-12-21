@@ -1,6 +1,8 @@
 package biz.craftline.server.feature.usermanagement.domain.service;
 
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.config.security.AccountSessionService;
+import biz.craftline.server.feature.usermanagement.api.dto.UserUpdateRequest;
 import biz.craftline.server.feature.membership.infra.entity.MembershipEntity;
 import biz.craftline.server.feature.membership.infra.repository.MembershipRepository;
 import biz.craftline.server.feature.usermanagement.domain.model.AuthUser;
@@ -20,6 +22,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.HashSet;
@@ -40,6 +43,8 @@ public class UserService implements UserDetailsService {
     private MembershipRepository membershipRepository;
     @Autowired
     private SecurityContextService securityContextService;
+    @Autowired
+    private AccountSessionService accountSessions;
 
     public List<User> getAllUsers() {
         List<Long> accessibleStoreIds = securityContextService.getAccessibleStoreIds();
@@ -160,17 +165,17 @@ public class UserService implements UserDetailsService {
 
             @Override
             public boolean isAccountNonExpired() {
-                return true;
+                return user.isAccountNonExpired();
             }
 
             @Override
             public boolean isAccountNonLocked() {
-                return true;
+                return user.isAccountNonLocked();
             }
 
             @Override
             public boolean isCredentialsNonExpired() {
-                return true;
+                return user.isCredentialsNonExpired();
             }
 
             @Override
@@ -186,22 +191,31 @@ public class UserService implements UserDetailsService {
         return UserMapper.toDomain(saved);
     }
 
-    public User updateUser(Long id, User userDetails) {
-        return userRepository.findById(id).map(userEntity -> {
+    @Transactional
+    public User updateUser(Long id, UserUpdateRequest request) {
+        return userRepository.findByIdForUpdate(id).map(userEntity -> {
+            User userDetails = UserMapper.toDomain(userEntity);
+            assertCanViewUser(userDetails);
+            UserMapper.updateDomain(userDetails, request);
+            if (userEntity.isEnabled() != userDetails.isEnabled()
+                    || !Objects.equals(userEntity.getEmail(), userDetails.getEmail())) {
+                accountSessions.revokeLocked(userEntity);
+            }
             userEntity.setFullName(userDetails.getFullName());
             userEntity.setEmail(userDetails.getEmail());
             // Password changes must go through updatePassword / changePassword (hashed)
             userEntity.setEnabled(userDetails.isEnabled());
-            userEntity.setAccountNonLocked(userDetails.isAccountNonLocked());
-            userEntity.setAccountNonExpired(userDetails.isAccountNonExpired());
-            userEntity.setCredentialsNonExpired(userDetails.isCredentialsNonExpired());
             UserEntity updated = userRepository.save(userEntity);
             return UserMapper.toDomain(updated);
-        }).orElseThrow(() -> new RuntimeException("User not found"));
+        }).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("User not found"));
     }
 
+    @Transactional
     public void deleteUser(Long id) {
-        userRepository.deleteById(id);
+        userRepository.findByIdForUpdate(id).ifPresent(user -> {
+            accountSessions.revokeLocked(user);
+            userRepository.delete(user);
+        });
     }
 
     public User assignRole(Long userId, Long roleId) {
@@ -222,25 +236,29 @@ public class UserService implements UserDetailsService {
     /**
      * Update password for an existing user (hashed). Does not create a new user.
      */
+    @Transactional
     public void updatePassword(String email, String rawPassword) {
-        UserEntity user = userRepository.findByEmail(email)
+        UserEntity user = userRepository.findByEmailForUpdate(email)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + email));
         BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
         user.setPassword(encoder.encode(rawPassword));
+        accountSessions.revokeLocked(user);
         userRepository.save(user);
     }
 
     /**
      * Change password for the current user after verifying the old password.
      */
+    @Transactional
     public void changePassword(String email, String currentRawPassword, String newRawPassword) {
-        UserEntity user = userRepository.findByEmail(email)
+        UserEntity user = userRepository.findByEmailForUpdate(email)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + email));
         BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
         if (!encoder.matches(currentRawPassword, user.getPassword())) {
             throw new org.springframework.security.authentication.BadCredentialsException("Current password is incorrect");
         }
         user.setPassword(encoder.encode(newRawPassword));
+        accountSessions.revokeLocked(user);
         userRepository.save(user);
     }
 

@@ -17,6 +17,7 @@ import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -52,6 +53,7 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
     }
 
     @Override
+    @Transactional
     public void deleteServiceById(Long id) {
         BusinessServiceEntity bs = repository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Business Service not found, id: %d".formatted(id)));
@@ -69,6 +71,7 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
     }
 
     @Override
+    @Transactional
     public BusinessService save(BusinessService businessService) {
         businessService.setBusinessId(
                 catalogOwnership.resolveBusinessIdForCreate(businessService.getBusinessId()));
@@ -78,6 +81,7 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
     }
 
     @Override
+    @Transactional
     public List<BusinessService> save(List<BusinessService> businessServices) {
         return businessServices.stream().map(this::save).toList();
     }
@@ -149,6 +153,7 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
     }
 
     @Override
+    @Transactional
     public BusinessService update(BusinessService businessService) {
         BusinessServiceEntity service = repository.findById(businessService.getId())
                 .orElseThrow(() -> new IllegalArgumentException("Invalid Business Service ID: " + businessService.getId()));
@@ -166,6 +171,8 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
 
         if (businessService.getAmount() != null)
             service.setAmount(businessService.getAmount());
+        if (businessService.getGstDefaults() != null)
+            service.setGstDefaults(businessService.getGstDefaults());
 
         if (businessService.getCurrency() != null)
             service.setCurrency(businessService.getCurrency());

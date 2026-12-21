@@ -23,6 +23,8 @@ public class Order {
     /** Customer ID */
     private Long storeId;
 
+    private BillingCustomer billingCustomer;
+
     private Double totalAmount;
     /** Customer ID */
     private Long customerId;
@@ -37,6 +39,8 @@ public class Order {
     private Double totalDiscount;
     private Double billDiscount;
     private String billDiscountType;
+    private String manualBillDiscountType;
+    private Double manualBillDiscountValue;
     private String couponCode;
     /** APPLY_SERVER_FULL | APPLY_CLIENT_CLAIMED — confirms how to resolve a discount mismatch. */
     private String discountResolution;

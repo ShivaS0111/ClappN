@@ -1,5 +1,7 @@
 package biz.craftline.server.feature.invoicemanagement.application.service;
 
+import biz.craftline.server.feature.ordermanagement.domain.model.BillingCustomer;
+
 
 import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.SecurityContextService;
@@ -78,22 +80,40 @@ public class InvoiceServiceImpl implements InvoiceDomainService {
             throw new IllegalStateException("Record the full payment before generating an invoice");
         }
 
+        List<OrderItemEntity> orderItems = orderItemRepository.findByOrder_Id(orderId);
+        boolean hasGst = orderItems.stream().anyMatch(item -> item.getGstMode() != null);
+        BigDecimal gstExtra = hasGst ? orderItems.stream().filter(item -> "EXTRA".equals(item.getGstMode()))
+                .map(item -> decimal(item.getGstAmount())).filter(java.util.Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add) : null;
         InvoiceEntity entity = InvoiceEntity.builder()
                 .orderId(orderId)
+                .billingCustomer(order.getBillingCustomer() != null ? order.getBillingCustomer() : BillingCustomer.legacy(order.getCustomerId()))
                 .storeId(storeId)
                 .totalAmount(order.getTotalAmount())
+                .subtotal(order.getSubtotal())
+                .discountAmount(order.getTotalDiscount())
+                .gstAmount(hasGst ? order.getTotalGst() : null)
+                .gstExtra(gstExtra)
                 .status(InvoiceStatus.GENERATED)
                 .build();
 
         InvoiceEntity saved = invoiceRepository.save(entity);
 
-        List<OrderItemEntity> orderItems = orderItemRepository.findByOrder_Id(orderId);
         for (OrderItemEntity oi : orderItems) {
             invoiceItemRepository.save(InvoiceItemEntity.builder()
                     .invoiceId(saved.getId())
                     .productId(oi.getItemId() != null ? oi.getItemId() : 0L)
+                    .itemType(oi.getItemType())
+                    .itemName(oi.getItemName())
                     .quantity(oi.getQuantity())
                     .unitPrice(BigDecimal.valueOf(oi.getPrice()))
+                    .gstMode(oi.getGstMode())
+                    .gstRate(oi.getGstMode() == null ? null : decimal(oi.getGstPercentage()))
+                    .cgstRate(oi.getGstMode() == null ? null : decimal(oi.getCgstPercentage()))
+                    .sgstRate(oi.getGstMode() == null ? null : decimal(oi.getSgstPercentage()))
+                    .gstAmount(oi.getGstMode() == null ? null : decimal(oi.getGstAmount()))
+                    .discountAmount(decimal(oi.getDiscountAmount()))
+                    .billDiscountShare(oi.getBillDiscountShare())
                     .build());
         }
 
@@ -107,6 +127,10 @@ public class InvoiceServiceImpl implements InvoiceDomainService {
             securityContextService.validateStoreAccess(e.getStoreId());
             return mapper.toDomain(e, invoiceItemRepository.findByInvoiceId(e.getId()));
         });
+    }
+
+    private static BigDecimal decimal(Double amount) {
+        return amount == null ? null : BigDecimal.valueOf(amount);
     }
 
     private Optional<InvoiceEntity> findActiveInvoice(List<InvoiceEntity> invoices) {

@@ -99,17 +99,29 @@ public class PromotionEvaluator {
         BigDecimal billDiscount = BigDecimal.ZERO;
         String billDiscountType = null;
         List<Long> appliedIds = new ArrayList<>();
+        List<PromotionApplyResult.Contribution> contributions = new ArrayList<>();
 
         for (PromotionEntity promo : selected) {
+            List<BigDecimal> before = ctx.getLines().stream().map(PromotionOrderContext.Line::getDiscountAmount).toList();
             BigDecimal applied = applyOne(promo, ctx, subtotal);
-            if (applied.compareTo(BigDecimal.ZERO) > 0
-                    || PromotionApplicationLevel.from(promo.getApplicationLevel()) == PromotionApplicationLevel.LINE) {
-                appliedIds.add(promo.getId());
+            BigDecimal billContribution = BigDecimal.ZERO;
+            if (PromotionApplicationLevel.from(promo.getApplicationLevel()) == PromotionApplicationLevel.CART) {
+                BigDecimal lineTotal = ctx.getLines().stream().map(PromotionOrderContext.Line::getDiscountAmount)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                billContribution = applied.min(subtotal.subtract(lineTotal).subtract(billDiscount).max(BigDecimal.ZERO));
+                if (billContribution.signum() > 0) {
+                    billDiscount = billDiscount.add(billContribution);
+                    billDiscountType = promo.getBenefitType();
+                }
+                applied = billContribution;
             }
-            if (PromotionApplicationLevel.from(promo.getApplicationLevel()) == PromotionApplicationLevel.CART
-                    && applied.compareTo(BigDecimal.ZERO) > 0) {
-                billDiscount = billDiscount.add(applied);
-                billDiscountType = promo.getBenefitType();
+            if (applied.signum() > 0) {
+                appliedIds.add(promo.getId());
+                List<BigDecimal> lineContributions = new ArrayList<>();
+                for (int i = 0; i < before.size(); i++) {
+                    lineContributions.add(ctx.getLines().get(i).getDiscountAmount().subtract(before.get(i)));
+                }
+                contributions.add(new PromotionApplyResult.Contribution(promo.getId(), lineContributions, billContribution));
             }
         }
 
@@ -138,6 +150,7 @@ public class PromotionEvaluator {
                 .totalDiscount(totalDiscount)
                 .payable(payable)
                 .appliedPromotionIds(appliedIds)
+                .contributions(contributions)
                 .lineDiscounts(lineDiscounts)
                 .build();
     }
@@ -280,7 +293,7 @@ public class PromotionEvaluator {
             return false;
         }
         if (p.getMaxPerUser() != null && userId != null) {
-            long userCount = redemptionRepository.countByPromotionIdAndUserId(p.getId(), userId);
+            long userCount = redemptionRepository.countByPromotionIdAndUserIdAndReversedAtIsNull(p.getId(), userId);
             if (userCount >= p.getMaxPerUser()) {
                 return false;
             }

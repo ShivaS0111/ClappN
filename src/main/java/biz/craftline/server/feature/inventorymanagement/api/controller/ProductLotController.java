@@ -13,6 +13,10 @@ import biz.craftline.server.feature.inventorymanagement.domain.service.ProductLo
 import biz.craftline.server.feature.inventorymanagement.application.enums.TransactionType;
 import biz.craftline.server.util.APIResponse;
 import lombok.RequiredArgsConstructor;
+import biz.craftline.server.feature.businessstore.domain.model.StoreItemPrice;
+import biz.craftline.server.feature.businessstore.domain.service.StoreItemPriceService;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -25,6 +29,7 @@ import java.util.List;
 public class ProductLotController {
 
     private final ProductLotService lotService;
+    private final StoreItemPriceService priceService;
     private final SecurityContextService securityContextService;
 
     private final ProductLotDTOMapper productLotDTOMapper;
@@ -32,8 +37,17 @@ public class ProductLotController {
 
     @PostMapping
     @RequirePermission("inventory.create")
+    @Transactional
     public ResponseEntity<APIResponse<ProductLotDTO>> createLot(@RequestBody AddProductLotRequest lot) {
+        if (lot.getSellingPrice() != null && !securityContextService.hasPermission("pricing.create")) {
+            throw new AccessDeniedException("Initial selling price requires pricing.create");
+        }
         ProductLot productLot = lotService.createLot(productLotDTOMapper.toDomain(lot));
+        if (lot.getSellingPrice() != null) {
+            priceService.addLotPrice(StoreItemPrice.builder().itemId(productLot.getId())
+                    .price(lot.getSellingPrice()).currency(productLot.getCurrency()).status(1).build())
+                    .orElseThrow(() -> new IllegalStateException("Unable to save the lot selling price"));
+        }
         return APIResponse.ok(productLotDTOMapper.toDTO(productLot));
     }
 
@@ -50,6 +64,12 @@ public class ProductLotController {
             @PathVariable("storeProductId") Long storeProductId) {
         List<ProductLotDTO> lots = lotService.getAllActiveLots(storeProductId).stream().map(productLotDTOMapper::toDTO).toList();
         return APIResponse.ok(lots);
+    }
+
+    @GetMapping("/product/{storeProductId}")
+    @RequirePermission("inventory.read")
+    public ResponseEntity<APIResponse<List<ProductLotDTO>>> getAllLots(@PathVariable Long storeProductId) {
+        return APIResponse.ok(lotService.getAllLots(storeProductId).stream().map(productLotDTOMapper::toDTO).toList());
     }
 
     @PutMapping("/{id}")
@@ -70,6 +90,7 @@ public class ProductLotController {
     }
 
     // 🔁 Transaction APIs
+    @Transactional
     @PostMapping("/{lotId}/transaction")
     @RequirePermission("inventory.update")
     public ResponseEntity<APIResponse<ProductLotTransactionDTO>> recordTransaction(
@@ -82,6 +103,10 @@ public class ProductLotController {
     ) {
         Long actorId = securityContextService.getCurrentUserId();
         long by = actorId != null ? actorId : (performedBy != null ? performedBy : 0L);
+        // Internal cancellations can release stock even when new operations are paused.
+        if (type == TransactionType.UNBLOCK) {
+            securityContextService.requireOperationalStore(lotService.getLotById(lotId).getStoreId());
+        }
         ProductLotTransaction tx = lotService.recordTransaction(lotId, type, quantity,
                 reason, referenceId, by);
         return APIResponse.ok(lotTransactionDTOMapper.toDTO(tx));

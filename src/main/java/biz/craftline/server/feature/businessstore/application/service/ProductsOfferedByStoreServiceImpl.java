@@ -1,12 +1,9 @@
 package biz.craftline.server.feature.businessstore.application.service;
 
 import biz.craftline.server.config.security.SecurityContextService;
-import biz.craftline.server.enums.Item;
-import biz.craftline.server.feature.businessstore.domain.model.StoreItemPrice;
 import biz.craftline.server.feature.businessstore.domain.model.StoreOfferedProduct;
 import biz.craftline.server.feature.businessstore.domain.service.ProductsOfferedByStoreService;
 import biz.craftline.server.feature.businessstore.domain.model.Store;
-import biz.craftline.server.feature.businessstore.domain.service.StoreItemPriceService;
 import biz.craftline.server.feature.businessstore.domain.service.StoreService;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedProductEntity;
 import biz.craftline.server.feature.businessstore.infra.mapper.StoreProductEntityMapper;
@@ -20,9 +17,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import biz.craftline.server.feature.inventorymanagement.infra.repository.ProductLotRepository;
 import java.util.HashMap;
+import java.util.Objects;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 @RequiredArgsConstructor
@@ -32,11 +30,12 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
     private final StoreProductEntityMapper mapper;
     private final ProductsOfferedByStoreRepository productsOfferedByStoreRepository;
     private final BusinessProductJpaRepository businessProductJpaRepository;
-    private final StoreItemPriceService storeItemPriceService;
+    private final ProductSellingPriceResolver productSellingPriceResolver;
     private final StoreService storeService;
     private final UserService userService;
     private final SecurityContextService securityContextService;
     private final StoreOfferingAssignSupport assignSupport;
+    private final ProductLotRepository lotRepository;
 
     @Override
     public List<StoreOfferedProduct> findAll() {
@@ -54,7 +53,11 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
     @Override
     @Transactional
     public void deleteStoreProductById(Long id) {
-        findById(id);
+        var offering = productsOfferedByStoreRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new IllegalArgumentException("Store product not found with id: " + id));
+        securityContextService.validateStoreAccess(offering.getStoreId());
+        securityContextService.requireOperationalStore(offering.getStoreId());
+        assertNoLinkedLots(id);
         productsOfferedByStoreRepository.deleteById(id);
     }
 
@@ -63,7 +66,7 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
         securityContextService.validateStoreAccess(id);
         List<StoreOfferedProductEntity> entities = productsOfferedByStoreRepository.findProductsByStoreId(id)
                 .orElse(List.of());
-        return Optional.of(entities.stream().map(mapper::toDomain).toList());
+        return Optional.of(findProductsLatestPrices(entities.stream().map(mapper::toDomain).toList()));
     }
 
     @Override
@@ -76,7 +79,7 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
                     .filter(p -> p.getStoreId() != null && accessibleStoreIds.contains(p.getStoreId()))
                     .toList();
         }
-        return results;
+        return findProductsLatestPrices(results);
     }
 
     @Override
@@ -84,7 +87,7 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
         securityContextService.validateStoreAccess(storeId);
         List<StoreOfferedProductEntity> entities = productsOfferedByStoreRepository
                 .searchByStoreIdAndKeyword(storeId.toString(), searchTerm);
-        return entities.stream().map(mapper::toDomain).toList();
+        return findProductsLatestPrices(entities.stream().map(mapper::toDomain).toList());
     }
 
     @Override
@@ -107,9 +110,10 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
     @Override
     @Transactional
     public StoreOfferedProduct update(Long id, StoreOfferedProduct domain) {
-        StoreOfferedProductEntity existing = productsOfferedByStoreRepository.findById(id)
+        StoreOfferedProductEntity existing = productsOfferedByStoreRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new IllegalArgumentException("Store product not found with id: " + id));
         securityContextService.validateStoreAccess(existing.getStoreId());
+        securityContextService.requireOperationalStore(existing.getStoreId());
 
         domain.setId(id);
         if (domain.getStoreId() == null) {
@@ -117,6 +121,10 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
         }
         if (domain.getBusinessProductId() == null) {
             domain.setBusinessProductId(existing.getBusinessProductId());
+        }
+        if (!Objects.equals(existing.getStoreId(), domain.getStoreId())
+                || !Objects.equals(existing.getBusinessProductId(), domain.getBusinessProductId())) {
+            assertNoLinkedLots(id);
         }
         prepareForAssign(domain, id);
 
@@ -132,15 +140,16 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
         StoreOfferedProductEntity entity = productsOfferedByStoreRepository.findById(id).orElseThrow(
                 () -> new IllegalArgumentException("Product not found with id: " + id));
         securityContextService.validateStoreAccess(entity.getStoreId());
-        return mapper.toDomain(entity);
+        StoreOfferedProduct product = mapper.toDomain(entity);
+        return findProductsLatestPrices(List.of(product)).get(0);
     }
 
     @Override
     public Optional<List<StoreOfferedProduct>> findProductsByBusinessId(Long businessId) {
         securityContextService.validateBusinessAccess(businessId);
-        return Optional.of(productsOfferedByStoreRepository.findByBusinessId(businessId)
+        return Optional.of(findProductsLatestPrices(productsOfferedByStoreRepository.findByBusinessId(businessId)
                 .orElse(List.of())
-                .stream().map(mapper::toDomain).toList());
+                .stream().map(mapper::toDomain).toList()));
     }
 
     @Override
@@ -171,6 +180,7 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
 
         List<StoreOfferedProduct> created = new java.util.ArrayList<>();
         for (Long storeId : targets) {
+            securityContextService.requireOperationalStore(storeId);
             Store store = storeService.findById(storeId)
                     .orElseThrow(() -> new IllegalArgumentException("Store not found: " + storeId));
             Long storeBiz = store.getBusiness() != null ? store.getBusiness().getId() : null;
@@ -217,6 +227,7 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
 
         int removed = 0;
         for (Long storeId : targets) {
+            securityContextService.requireOperationalStore(storeId);
             Store store = storeService.findById(storeId)
                     .orElseThrow(() -> new IllegalArgumentException("Store not found: " + storeId));
             Long storeBiz = store.getBusiness() != null ? store.getBusiness().getId() : null;
@@ -224,63 +235,41 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
                 throw new IllegalArgumentException("Store " + storeId + " is not under business " + businessId);
             }
             securityContextService.validateStoreAccess(storeId);
-            if (productsOfferedByStoreRepository.existsByStoreIdAndBusinessProductId(storeId, businessProductId)) {
-                productsOfferedByStoreRepository.deleteByStoreIdAndBusinessProductId(storeId, businessProductId);
+            var offering = productsOfferedByStoreRepository.findByStoreAndProductForUpdate(storeId, businessProductId);
+            if (offering.isPresent()) {
+                assertNoLinkedLots(offering.get().getId());
+                productsOfferedByStoreRepository.deleteById(offering.get().getId());
                 removed++;
             }
         }
         return removed;
     }
 
+    private void assertNoLinkedLots(Long offeringId) {
+        if (lotRepository.existsByProductId(offeringId)) {
+            throw new IllegalStateException("Cannot remove or change the store or base product of an offering with linked lots");
+        }
+    }
+
     public List<StoreOfferedProduct> findProductsLatestPrices(List<StoreOfferedProduct> products) {
         if (products == null || products.isEmpty()) {
             return products;
         }
-        Map<Long, StoreOfferedProduct> productMap = new HashMap<>(products.size());
-        for (StoreOfferedProduct p : products) {
-            productMap.put(p.getId(), p);
+        var masters = new HashMap<Long, BusinessProductEntity>();
+        var masterIds = products.stream().map(StoreOfferedProduct::getBusinessProductId)
+                .filter(Objects::nonNull).distinct().toList();
+        if (!masterIds.isEmpty()) {
+            businessProductJpaRepository.findAllById(masterIds).forEach(master -> masters.put(master.getId(), master));
         }
-        List<Long> keys = productMap.keySet().stream().toList();
-        storeItemPriceService
-                .findLatestPricesForProductsInStores(keys, Item.ProductLot)
-                .forEach(price -> {
-                    StoreOfferedProduct product = productMap.get(price.getItemId());
-                    if (product != null) {
-                        product.setPrice(price);
-                    }
-                });
-        // Fallback: optional business default (amount) when store has no override
-        applyBusinessDefaultPrices(products);
+        for (StoreOfferedProduct product : products) {
+            BusinessProductEntity master = masters.get(product.getBusinessProductId());
+            if (master != null && (master.getBusinessId() == null || Objects.equals(master.getBusinessId(), product.getBusinessId()))) {
+                product.setGstDefaults(master.getGstDefaults());
+            }
+            product.setPrice(productSellingPriceResolver.resolve(product.getStoreId(), product.getId(),
+                    product.getBusinessProductId()).orElse(null));
+        }
         return products;
-    }
-
-    private void applyBusinessDefaultPrices(List<StoreOfferedProduct> products) {
-        List<Long> masterIds = products.stream()
-                .filter(p -> p.getPrice() == null && p.getBusinessProductId() != null)
-                .map(StoreOfferedProduct::getBusinessProductId)
-                .distinct()
-                .toList();
-        if (masterIds.isEmpty()) {
-            return;
-        }
-        Map<Long, BusinessProductEntity> masters = new HashMap<>();
-        businessProductJpaRepository.findAllById(masterIds).forEach(m -> masters.put(m.getId(), m));
-        for (StoreOfferedProduct p : products) {
-            if (p.getPrice() != null || p.getBusinessProductId() == null) {
-                continue;
-            }
-            BusinessProductEntity master = masters.get(p.getBusinessProductId());
-            if (master == null || master.getAmount() == null) {
-                continue;
-            }
-            p.setPrice(StoreItemPrice.builder()
-                    .itemId(p.getId())
-                    .itemType(Item.PRODUCT.getType())
-                    .price(master.getAmount().doubleValue())
-                    .currency(master.getCurrency())
-                    .status(1)
-                    .build());
-        }
     }
 
     private void prepareForAssign(StoreOfferedProduct domain, Long existingOfferingId) {
@@ -288,6 +277,7 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
             throw new IllegalArgumentException("businessProductId is required");
         }
 
+        securityContextService.requireOperationalStore(domain.getStoreId());
         Long businessId = assignSupport.resolveAndValidateStoreBusiness(
                 domain.getStoreId(), domain.getBusinessId());
         domain.setBusinessId(businessId);

@@ -88,6 +88,9 @@ public class UserEntity implements UserDetails {
     @Column(nullable = false)
     private boolean credentialsNonExpired = true;
 
+    @Column(name = "session_version", nullable = false)
+    private long sessionVersion;
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         // Implement hierarchical permission system as Spring Security authorities

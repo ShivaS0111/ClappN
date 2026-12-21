@@ -21,12 +21,15 @@ public interface StoreItemPriceService {
     List<StoreItemPrice> findAllByServiceId(Long serviceId);
 
     List<StoreItemPrice> findAllByLotId(Long lotId);
+    List<StoreItemPrice> findAllByStoreProductId(Long productId);
 
     Optional<StoreItemPrice> findByLotId(Long productLotId);
 
     Optional<StoreItemPrice> findByServiceId(Long productLotId);
 
     Optional<StoreItemPrice> updateServicePrice(StoreItemPrice itemPrice);
+
+    Optional<StoreItemPrice> addLotPrice(StoreItemPrice itemPrice);
 
     Optional<StoreItemPrice> updateLotPrice(StoreItemPrice itemPrice);
 

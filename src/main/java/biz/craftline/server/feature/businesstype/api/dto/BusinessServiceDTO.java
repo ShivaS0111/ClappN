@@ -1,5 +1,7 @@
 package biz.craftline.server.feature.businesstype.api.dto;
 
+import biz.craftline.server.feature.businesstype.domain.model.GstDefaults;
+
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -27,6 +29,8 @@ public class BusinessServiceDTO {
 
     /** Optional business default price; omit/null if unset. Store may override. */
     private Float amount;
+
+    private GstDefaults gstDefaults;
 
     private Long currency;
 

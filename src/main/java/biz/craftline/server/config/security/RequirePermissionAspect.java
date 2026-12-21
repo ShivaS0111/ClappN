@@ -23,6 +23,7 @@ import org.springframework.stereotype.Component;
 public class RequirePermissionAspect {
 
     private final RBACService rbacService;
+    private final OperationalAccess operations;
 
     /**
      * Intercepts methods annotated with @RequirePermission
@@ -48,6 +49,9 @@ public class RequirePermissionAspect {
             );
         }
 
+        if (requiredPermission.matches("(brand|category)[.](create|update|delete)")) {
+            operations.checkCatalogWorkspace();
+        }
         log.debug("User '{}' granted access to method with permission: {}", username, requiredPermission);
         return joinPoint.proceed();
     }

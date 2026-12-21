@@ -1,6 +1,7 @@
 package biz.craftline.server.feature.employeemanagement.api.dto;
 
 import lombok.Data;
+import java.util.List;
 
 @Data
 public class EmployeeResponse {
@@ -15,6 +16,9 @@ public class EmployeeResponse {
     private Long userId;
     private Long roleId;
     private Long storeId;
+    private List<Long> roleIds;
+    private List<Long> storeIds;
+    private Boolean businessWide;
     private Long businessId;
 
     private String email;

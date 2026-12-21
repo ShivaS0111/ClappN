@@ -1,6 +1,11 @@
 package biz.craftline.server.feature.inventorymanagement.application.service;
 
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.config.security.UserScopeContextHolder;
+import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedProductEntity;
+import biz.craftline.server.feature.businessstore.infra.repository.ProductsOfferedByStoreRepository;
+import jakarta.persistence.EntityNotFoundException;
+import org.springframework.security.access.AccessDeniedException;
 import biz.craftline.server.feature.inventorymanagement.domain.model.ProductLot;
 import biz.craftline.server.feature.inventorymanagement.domain.model.ProductLotTransaction;
 import biz.craftline.server.feature.inventorymanagement.domain.service.ProductLotService;
@@ -15,16 +20,19 @@ import biz.craftline.server.feature.inventorymanagement.application.enums.Transa
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
 public class ProductLotServiceImpl implements ProductLotService {
 
     private final ProductLotRepository lotRepository;
+    private final ProductsOfferedByStoreRepository offerings;
     private final ProductLotTransactionRepository transactionRepository;
     private final StoreInventoryService storeInventoryService;
     private final SecurityContextService securityContextService;
@@ -35,7 +43,10 @@ public class ProductLotServiceImpl implements ProductLotService {
     @Transactional(Transactional.TxType.REQUIRED)
     @Override
     public ProductLot createLot(ProductLot lot) {
-        securityContextService.validateStoreAccess(lot.getStoreId());
+        var offering = requireOffering(lot.getProductId(), true);
+        if (!Objects.equals(offering.getStoreId(), lot.getStoreId())) {
+            throw new IllegalArgumentException("Lot store must match the store offering");
+        }
 
         ProductLotEntity lotEntity = productLotEntityMapper.toEntity(lot);
         ProductLotEntity savedLotEntity= lotRepository.save(lotEntity);
@@ -60,36 +71,76 @@ public class ProductLotServiceImpl implements ProductLotService {
 
     @Override
     public List<ProductLot> getAllActiveLots(Long storeProductId) {
-        List<ProductLot> lots = lotRepository.findByProductIdAndActive(storeProductId, 1)
-                .stream()
-                .map(productLotEntityMapper::toDomain)
-                .toList();
-        List<Long> accessible = securityContextService.getAccessibleStoreIds();
-        if (accessible == null) {
-            return lots;
-        }
-        return lots.stream()
-                .filter(l -> l.getStoreId() != null && accessible.contains(l.getStoreId()))
-                .toList();
+        var offering = requireOffering(storeProductId, false);
+        return lotRepository.findByStoreIdAndProductIdAndActive(offering.getStoreId(), storeProductId, 1)
+                .stream().map(productLotEntityMapper::toDomain).toList();
     }
 
     @Override
-    public ProductLot updateLot(ProductLot lot) {
-        if (lot.getId() != null) {
-            ProductLotEntity existing = lotRepository.findById(lot.getId())
-                    .orElseThrow(() -> new RuntimeException("Lot not found for id:" + lot.getId()));
-            securityContextService.validateStoreAccess(existing.getStoreId());
+    public List<ProductLot> getAllLots(Long storeProductId) {
+        var offering = requireOffering(storeProductId, false);
+        return lotRepository.findByStoreIdAndProductId(offering.getStoreId(), storeProductId)
+                .stream().map(productLotEntityMapper::toDomain).toList();
+    }
+
+    private StoreOfferedProductEntity requireOffering(Long offeringId, boolean forWrite) {
+        if (offeringId == null) throw new IllegalArgumentException("Store offering is required");
+        var offering = (forWrite ? offerings.findByIdForUpdate(offeringId) : offerings.findById(offeringId))
+                .orElseThrow(() -> new EntityNotFoundException("Store offering not found: " + offeringId));
+        securityContextService.validateStoreAccess(offering.getStoreId());
+        if (forWrite) securityContextService.requireOperationalStore(offering.getStoreId());
+        var allowed = securityContextService.getAccessibleStoreIds();
+        if (offering.getStoreId() == null || (allowed != null && !allowed.contains(offering.getStoreId()))) {
+            throw new AccessDeniedException("Store offering is outside the selected workspace");
         }
+        if (UserScopeContextHolder.isPresent()) {
+            var scope = UserScopeContextHolder.require();
+            if ((scope.getActiveStoreId() != null && !scope.getActiveStoreId().equals(offering.getStoreId()))
+                    || (scope.getActiveBusinessId() != null && !scope.getActiveBusinessId().equals(offering.getBusinessId()))) {
+                throw new AccessDeniedException("Store offering is outside the selected workspace");
+            }
+        }
+        return offering;
+    }
+
+    @Override
+    @Transactional
+    public ProductLot updateLot(ProductLot lot) {
+        ProductLotEntity existing = lotRepository.findByIdForUpdate(lot.getId())
+                .orElseThrow(() -> new IllegalArgumentException("Lot not found for id:" + lot.getId()));
+        securityContextService.validateStoreAccess(existing.getStoreId());
+        securityContextService.requireOperationalStore(existing.getStoreId());
         securityContextService.validateStoreAccess(lot.getStoreId());
+        if (!Objects.equals(existing.getStoreId(), lot.getStoreId())
+                || !Objects.equals(existing.getProductId(), lot.getProductId())) {
+            throw new IllegalArgumentException("A lot cannot be moved to another store or product");
+        }
+        // Reservation and sale counters belong to the transaction workflow.
+        lot.setBlocked(existing.getBlocked());
+        lot.setSold(existing.getSold());
         ProductLotEntity lotEntity = productLotEntityMapper.toEntity(lot);
-        ProductLotEntity savedLotEntity= lotRepository.save(lotEntity);
+        int delta = lotEntity.getQuantity() - existing.getQuantity();
+        if (delta != 0) {
+            storeInventoryService.adjustLotQuantity(existing.getStoreId(), existing.getProductId(),
+                    delta, "LOT_UPDATE", String.valueOf(existing.getId()), "Lot quantity updated");
+        }
+        ProductLotEntity savedLotEntity = lotRepository.save(lotEntity);
         return productLotEntityMapper.toDomain(savedLotEntity);
     }
 
     @Override
+    @Transactional
     public boolean deleteLot(Long id) {
-        return lotRepository.findById(id).map(entity -> {
+        return lotRepository.findByIdForUpdate(id).map(entity -> {
             securityContextService.validateStoreAccess(entity.getStoreId());
+            securityContextService.requireOperationalStore(entity.getStoreId());
+            if (entity.getBlocked() != 0 || entity.getSold() != 0 || transactionRepository.existsByProductLot(entity)) {
+                throw new IllegalStateException("Cannot delete a lot with reservations, sales, or transaction history");
+            }
+            if (entity.getQuantity() != 0) {
+                storeInventoryService.adjustLotQuantity(entity.getStoreId(), entity.getProductId(),
+                        -entity.getQuantity(), "LOT_DELETE", String.valueOf(id), "Lot deleted");
+            }
             lotRepository.deleteById(id);
             return true;
         }).orElse(false);
@@ -97,6 +148,7 @@ public class ProductLotServiceImpl implements ProductLotService {
 
 
     @Override
+    @Transactional
     public void productLotBlock(Long lotId, int allocate, String orderAlloc, Long orderItemId) {
         recordTransaction(lotId, TransactionType.BLOCK, allocate,
                 "ORDER_ALLOC("+orderAlloc+") for orderItemId: " + orderItemId,
@@ -108,14 +160,18 @@ public class ProductLotServiceImpl implements ProductLotService {
     @Transactional
     public ProductLotTransaction recordTransaction(Long lotId, TransactionType type, int quantityChange,
                                                    String reason, String referenceId, long performedBy) {
-        ProductLotEntity lot = lotRepository.findById(lotId)
+        ProductLotEntity lot = lotRepository.findByIdForUpdate(lotId)
                 .orElseThrow(() -> new RuntimeException("Lot not found: " + lotId));
         securityContextService.validateStoreAccess(lot.getStoreId());
 
+        if (type != TransactionType.UNBLOCK) securityContextService.requireOperationalStore(lot.getStoreId());
         int before = lot.getAvailable();
 
         switch (type) {
             case BLOCK -> {
+                if (quantityChange > lot.getAvailable()) {
+                    throw new IllegalArgumentException("Insufficient stock in lot");
+                }
                 lot.setBlocked(lot.getBlocked() + quantityChange);
                 storeInventoryService.adjustBlocked(lot.getStoreId(), lot.getProductId(), quantityChange, "BLOCK");
             }
@@ -173,8 +229,10 @@ public class ProductLotServiceImpl implements ProductLotService {
     }
 
 
-    public List<ProductLot> findByStoreIdAndProductIdAndActiveTrue(Long storeId, Long productId){
-        return  lotRepository.findByStoreIdAndProductIdAndActive(storeId, productId, 1)
+    @Override
+    @Transactional
+    public List<ProductLot> findAvailableLotsForAllocation(Long storeId, Long productId) {
+        return lotRepository.findAvailableLotsInFefoOrderForUpdate(storeId, productId, Pageable.unpaged())
                 .stream().map(productLotEntityMapper::toDomain).toList();
     }
 }

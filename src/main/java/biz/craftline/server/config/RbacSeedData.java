@@ -125,7 +125,7 @@ public final class RbacSeedData {
             // Users
             "user.create", "user.read", "user.update", "user.delete", "user.permissions",
             // Orders / bookings / invoices / payments / pricing
-            "order.create", "order.read", "order.update", "order.complete", "order.cancel", "order.refund", "order.delete",
+            "order.create", "order.read", "order.update", "order.complete", "order.cancel", "order.refund", "order.delete", "order.discount",
             "booking.create", "booking.read", "booking.update", "booking.delete",
             "invoice.create", "invoice.read", "invoice.update", "invoice.delete",
             "payment.create", "payment.read", "payment.update", "payment.refund",
@@ -174,7 +174,7 @@ public final class RbacSeedData {
                 "address.read", "address.create", "address.update",
                 "file.upload",
                 "user.read", "user.create", "user.update", "user.permissions",
-                "order.read", "order.create", "order.update", "order.complete",
+                "order.read", "order.create", "order.update", "order.complete", "order.discount",
                 "booking.read", "booking.create", "booking.update",
                 "invoice.read", "invoice.create",
                 "payment.read", "payment.create",

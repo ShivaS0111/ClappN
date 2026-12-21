@@ -7,7 +7,8 @@ import biz.craftline.server.feature.membership.infra.entity.EmployeeProfileEntit
 import biz.craftline.server.feature.membership.infra.entity.MembershipEntity;
 import biz.craftline.server.feature.usermanagement.infra.entity.RoleEntity;
 
-import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
 
 public class EmployeeMapper {
 
@@ -18,16 +19,14 @@ public class EmployeeMapper {
         employee.setBusinessId(membership.getBusinessId());
         employee.setStatus(membership.getStatus());
 
-        if (membership.getRoles() != null && !membership.getRoles().isEmpty()) {
-            membership.getRoles().stream()
-                    .min(Comparator.comparing(RoleEntity::getId, Comparator.nullsLast(Long::compareTo)))
-                    .map(RoleEntity::getId)
-                    .ifPresent(employee::setRoleId);
-        }
-
-        if (membership.getStoreScopes() != null && !membership.getStoreScopes().isEmpty()) {
-            employee.setStoreId(membership.getStoreScopes().stream().min(Long::compareTo).orElse(null));
-        }
+        var roles = membership.getRoles();
+        var stores = membership.getStoreScopes();
+        employee.setRoleIds(roles == null ? List.of() : roles.stream().map(RoleEntity::getId)
+                .filter(Objects::nonNull).sorted().toList());
+        employee.setStoreIds(stores == null ? List.of() : stores.stream()
+                .filter(Objects::nonNull).sorted().toList());
+        employee.getRoleIds().stream().findFirst().ifPresent(employee::setRoleId);
+        employee.getStoreIds().stream().findFirst().ifPresent(employee::setStoreId);
 
         EmployeeProfileEntity profile = membership.getProfile();
         if (profile != null) {
@@ -69,6 +68,18 @@ public class EmployeeMapper {
         return resp;
     }
 
+    public static EmployeeResponse toScopedListResponse(Employee employee, List<Long> accessibleStores) {
+        EmployeeResponse response = toResponse(employee);
+        List<Long> stores = employee.getStoreIds();
+        response.setRoleIds(employee.getRoleIds());
+        if (stores != null) {
+            response.setBusinessWide(stores.isEmpty());
+            response.setStoreIds(accessibleStores == null ? stores : stores.stream()
+                    .filter(accessibleStores::contains).toList());
+        }
+        return response;
+    }
+
     public static Employee toDomain(EmployeeRequest req) {
         Employee employee = new Employee();
         employee.setEmployeeCode(req.getEmployeeCode());
@@ -79,6 +90,7 @@ public class EmployeeMapper {
         employee.setUserId(req.getUserId());
         employee.setRoleId(req.getRoleId());
         employee.setStoreId(req.getStoreId());
+        employee.setStoreIds(req.getStoreIds());
         employee.setBusinessId(req.getBusinessId());
         employee.setEmail(req.getEmail());
         employee.setPhone(req.getPhone());

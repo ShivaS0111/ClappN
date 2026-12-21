@@ -128,4 +128,30 @@ class PromotionEvaluatorTest {
         assertThrows(IllegalArgumentException.class, () ->
                 evaluator.evaluate(ctx(9L, "NOPE", line(1L, 1L, 1, "10")), true));
     }
+
+    @Test
+    void couponAndAutomaticDiscountAreAttributedIndividually() {
+        PromotionEntity coupon = activePromo(20L, "SAVE10", "LINE", "PERCENT_OFF", "10");
+        PromotionEntity auto = activePromo(21L, null, "CART", "FIXED_OFF", "25");
+        when(promotionRepository.findActiveForStore(2L, 1L, "ACTIVE")).thenReturn(List.of(coupon, auto));
+        PromotionApplyResult result = evaluator.evaluate(ctx(9L, "SAVE10", line(1L, 1L, 3, "525")), true);
+        var full = result.attributeDiscounts(result.getLineDiscounts(), result.getBillDiscount());
+        assertEquals(0, full.get(20L).compareTo(new BigDecimal("157.5")));
+        assertEquals(0, full.get(21L).compareTo(new BigDecimal("25")));
+        var reduced = result.attributeDiscounts(List.of(new BigDecimal("100")), new BigDecimal("10"));
+        assertEquals(0, reduced.get(20L).compareTo(new BigDecimal("100")));
+        assertEquals(0, reduced.get(21L).compareTo(new BigDecimal("10")));
+    }
+
+    @Test
+    void stackedCartDiscountsCannotAttributeMoreThanPayable() {
+        PromotionEntity coupon = activePromo(30L, "CART80", "CART", "FIXED_OFF", "80");
+        PromotionEntity auto = activePromo(31L, null, "CART", "FIXED_OFF", "80");
+        when(promotionRepository.findActiveForStore(2L, 1L, "ACTIVE")).thenReturn(List.of(coupon, auto));
+        PromotionApplyResult result = evaluator.evaluate(ctx(9L, "CART80", line(1L, 1L, 1, "100")), true);
+        var amounts = result.attributeDiscounts(result.getLineDiscounts(), result.getBillDiscount());
+        assertEquals(0, amounts.get(30L).compareTo(new BigDecimal("80")));
+        assertEquals(0, amounts.get(31L).compareTo(new BigDecimal("20")));
+        assertEquals(0, result.getPayable().signum());
+    }
 }

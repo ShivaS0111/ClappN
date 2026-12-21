@@ -33,9 +33,9 @@ public interface StoreItemPriceHandleRepository extends JpaRepository<StoreItemP
             WHERE p.item_id = :itemId
               AND p.item_type = :itemType
               AND p.status = 1
-              AND (p.valid_from IS NULL OR p.valid_from <= CURRENT_TIMESTAMP)
-              AND (p.valid_to IS NULL OR p.valid_to >= CURRENT_TIMESTAMP)
-            ORDER BY (p.valid_from IS NULL) ASC, p.valid_from DESC, p.created_at DESC
+              AND (p.valid_from IS NULL OR p.valid_from <= CURRENT_TIMESTAMP(6))
+              AND (p.valid_to IS NULL OR p.valid_to > CURRENT_TIMESTAMP(6))
+            ORDER BY (p.valid_from IS NULL) ASC, p.valid_from DESC, p.created_at DESC, p.id DESC
             """, nativeQuery = true)
     List<StoreItemPriceEntity> findActivePrices(
             @Param("itemType") Long itemType,

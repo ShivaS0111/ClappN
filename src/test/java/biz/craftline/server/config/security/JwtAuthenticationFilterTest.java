@@ -17,7 +17,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class JwtAuthenticationFilterTest {
 
-    @Mock private JwtTokenProvider tokenProvider;
+    @Mock private AccountSessionService accountSessions;
     @InjectMocks private JwtAuthenticationFilter filter;
 
     @AfterEach
@@ -32,8 +32,7 @@ class JwtAuthenticationFilterTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         FilterChain chain = mock(FilterChain.class);
 
-        when(tokenProvider.validateToken("good.jwt")).thenReturn(true);
-        when(tokenProvider.getUsernameFromToken("good.jwt")).thenReturn("user@test.com");
+        when(accountSessions.authenticatedUsername("good.jwt")).thenReturn(java.util.Optional.of("user@test.com"));
 
         filter.doFilterInternal(request, response, chain);
 
@@ -51,7 +50,7 @@ class JwtAuthenticationFilterTest {
 
         assertNull(SecurityContextHolder.getContext().getAuthentication());
         verify(chain).doFilter(request, response);
-        verifyNoInteractions(tokenProvider);
+        verifyNoInteractions(accountSessions);
     }
 
     @Test
@@ -60,7 +59,7 @@ class JwtAuthenticationFilterTest {
         request.addHeader("Authorization", "Bearer bad");
         MockHttpServletResponse response = new MockHttpServletResponse();
         FilterChain chain = mock(FilterChain.class);
-        when(tokenProvider.validateToken("bad")).thenReturn(false);
+        when(accountSessions.authenticatedUsername("bad")).thenReturn(java.util.Optional.empty());
 
         filter.doFilterInternal(request, response, chain);
 
@@ -78,7 +77,7 @@ class JwtAuthenticationFilterTest {
         filter.doFilterInternal(request, response, chain);
 
         assertNull(SecurityContextHolder.getContext().getAuthentication());
-        verifyNoInteractions(tokenProvider);
+        verifyNoInteractions(accountSessions);
         verify(chain).doFilter(request, response);
     }
 
@@ -88,7 +87,7 @@ class JwtAuthenticationFilterTest {
         request.addHeader("Authorization", "Bearer x");
         MockHttpServletResponse response = new MockHttpServletResponse();
         FilterChain chain = mock(FilterChain.class);
-        when(tokenProvider.validateToken("x")).thenThrow(new RuntimeException("boom"));
+        when(accountSessions.authenticatedUsername("x")).thenThrow(new RuntimeException("boom"));
 
         filter.doFilterInternal(request, response, chain);
         verify(chain).doFilter(request, response);

@@ -1,10 +1,10 @@
 package biz.craftline.server.feature.businessstore.application.service;
 
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.feature.inventorymanagement.infra.repository.ProductLotRepository;
 import biz.craftline.server.feature.businessstore.domain.model.Business;
 import biz.craftline.server.feature.businessstore.domain.model.Store;
 import biz.craftline.server.feature.businessstore.domain.model.StoreOfferedProduct;
-import biz.craftline.server.feature.businessstore.domain.service.StoreItemPriceService;
 import biz.craftline.server.feature.businessstore.domain.service.StoreService;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedProductEntity;
 import biz.craftline.server.feature.businessstore.infra.mapper.StoreProductEntityMapper;
@@ -39,10 +39,11 @@ class ProductsOfferedByStoreAssignValidationTest {
     @Mock private StoreProductEntityMapper mapper;
     @Mock private ProductsOfferedByStoreRepository productsOfferedByStoreRepository;
     @Mock private BusinessProductJpaRepository businessProductJpaRepository;
-    @Mock private StoreItemPriceService storeItemPriceService;
+    @Mock private ProductSellingPriceResolver productSellingPriceResolver;
     @Mock private StoreService storeService;
     @Mock private UserService userService;
     @Mock private SecurityContextService securityContextService;
+    @Mock private ProductLotRepository lotRepository;
 
     private ProductsOfferedByStoreServiceImpl service;
 
@@ -54,11 +55,11 @@ class ProductsOfferedByStoreAssignValidationTest {
                 mapper,
                 productsOfferedByStoreRepository,
                 businessProductJpaRepository,
-                storeItemPriceService,
+                productSellingPriceResolver,
                 storeService,
                 userService,
                 securityContextService,
-                assignSupport);
+                assignSupport, lotRepository);
 
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("owner@test.com", null, List.of()));

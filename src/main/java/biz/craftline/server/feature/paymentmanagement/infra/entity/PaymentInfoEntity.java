@@ -20,6 +20,9 @@ public class PaymentInfoEntity {
     @Column
     private Double amount;
 
+    @Column(name = "cash_received_minor")
+    private Long cashReceivedMinor;
+
     @Column
     private String status;
 

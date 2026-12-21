@@ -6,9 +6,6 @@ import biz.craftline.server.feature.paymentmanagement.api.dto.PaymentInfoDTO;
 import biz.craftline.server.feature.paymentmanagement.domain.model.PaymentInfo;
 import biz.craftline.server.feature.businessstore.domain.service.StoreService;
 import biz.craftline.server.feature.businessstore.domain.model.Store;
-import biz.craftline.server.feature.customermanagement.domain.service.CustomerService;
-import biz.craftline.server.feature.customermanagement.domain.model.Customer;
-import biz.craftline.server.feature.customermanagement.api.mapper.CustomerDTOMapper;
 
 import java.util.stream.Collectors;
 
@@ -53,25 +50,22 @@ public class OrderDTOMapper {
     /**
      * Converts an Order domain model to OrderDTO, including store and customer details.
      * @param order the Order domain model
+     * @param showContact whether to include store contact information
      * @param storeService the StoreService for fetching store details
-     * @param customerService the CustomerService for fetching customer details
-     * @param customerDTOMapper the CustomerDTOMapper for mapping customer DTOs
      * @return the corresponding OrderDTO with store and customer details
      */
-    public static OrderDTO toDTO(Order order, StoreService storeService, CustomerService customerService, CustomerDTOMapper customerDTOMapper) {
+    public static OrderDTO toDTO(Order order, StoreService storeService, boolean showContact) {
         OrderDTO dto = toDTO(order); // base mapping
         // Set store name
         if (order.getStoreId() != null) {
             Store store = storeService.findStoreById(order.getStoreId());
             if (store != null) {
                 dto.setStoreName(store.getStoreName());
+                if (showContact) {
+                    dto.setStoreAddress(store.getAddress());
+                    dto.setStorePhone(store.getPhone());
+                }
             }
-        }
-        // Set customer details
-        if (order.getCustomerId() != null) {
-            customerService.findById(order.getCustomerId()).ifPresent(customer -> {
-                dto.setCustomer(customerDTOMapper.toDTO(customer));
-            });
         }
         return dto;
     }
@@ -90,11 +84,13 @@ public class OrderDTOMapper {
         dto.setPrice(item.getPrice());
         // Item details & pricing
         dto.setItemName(item.getItemName());
+        dto.setGstMode(item.getGstMode());
         dto.setGstPercentage(item.getGstPercentage());
         dto.setGstAmount(item.getGstAmount());
         dto.setSgstPercentage(item.getSgstPercentage());
         dto.setCgstPercentage(item.getCgstPercentage());
         dto.setDiscountAmount(item.getDiscountAmount());
+        dto.setBillDiscountShare(item.getBillDiscountShare());
         dto.setDiscountType(item.getDiscountType());
         if (item.getVirtualProductDetails() != null) {
             dto.setVirtualProductDetails(toVirtualProductDetailsDTO(item.getVirtualProductDetails()));
@@ -184,6 +180,8 @@ public class OrderDTOMapper {
         order.setTotalDiscount(dto.getTotalDiscount());
         order.setBillDiscount(dto.getBillDiscount());
         order.setBillDiscountType(dto.getBillDiscountType());
+        order.setManualBillDiscountType(dto.getManualBillDiscountType());
+        order.setManualBillDiscountValue(dto.getManualBillDiscountValue());
         order.setCouponCode(dto.getCouponCode());
         order.setDiscountResolution(dto.getDiscountResolution());
         order.setAcceptLowerClientDiscount(dto.getAcceptLowerClientDiscount());
@@ -210,12 +208,15 @@ public class OrderDTOMapper {
         item.setPrice(0);
         // Item details & pricing
         item.setItemName(dto.getItemName());
+        item.setGstMode(dto.getGstMode());
         item.setGstPercentage(dto.getGstPercentage());
         item.setGstAmount(dto.getGstAmount());
         item.setSgstPercentage(dto.getSgstPercentage());
         item.setCgstPercentage(dto.getCgstPercentage());
         item.setDiscountAmount(dto.getDiscountAmount());
         item.setDiscountType(dto.getDiscountType());
+        item.setManualDiscountType(dto.getManualDiscountType());
+        item.setManualDiscountValue(dto.getManualDiscountValue());
         if (dto.getVirtualProductDetails() != null) {
             item.setVirtualProductDetails(fromVirtualProductDetailsDTO(dto.getVirtualProductDetails()));
         }

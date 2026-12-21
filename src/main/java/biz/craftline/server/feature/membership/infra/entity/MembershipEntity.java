@@ -1,6 +1,7 @@
 package biz.craftline.server.feature.membership.infra.entity;
 
 import biz.craftline.server.feature.usermanagement.infra.entity.RoleEntity;
+import biz.craftline.server.feature.usermanagement.infra.entity.PermissionEntity;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -47,6 +48,18 @@ public class MembershipEntity {
     )
     @Builder.Default
     private Set<RoleEntity> roles = new HashSet<>();
+
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "membership_allowed_permissions", joinColumns = @JoinColumn(name = "membership_id"),
+            inverseJoinColumns = @JoinColumn(name = "permission_id"))
+    @Builder.Default
+    private Set<PermissionEntity> allowedPermissions = new HashSet<>();
+
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "membership_denied_permissions", joinColumns = @JoinColumn(name = "membership_id"),
+            inverseJoinColumns = @JoinColumn(name = "permission_id"))
+    @Builder.Default
+    private Set<PermissionEntity> deniedPermissions = new HashSet<>();
 
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "membership_store_scope", joinColumns = @JoinColumn(name = "membership_id"))

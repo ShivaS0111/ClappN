@@ -1,5 +1,7 @@
 package biz.craftline.server.feature.invoicemanagement.infra.entity;
 
+import biz.craftline.server.feature.ordermanagement.domain.model.BillingCustomer;
+
 
 import biz.craftline.server.feature.invoicemanagement.application.enums.InvoiceStatus;
 import jakarta.persistence.*;
@@ -27,7 +29,14 @@ public class InvoiceEntity {
     @Column(name = "store_id", nullable = false)
     private Long storeId;
 
+    @Embedded
+    private BillingCustomer billingCustomer;
+
     private BigDecimal totalAmount;
+    private BigDecimal subtotal;
+    private BigDecimal discountAmount;
+    private BigDecimal gstAmount;
+    private BigDecimal gstExtra;
 
     @CreationTimestamp
     private LocalDateTime invoiceDate;

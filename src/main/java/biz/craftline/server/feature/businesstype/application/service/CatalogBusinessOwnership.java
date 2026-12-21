@@ -24,6 +24,7 @@ public class CatalogBusinessOwnership {
         if (securityContextService.isSystemAdmin()) {
             if (requestedBusinessId != null) {
                 securityContextService.validateBusinessAccess(requestedBusinessId);
+                securityContextService.requireOperationalBusiness(requestedBusinessId);
             }
             return requestedBusinessId;
         }
@@ -38,6 +39,7 @@ public class CatalogBusinessOwnership {
             throw new IllegalArgumentException("businessId is required to create a business catalog item");
         }
         securityContextService.validateBusinessAccess(businessId);
+        securityContextService.requireOperationalBusiness(businessId);
         return businessId;
     }
 
@@ -52,6 +54,7 @@ public class CatalogBusinessOwnership {
     }
 
     public void assertCanMutate(Long catalogBusinessId) {
+        if (catalogBusinessId != null) securityContextService.requireOperationalBusiness(catalogBusinessId);
         if (securityContextService.isSystemAdmin()) {
             return;
         }

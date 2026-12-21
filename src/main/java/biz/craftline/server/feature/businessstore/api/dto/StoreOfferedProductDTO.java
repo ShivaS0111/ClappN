@@ -1,5 +1,7 @@
 package biz.craftline.server.feature.businessstore.api.dto;
 
+import biz.craftline.server.feature.businesstype.domain.model.GstDefaults;
+
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -24,6 +26,7 @@ public class StoreOfferedProductDTO {
     private int status;
 
     private Long businessProductId;
+    private GstDefaults gstDefaults;
 
     private Long createdBy;
 

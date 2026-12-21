@@ -12,6 +12,7 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.security.access.AccessDeniedException;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -155,14 +156,14 @@ class CustomerServiceImplTest {
     @Test
     void recordOrder_updatesTotals() {
         CustomerEntity entity = CustomerEntity.builder()
-                .id(1L).storeId(1L).totalOrders(0).totalSpent(0).loyaltyPoints(0).firstName("A").build();
+                .id(1L).storeId(1L).totalOrders(0).totalSpent(new BigDecimal("0.10")).loyaltyPoints(0).firstName("A").build();
         when(repository.findById(1L)).thenReturn(Optional.of(entity));
         when(repository.save(entity)).thenReturn(entity);
-        when(mapper.toDomain(entity)).thenReturn(Customer.builder().id(1L).totalOrders(1).totalSpent(25.5).build());
+        when(mapper.toDomain(entity)).thenReturn(Customer.builder().id(1L).totalOrders(1).totalSpent(0.30).build());
 
-        service.recordOrder(1L, 25.5);
+        service.recordOrder(1L, 0.20);
         assertEquals(1, entity.getTotalOrders());
-        assertEquals(25.5, entity.getTotalSpent());
+        assertEquals(new BigDecimal("0.30"), entity.getTotalSpent());
         assertNotNull(entity.getLastOrderDate());
     }
 }

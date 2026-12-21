@@ -52,12 +52,9 @@ public final class MembershipMapper {
         m.setUserId(req.getUserId());
         m.setBusinessId(req.getBusinessId());
         m.setStatus(req.getStatus());
-        if (req.getRoleIds() != null) {
-            m.setRoleIds(new HashSet<>(req.getRoleIds()));
-        }
-        if (req.getStoreIds() != null) {
-            m.setStoreIds(new HashSet<>(req.getStoreIds()));
-        }
+        // Null leaves an assignment unchanged. An empty set explicitly clears it.
+        m.setRoleIds(req.getRoleIds() == null ? null : new HashSet<>(req.getRoleIds()));
+        m.setStoreIds(req.getStoreIds() == null ? null : new HashSet<>(req.getStoreIds()));
         return m;
     }
 

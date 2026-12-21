@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -68,8 +69,13 @@ public class CustomerEntity {
     @Column(name = "total_orders")
     private int totalOrders = 0;
     
-    @Column(name = "total_spent")
-    private double totalSpent = 0.0;
+    @Builder.Default
+    @Column(name = "total_spent", precision = 12, scale = 2)
+    private BigDecimal totalSpent = BigDecimal.ZERO;
+
+    public BigDecimal getTotalSpent() {
+        return totalSpent == null ? BigDecimal.ZERO : totalSpent;
+    }
     
     @Column(name = "join_date")
     private LocalDateTime joinDate;

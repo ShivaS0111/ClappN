@@ -14,6 +14,7 @@ public interface ProductLotService {
     ProductLot getLotById(Long id);
 
     List<ProductLot> getAllActiveLots(Long storeProductId);
+    List<ProductLot> getAllLots(Long storeProductId);
 
     ProductLot updateLot(ProductLot lot);
 
@@ -26,7 +27,7 @@ public interface ProductLotService {
     List<ProductLotTransaction> getTransactionsForLot(Long lotId);
 
 
-    List<ProductLot> findByStoreIdAndProductIdAndActiveTrue(Long storeId, Long productId);
+    List<ProductLot> findAvailableLotsForAllocation(Long storeId, Long productId);
 
     void productLotBlock(Long lotId, int allocate, String orderAlloc, Long orderItemId);
 }

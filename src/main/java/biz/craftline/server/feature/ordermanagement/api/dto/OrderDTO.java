@@ -1,5 +1,7 @@
 package biz.craftline.server.feature.ordermanagement.api.dto;
 
+import biz.craftline.server.feature.ordermanagement.domain.model.BillingCustomer;
+
 import biz.craftline.server.feature.paymentmanagement.api.dto.PaymentInfoDTO;
 import lombok.*;
 
@@ -20,6 +22,8 @@ public class OrderDTO {
     private Long id;
     /** Store ID */
     private Long storeId;
+
+    private BillingCustomer billingCustomer;
     /** Customer ID */
     private Long customerId;
     /** Total amount */
@@ -35,6 +39,8 @@ public class OrderDTO {
     private Double totalDiscount;
     private Double billDiscount;
     private String billDiscountType;
+    private String manualBillDiscountType;
+    private Double manualBillDiscountValue;
     private String couponCode;
     /**
      * After a discount mismatch (409), re-submit with one of:
@@ -57,6 +63,8 @@ public class OrderDTO {
     private PaymentInfoDTO paymentInfo;
     /** Store name */
     private String storeName;
+    private String storeAddress;
+    private String storePhone;
     /** Customer details */
     private biz.craftline.server.feature.customermanagement.api.dto.CustomerDTO customer;
 

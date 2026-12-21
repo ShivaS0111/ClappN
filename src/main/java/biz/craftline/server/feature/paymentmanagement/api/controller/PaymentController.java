@@ -11,6 +11,7 @@ import biz.craftline.server.feature.paymentmanagement.infra.entity.PaymentTransa
 import biz.craftline.server.feature.paymentmanagement.infra.repository.PaymentTransactionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -27,6 +28,7 @@ public class PaymentController {
 
     private final PaymentService paymentService;
     private final PaymentTransactionRepository txRepo;
+    private final StoreRepository storeRepository;
     private final OrderRepository orderRepository;
     private final SecurityContextService securityContextService;
 
@@ -54,6 +56,9 @@ public class PaymentController {
             securityContextService.validateStoreAccess(order.getStoreId());
             if (order.getPaymentInfo() != null && order.getPaymentInfo().isCash()) {
                 return ResponseEntity.badRequest().body("Cash orders use the cash receipt endpoint");
+            }
+            if (order.getStoreId() != null && !storeRepository.existsByIdAndStatus(order.getStoreId(), 1)) {
+                return ResponseEntity.badRequest().body("Store is inactive. Payment cannot be initiated.");
             }
 
             // Amount must match order total in minor units (paise/cents)

@@ -26,7 +26,7 @@ import java.util.List;
 @Slf4j
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
-    private final JwtTokenProvider tokenProvider;
+    private final AccountSessionService accountSessions;
 
     @Override
     protected void doFilterInternal(@Nonnull HttpServletRequest request, HttpServletResponse response,
@@ -39,8 +39,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             if (StringUtils.hasText(jwt)) {
                 log.trace("[3-JwtAuthenticationFilter] Token found, validating...");
-                if (tokenProvider.validateToken(jwt)) {
-                    String username = tokenProvider.getUsernameFromToken(jwt);
+                var authenticated = accountSessions.authenticatedUsername(jwt);
+                if (authenticated.isPresent()) {
+                    String username = authenticated.get();
                     log.trace("[3-JwtAuthenticationFilter] Token valid for user: {}", username);
 
                     // Identity only — authorities filled by UserScopeFilter from DB
@@ -51,7 +52,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
                     log.trace("[3-JwtAuthenticationFilter] SET: Authentication context set for {}", username);
                 } else {
-                    log.warn("[3-JwtAuthenticationFilter] Token validation FAILED");
+                    log.debug("[3-JwtAuthenticationFilter] Access token or account session rejected");
                 }
             } else {
                 log.trace("[3-JwtAuthenticationFilter] No Bearer token found in Authorization header");

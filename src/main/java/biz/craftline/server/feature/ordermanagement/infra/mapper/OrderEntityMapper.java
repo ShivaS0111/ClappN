@@ -39,6 +39,7 @@ public class OrderEntityMapper {
         model.setId(entity.getId());
         model.setStoreId(entity.getStoreId());
         model.setCustomerId(entity.getCustomerId());
+        model.setBillingCustomer(entity.getBillingCustomer());
         model.setTotalAmount(entity.getTotalAmount() != null ? entity.getTotalAmount().doubleValue() : null);
         model.setOrderDate(entity.getOrderDate());
         model.setStatus(entity.getStatus());
@@ -62,6 +63,7 @@ public class OrderEntityMapper {
                 .id(e.getId())
                 .storeId(e.getStoreId())
                 .customerId(e.getCustomerId())
+                .billingCustomer(e.getBillingCustomer())
                 .status(e.getStatus())
                 .totalAmount(e.getTotalAmount().doubleValue())
                 .orderDate(e.getOrderDate())
@@ -80,11 +82,13 @@ public class OrderEntityMapper {
                         .quantity(it.getQuantity())
                         .price(it.getPrice())
                         .itemName(it.getItemName())
+                        .gstMode(it.getGstMode())
                         .gstPercentage(it.getGstPercentage())
                         .gstAmount(it.getGstAmount())
                         .sgstPercentage(it.getSgstPercentage())
                         .cgstPercentage(it.getCgstPercentage())
                         .discountAmount(it.getDiscountAmount())
+                        .billDiscountShare(it.getBillDiscountShare())
                         .discountType(it.getDiscountType())
                         .build()).collect(Collectors.toList()))
                 .build();

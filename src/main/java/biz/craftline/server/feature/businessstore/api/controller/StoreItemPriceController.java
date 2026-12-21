@@ -33,7 +33,7 @@ public class StoreItemPriceController {
     public ResponseEntity<APIResponse<StoreItemPriceDTO>> addStoreItemLotPrice(
             @RequestBody AddStoreItemPriceRequest dto) {
 
-        StoreItemPrice price = service.updateLotPrice(mapper.toDomain(dto))
+        StoreItemPrice price = service.addLotPrice(mapper.toDomain(dto))
                 .orElseThrow(() -> new RuntimeException("Lot price not found"));
         StoreItemPriceDTO priceDTO = mapper.toDTO(price);
         return APIResponse.success(priceDTO);
@@ -55,10 +55,7 @@ public class StoreItemPriceController {
     public ResponseEntity<APIResponse<StoreItemPriceDTO>> findPriceByLotId(
             @PathVariable("lotId") Long lotId) {
 
-        StoreItemPrice price = service.findByLotId(lotId)
-                .orElseThrow(() -> new RuntimeException("lotid price not found"));
-        StoreItemPriceDTO priceDTO = mapper.toDTO(price);
-        return APIResponse.success(priceDTO);
+        return APIResponse.success(service.findByLotId(lotId).map(mapper::toDTO).orElse(null));
     }
 
     @GetMapping("/lot/{lotId}/prices")

@@ -3,6 +3,8 @@ package biz.craftline.server.feature.employeemanagement.domain.service;
 import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.MembershipRoleDelegation;
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.config.security.UserScopeContext;
+import biz.craftline.server.config.security.UserScopeContextHolder;
 import biz.craftline.server.feature.businessstore.infra.entity.BusinessEntity;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreEntity;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
@@ -13,6 +15,7 @@ import biz.craftline.server.feature.membership.infra.repository.MembershipReposi
 import biz.craftline.server.feature.usermanagement.infra.entity.RoleEntity;
 import biz.craftline.server.feature.usermanagement.infra.repository.RoleRepository;
 import jakarta.persistence.EntityNotFoundException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -51,6 +54,74 @@ class EmployeeServiceTest {
         lenient().when(securityContextService.getAccessibleStoreIds()).thenReturn(null);
         lenient().doNothing().when(securityContextService).validateStoreAccess(anyLong());
         lenient().doNothing().when(securityContextService).validateBusinessAccess(anyLong());
+    }
+
+    @AfterEach
+    void clearWorkspace() {
+        UserScopeContextHolder.clear();
+    }
+
+    @Test
+    void updateEmployee_replacesMultipleStoresAndRestoresBusinessWideWithoutChangingRoles() {
+        UserScopeContextHolder.set(UserScopeContext.builder()
+                .accessibleBusinessIds(List.of(3L))
+                .businessWideStoreBusinessIds(Set.of(3L)).accessibleStoreIds(List.of(11L, 12L)).build());
+        MembershipEntity existing = membership(1L, 2L, 3L);
+        RoleEntity role = new RoleEntity();
+        role.setId(8L);
+        existing.getRoles().add(role);
+        when(membershipRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(membershipRepository.save(any(MembershipEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(storeRepository.existsByIdAndBusiness_Id(11L, 3L)).thenReturn(true);
+        when(storeRepository.existsByIdAndBusiness_Id(12L, 3L)).thenReturn(true);
+
+        Employee updates = new Employee();
+        updates.setStoreIds(List.of(12L, 11L));
+        Employee scoped = employeeService.updateEmployee(1L, updates);
+        assertEquals(List.of(11L, 12L), scoped.getStoreIds());
+        assertEquals(List.of(8L), scoped.getRoleIds());
+
+        updates.setStoreIds(List.of());
+        Employee wide = employeeService.updateEmployee(1L, updates);
+        assertTrue(wide.getStoreIds().isEmpty());
+        assertEquals(List.of(8L), wide.getRoleIds());
+    }
+
+    @Test
+    void updateEmployee_storeScopedEditorCannotRemoveHiddenAssignmentsOrGrantBusinessWide() {
+        UserScopeContextHolder.set(UserScopeContext.builder().accessibleStoreIds(List.of(11L)).build());
+        MembershipEntity existing = membership(1L, 2L, 3L);
+        existing.getStoreScopes().addAll(Set.of(11L, 12L));
+        when(membershipRepository.findById(1L)).thenReturn(Optional.of(existing));
+        Employee updates = new Employee();
+        updates.setStoreIds(List.of(11L));
+        assertThrows(AccessDeniedException.class, () -> employeeService.updateEmployee(1L, updates));
+        assertEquals(Set.of(11L, 12L), existing.getStoreScopes());
+
+        existing.getStoreScopes().remove(12L);
+        updates.setStoreIds(List.of());
+        assertThrows(AccessDeniedException.class, () -> employeeService.updateEmployee(1L, updates));
+        assertEquals(Set.of(11L), existing.getStoreScopes());
+        verify(membershipRepository, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"STORE_MANAGER", "CASHIER"})
+    void updateEmployee_rejectsEmptyStoreAssignmentForStoreBasedRoles(String roleName) {
+        UserScopeContextHolder.set(UserScopeContext.builder()
+                .accessibleBusinessIds(List.of(3L))
+                .businessWideStoreBusinessIds(Set.of(3L)).accessibleStoreIds(List.of(11L)).build());
+        MembershipEntity existing = membership(1L, 2L, 3L);
+        RoleEntity role = new RoleEntity();
+        role.setName(roleName);
+        existing.getRoles().add(role);
+        existing.getStoreScopes().add(11L);
+        when(membershipRepository.findById(1L)).thenReturn(Optional.of(existing));
+        Employee updates = new Employee();
+        updates.setStoreIds(List.of());
+        assertThrows(IllegalArgumentException.class, () -> employeeService.updateEmployee(1L, updates));
+        assertEquals(Set.of(11L), existing.getStoreScopes());
+        verify(membershipRepository, never()).save(any());
     }
 
     private MembershipEntity membership(Long id, Long userId, Long businessId) {

@@ -73,7 +73,7 @@ class UserControllerTest {
     void updateDeleteAssignRole() {
         User u = user(1L, "a@test.com");
         when(userService.getUserById(1L)).thenReturn(Optional.of(u));
-        when(userService.updateUser(1L, u)).thenReturn(u);
+        when(userService.updateUser(eq(1L), any(UserUpdateRequest.class))).thenReturn(u);
         doNothing().when(userService).assertCanViewUser(u);
         doNothing().when(userService).deleteUser(1L);
         when(userService.assignRole(1L, 5L)).thenReturn(u);

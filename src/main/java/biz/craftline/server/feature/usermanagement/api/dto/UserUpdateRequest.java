@@ -10,7 +10,7 @@ import lombok.Setter;
 public class UserUpdateRequest {
     private String fullName;
     private String email;
-    private boolean enabled;
+    private Boolean enabled;
     // Add other fields as needed (address, etc.)
 
 }

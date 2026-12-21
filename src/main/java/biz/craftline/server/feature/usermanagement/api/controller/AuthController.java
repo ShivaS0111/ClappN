@@ -1,19 +1,18 @@
 package biz.craftline.server.feature.usermanagement.api.controller;
 
 import biz.craftline.server.config.mail.MailService;
-import biz.craftline.server.config.security.JwtTokenProvider;
+import biz.craftline.server.config.security.AccountSessionService;
 import biz.craftline.server.config.security.RequirePermission;
 import biz.craftline.server.config.security.UserScopeContext;
 import biz.craftline.server.config.security.UserScopeContextHolder;
 import biz.craftline.server.feature.usermanagement.api.dto.*;
-import biz.craftline.server.feature.usermanagement.domain.model.AuthUser;
 import biz.craftline.server.feature.usermanagement.domain.model.TokenInfo;
 import biz.craftline.server.feature.usermanagement.domain.model.User;
+import biz.craftline.server.feature.usermanagement.domain.service.AuthenticationSessionService;
 import biz.craftline.server.feature.usermanagement.domain.service.RBACService;
 import biz.craftline.server.feature.usermanagement.domain.service.UserService;
 import biz.craftline.server.feature.usermanagement.infra.entity.PasswordResetTokenEntity;
 import biz.craftline.server.feature.usermanagement.infra.repository.PasswordResetTokenRepository;
-import biz.craftline.server.feature.usermanagement.infra.repository.RefreshTokenRepository;
 import biz.craftline.server.util.APIResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -21,16 +20,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import javax.security.auth.login.AccountException;
-import javax.security.auth.login.AccountLockedException;
-import javax.security.auth.login.AccountNotFoundException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -42,11 +36,10 @@ import java.util.UUID;
 @Slf4j
 public class AuthController {
 
-    private final AuthenticationManager authenticationManager;
-    private final JwtTokenProvider tokenProvider;
+    private final AuthenticationSessionService authenticationSessions;
+    private final AccountSessionService accountSessions;
     private final UserService userService;
     private final RBACService rbacService;
-    private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final MailService mailService;
 
@@ -93,49 +86,7 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<APIResponse<LoginResponse>> authenticateUser(@Valid @RequestBody LoginRequest loginRequest) {
         try {
-            Authentication authentication = authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(
-                            loginRequest.getUsername(),
-                            loginRequest.getPassword()
-                    )
-            );
-
-            AuthUser user = userService.getAuthUserByEmail(loginRequest.getUsername());
-            if (user == null) {
-                throw new AccountNotFoundException("Account not found");
-            } else if (user.getVerified() == null || user.getVerified() == 0) {
-                throw new AccountLockedException("Account not verified");
-            }
-
-            if (!authentication.isAuthenticated()) {
-                throw new AccountException();
-            }
-
-            // Snapshot for FE convenience — authorization is still resolved from DB per request
-            List<String> permissions = rbacService.getUserPermissions(loginRequest.getUsername());
-            user.setPermissions(permissions);
-
-            TokenInfo tokenInfo = tokenProvider.generateTokenWithClaims(
-                    loginRequest.getUsername(),
-                    permissions,
-                    user.getRoles(),
-                    user.getStoreIds(),
-                    user.getBusinessIds()
-            );
-
-            if (tokenInfo.getRefreshToken() != null) {
-                refreshTokenRepository.save(new biz.craftline.server.feature.usermanagement.infra.entity.RefreshTokenEntity(
-                        tokenInfo.getRefreshToken(),
-                        loginRequest.getUsername(),
-                        LocalDateTime.now().plusDays(30)
-                ));
-            }
-
-            log.info("User {} authenticated successfully with {} permissions, roles: {}, storeIds: {}, businessIds: {}",
-                    loginRequest.getUsername(), permissions.size(), user.getRoles(), user.getStoreIds(), user.getBusinessIds());
-
-            return APIResponse.success(new LoginResponse(user, tokenInfo));
-
+            return APIResponse.success(authenticationSessions.login(loginRequest));
         } catch (AuthenticationException e) {
             log.warn("Authentication failed for user: {}", loginRequest.getUsername(), e);
             return APIResponse.error("Invalid username or password", HttpStatus.UNAUTHORIZED);
@@ -151,57 +102,9 @@ public class AuthController {
     @PostMapping({"/refresh-token", "/refresh"})
     public ResponseEntity<APIResponse<TokenInfo>> refreshToken(@Valid @RequestBody RefreshTokenRequest refreshRequest) {
         try {
-            String refreshToken = refreshRequest.getRefreshToken();
-            var tokenEntityOpt = refreshTokenRepository.findByTokenAndRevokedFalse(refreshToken);
-
-            if (tokenEntityOpt.isEmpty()) {
-                var maybe = refreshTokenRepository.findByToken(refreshToken);
-                if (maybe.isPresent()) {
-                    String uname = maybe.get().getUsername();
-                    var all = refreshTokenRepository.findAllByUsername(uname);
-                    all.forEach(t -> t.setRevoked(true));
-                    refreshTokenRepository.saveAll(all);
-                    log.warn("Refresh token reuse detected for user {}. Revoked all tokens.", uname);
-                    return APIResponse.unauthorised("Invalid or expired refresh token");
-                }
-                return APIResponse.unauthorised("Invalid or expired refresh token");
-            }
-
-            var tokenEntity = tokenEntityOpt.get();
-            if (tokenEntity.getExpiresAt().isBefore(LocalDateTime.now())) {
-                tokenEntity.setRevoked(true);
-                refreshTokenRepository.save(tokenEntity);
-                return APIResponse.unauthorised("Invalid or expired refresh token");
-            }
-
-            AuthUser user = userService.getAuthUserByEmail(tokenEntity.getUsername());
-            List<String> permissions = rbacService.getUserPermissions(tokenEntity.getUsername());
-
-            TokenInfo response = tokenProvider.generateTokenWithClaims(
-                    tokenEntity.getUsername(),
-                    permissions,
-                    user.getRoles(),
-                    user.getStoreIds(),
-                    user.getBusinessIds()
-            );
-
-            tokenEntity.setRevoked(true);
-            if (response.getRefreshToken() != null) {
-                tokenEntity.setReplacedBy(response.getRefreshToken());
-            }
-            refreshTokenRepository.save(tokenEntity);
-
-            if (response.getRefreshToken() != null) {
-                refreshTokenRepository.save(new biz.craftline.server.feature.usermanagement.infra.entity.RefreshTokenEntity(
-                        response.getRefreshToken(),
-                        tokenEntity.getUsername(),
-                        LocalDateTime.now().plusDays(30)
-                ));
-            }
-
-            log.info("Token refreshed for user: {} (rotated refresh token)", tokenEntity.getUsername());
-            return APIResponse.success(response);
-
+            return authenticationSessions.refresh(refreshRequest.getRefreshToken())
+                    .map(APIResponse::success)
+                    .orElseGet(() -> APIResponse.unauthorised("Invalid or expired refresh token"));
         } catch (Exception e) {
             log.error("Token refresh failed", e);
             return APIResponse.error("Token refresh failed", HttpStatus.UNAUTHORIZED);
@@ -211,19 +114,7 @@ public class AuthController {
     @PostMapping("/logout")
     public ResponseEntity<APIResponse<String>> logout(@Valid @RequestBody LogoutRequest logoutRequest) {
         try {
-            var tokenOpt = refreshTokenRepository.findByToken(logoutRequest.getRefreshToken());
-            tokenOpt.ifPresent(t -> {
-                // Revoke presented token and all other refresh tokens for that user
-                t.setRevoked(true);
-                refreshTokenRepository.save(t);
-                refreshTokenRepository.findAllByUsername(t.getUsername()).forEach(other -> {
-                    if (!other.isRevoked()) {
-                        other.setRevoked(true);
-                        refreshTokenRepository.save(other);
-                    }
-                });
-                log.info("User logged out; all refresh tokens revoked for {}", t.getUsername());
-            });
+            authenticationSessions.logout(logoutRequest.getRefreshToken());
             return APIResponse.success("Logged out successfully");
         } catch (Exception e) {
             log.error("Logout failed", e);
@@ -290,11 +181,6 @@ public class AuthController {
             passwordResetTokenRepository.save(resetInfo);
             passwordResetTokenRepository.invalidateAllForEmail(resetInfo.getEmail());
 
-            // Force re-login: revoke all refresh tokens
-            var all = refreshTokenRepository.findAllByUsername(resetInfo.getEmail());
-            all.forEach(t -> t.setRevoked(true));
-            refreshTokenRepository.saveAll(all);
-
             log.info("Password reset successfully for user: {}", resetInfo.getEmail());
             return APIResponse.success("Password reset successfully");
 
@@ -305,15 +191,10 @@ public class AuthController {
     }
 
     @PostMapping("/change-password")
-    @Transactional
     public ResponseEntity<APIResponse<String>> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
         try {
             UserScopeContext scope = UserScopeContextHolder.require();
             userService.changePassword(scope.getEmail(), request.getCurrentPassword(), request.getNewPassword());
-
-            var all = refreshTokenRepository.findAllByUsername(scope.getEmail());
-            all.forEach(t -> t.setRevoked(true));
-            refreshTokenRepository.saveAll(all);
 
             log.info("Password changed for user: {}", scope.getEmail());
             return APIResponse.success("Password changed successfully. Please login again.");
@@ -333,15 +214,13 @@ public class AuthController {
                 return APIResponse.error("Insufficient privileges", HttpStatus.FORBIDDEN);
             }
 
-            var all = refreshTokenRepository.findAllByUsername(username);
-            all.forEach(t -> t.setRevoked(true));
-            refreshTokenRepository.saveAll(all);
+            accountSessions.revokeAll(username);
 
-            log.info("All refresh tokens revoked for user: {} by admin", username);
-            return APIResponse.success("Revoked all refresh tokens for user: " + username);
+            log.info("All sessions revoked for user: {} by admin", username);
+            return APIResponse.success("Revoked all sessions for user: " + username);
         } catch (Exception e) {
-            log.error("Failed to revoke refresh tokens for user: {}", username, e);
-            return APIResponse.badRequest("Failed to revoke refresh tokens");
+            log.error("Failed to revoke sessions for user: {}", username, e);
+            return APIResponse.badRequest("Failed to revoke sessions");
         }
     }
 
@@ -354,11 +233,12 @@ public class AuthController {
             }
             String token = authHeader.substring(7);
 
-            if (!tokenProvider.validateToken(token)) {
+            Optional<String> authenticated = accountSessions.authenticatedUsername(token);
+            if (authenticated.isEmpty()) {
                 return APIResponse.unauthorised("Invalid token");
             }
 
-            String username = tokenProvider.getUsernameFromToken(token);
+            String username = authenticated.get();
             // Prefer request-scoped DB permissions when available
             List<String> permissions;
             if (UserScopeContextHolder.isPresent()) {

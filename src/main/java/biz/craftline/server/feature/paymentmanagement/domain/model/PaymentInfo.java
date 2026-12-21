@@ -15,6 +15,11 @@ public class PaymentInfo {
     private Long id;
     /** Amount for the payment */
     private Double amount;
+    private Long cashReceivedMinor;
+
+    public Long getCashReceivedMinor() { return cashReceivedMinor; }
+    public void setCashReceivedMinor(Long cashReceivedMinor) { this.cashReceivedMinor = cashReceivedMinor; }
+
     /** Status of the payment info record */
     private String status;
 

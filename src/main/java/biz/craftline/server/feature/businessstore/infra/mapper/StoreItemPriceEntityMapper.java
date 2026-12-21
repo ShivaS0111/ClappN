@@ -18,7 +18,10 @@ public class StoreItemPriceEntityMapper {
         StoreItemPrice.StoreItemPriceBuilder builder = StoreItemPrice.builder()
                 .id(entity.getId())
                 .price(entity.getPrice())
-                .status(entity.getStatus());
+                .status(entity.getStatus())
+                .validFrom(entity.getValidFrom())
+                .validTo(entity.getValidTo())
+                .createdAt(entity.getCreatedAt());
 
         builder.itemType(entity.getItemType());
         builder.itemId(entity.getItemId());

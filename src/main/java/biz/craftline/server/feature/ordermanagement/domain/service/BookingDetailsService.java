@@ -6,6 +6,7 @@ import java.util.Date;
 import java.util.List;
 
 public interface BookingDetailsService {
+    boolean canAssignStaff(Long storeId, Long staffId);
     List<BookingDetails> getAllBookingDetails();
     BookingDetails getBookingDetails(Long id);
     BookingDetails addBookingDetails(BookingDetails bookingDetails);

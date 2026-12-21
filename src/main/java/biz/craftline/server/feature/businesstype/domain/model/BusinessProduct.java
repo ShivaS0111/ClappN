@@ -21,6 +21,8 @@ public class BusinessProduct {
     private BusinessType businessType;
     private List<Category> categories;
     private Float amount;
+
+    private GstDefaults gstDefaults;
     private Long currency;
     private Brand brand;
     private String thumbnailUrl;

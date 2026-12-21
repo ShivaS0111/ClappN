@@ -24,6 +24,21 @@ public class SecurityContextService {
     private static final String ROLE_SYSTEM_ADMIN = "SYSTEM_ADMIN";
 
     private final UserRepository userRepository;
+    private final OperationalAccess operations;
+
+    public void requireOperationalStore(Long storeId) {
+        validateStoreAccess(storeId);
+        operations.check(null, storeId);
+    }
+
+    public void requireOperationalBusiness(Long businessId) {
+        validateBusinessAccess(businessId);
+        operations.check(businessId, null);
+    }
+
+    public void requireBookingStaff(Long storeId, Long employeeId) {
+        operations.checkStaff(storeId, employeeId);
+    }
 
     private UserScopeContext scopeOrNull() {
         return UserScopeContextHolder.get();
@@ -71,7 +86,7 @@ public class SecurityContextService {
     public List<Long> getCurrentUserStoreIds() {
         UserScopeContext scope = scopeOrNull();
         if (scope != null) {
-            return scope.getAccessibleStoreIds() != null ? scope.getAccessibleStoreIds() : List.of();
+            return scope.getWorkspaceStoreIds() != null ? scope.getWorkspaceStoreIds() : List.of();
         }
         return getScopedToken().getStoreIds();
     }
@@ -79,7 +94,7 @@ public class SecurityContextService {
     public List<Long> getCurrentUserBusinessIds() {
         UserScopeContext scope = scopeOrNull();
         if (scope != null) {
-            return scope.getAccessibleBusinessIds() != null ? scope.getAccessibleBusinessIds() : List.of();
+            return scope.getEffectiveBusinessIds() != null ? scope.getEffectiveBusinessIds() : List.of();
         }
         return getScopedToken().getBusinessIds();
     }
@@ -166,7 +181,7 @@ public class SecurityContextService {
         if (scope != null) {
             if (!scope.canAccessStore(storeId)) {
                 log.warn("User {} attempted to access store {} without permission. Accessible stores: {}",
-                        scope.getEmail(), storeId, scope.getAccessibleStoreIds());
+                        scope.getEmail(), storeId, scope.getWorkspaceStoreIds());
                 throw new AccessDeniedException("You do not have access to store: " + storeId);
             }
             return;
@@ -184,7 +199,7 @@ public class SecurityContextService {
         if (scope != null) {
             if (!scope.canAccessBusiness(businessId)) {
                 log.warn("User {} attempted to access business {} without permission. Accessible businesses: {}",
-                        scope.getEmail(), businessId, scope.getAccessibleBusinessIds());
+                        scope.getEmail(), businessId, scope.getEffectiveBusinessIds());
                 throw new AccessDeniedException("You do not have access to business: " + businessId);
             }
             return;

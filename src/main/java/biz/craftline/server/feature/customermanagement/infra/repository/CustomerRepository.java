@@ -1,7 +1,10 @@
 package biz.craftline.server.feature.customermanagement.infra.repository;
 
 import biz.craftline.server.feature.customermanagement.infra.entity.CustomerEntity;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -14,6 +17,16 @@ import java.util.Optional;
 public interface CustomerRepository extends JpaRepository<CustomerEntity, Long> {
     
     List<CustomerEntity> findByStoreId(Long storeId);
+
+    @Query("""
+            select c from CustomerEntity c
+            where c.storeId = :storeId and c.status in (1, 2)
+              and (locate(:name, lower(concat(c.firstName, ' ', coalesce(c.lastName, '')))) > 0
+                or (:phone <> '' and locate(:phone, cast(regexp_replace(coalesce(c.phone, ''), '[^0-9]', '') as String)) > 0))
+            order by c.firstName, c.lastName, c.id
+            """)
+    List<CustomerEntity> searchForCheckout(@Param("storeId") Long storeId, @Param("name") String name,
+                                           @Param("phone") String phone, Pageable page);
     
     List<CustomerEntity> findByBusinessId(Long businessId);
     

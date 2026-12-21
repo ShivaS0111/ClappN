@@ -60,6 +60,7 @@ public class BusinessProductServiceImpl implements BusinessProductsService {
     }
 
     @Override
+    @Transactional
     public void deleteProductById(Long id) {
         BusinessProductEntity bs = repository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Business Product not found, id: %d".formatted(id)));
@@ -77,6 +78,7 @@ public class BusinessProductServiceImpl implements BusinessProductsService {
     }
 
     @Override
+    @Transactional
     public BusinessProduct save(BusinessProduct product) {
         product.setBusinessId(catalogOwnership.resolveBusinessIdForCreate(product.getBusinessId()));
         assertUniqueProductName(product.getBusinessId(), product.getName(), null);
@@ -106,6 +108,8 @@ public class BusinessProductServiceImpl implements BusinessProductsService {
 
         if (businessProduct.getAmount() != null)
             product.setAmount(businessProduct.getAmount());
+        if (businessProduct.getGstDefaults() != null)
+            product.setGstDefaults(businessProduct.getGstDefaults());
 
         if (businessProduct.getCurrency() != null)
             product.setCurrency(businessProduct.getCurrency());
@@ -199,6 +203,7 @@ public class BusinessProductServiceImpl implements BusinessProductsService {
     }
 
     @Override
+    @Transactional
     public List<BusinessProduct> save(List<BusinessProduct> products) {
         return products.stream().map(this::save).toList();
     }

@@ -70,7 +70,7 @@ class StoreServiceImplTest {
         BusinessEntity business = BusinessEntity.builder().id(10L).build();
         when(businessRepository.findById(10L)).thenReturn(Optional.of(business));
         Store store = Store.builder().business(Business.builder().id(10L).build()).build();
-        StoreEntity mapped = stubAuthorizedSave(store);
+        StoreEntity mapped = stubAuthorizedSave(store, business);
 
         assertSame(store, service.save(store));
         assertSame(business, mapped.getBusiness());
@@ -82,7 +82,7 @@ class StoreServiceImplTest {
         BusinessEntity business = BusinessEntity.builder().id(10L).build();
         when(storeRepository.findById(1L)).thenReturn(Optional.of(StoreEntity.builder().business(business).build()));
         Store update = Store.builder().id(1L).storeName("Updated").build();
-        StoreEntity mapped = stubAuthorizedSave(update);
+        StoreEntity mapped = stubAuthorizedSave(update, business);
 
         assertSame(update, service.save(update));
         assertSame(business, mapped.getBusiness());
@@ -111,14 +111,14 @@ class StoreServiceImplTest {
         verify(storeRepository, never()).deleteStoreById(1L);
     }
 
-    private StoreEntity stubAuthorizedSave(Store store) {
+    private StoreEntity stubAuthorizedSave(Store store, BusinessEntity owningBusiness) {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("owner@example.test", null, List.of()));
         User owner = new User();
         owner.setId(5L);
         when(userService.getUserByEmail("owner@example.test")).thenReturn(Optional.of(owner));
-        StoreEntity mapped = new StoreEntity();
-        when(storeEntityMapper.toEntity(store)).thenReturn(mapped);
+        StoreEntity mapped = StoreEntity.builder().business(owningBusiness).build();
+        when(storeEntityMapper.toEntity(store, owningBusiness)).thenReturn(mapped);
         when(storeRepository.save(mapped)).thenReturn(mapped);
         when(storeEntityMapper.toDomain(mapped)).thenReturn(store);
         return mapped;

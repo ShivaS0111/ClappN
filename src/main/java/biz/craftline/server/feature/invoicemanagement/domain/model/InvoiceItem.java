@@ -10,6 +10,16 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 public class InvoiceItem {
     private Long productId;
+    private Long itemType;
+    private String itemName;
     private int quantity;
     private BigDecimal unitPrice;
+    private String gstMode;
+    private BigDecimal gstRate;
+    private BigDecimal cgstRate;
+    private BigDecimal sgstRate;
+    private BigDecimal gstAmount;
+    private BigDecimal discountAmount;
+
+    private java.math.BigDecimal billDiscountShare;
 }

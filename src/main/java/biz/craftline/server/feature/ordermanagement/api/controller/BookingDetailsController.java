@@ -24,6 +24,21 @@ public class BookingDetailsController {
         this.bookingDetailsService = bookingDetailsService;
     }
 
+    @GetMapping("/{id}/staff-available")
+    @RequirePermission("booking.update")
+    public ResponseEntity<APIResponse<Boolean>> assignedStaffAvailable(@PathVariable Long id) {
+        BookingDetails booking = bookingDetailsService.getBookingDetails(id);
+        if (booking == null) return APIResponse.error("Booking not found", HttpStatus.NOT_FOUND);
+        return APIResponse.ok(booking.getStaffId() == null
+                || bookingDetailsService.canAssignStaff(booking.getStoreId(), booking.getStaffId()));
+    }
+
+    @GetMapping("/store/{storeId}/staff/{staffId}/available")
+    @RequirePermission("booking.create")
+    public ResponseEntity<APIResponse<Boolean>> staffAvailable(@PathVariable Long storeId, @PathVariable Long staffId) {
+        return APIResponse.ok(bookingDetailsService.canAssignStaff(storeId, staffId));
+    }
+
     @GetMapping
     @Operation(summary = "Get all bookings")
     @RequirePermission("booking.read")

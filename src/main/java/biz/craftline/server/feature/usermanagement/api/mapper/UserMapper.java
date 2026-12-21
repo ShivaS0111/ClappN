@@ -22,6 +22,9 @@ public class UserMapper {
         dto.setEmail(user.getEmail());
         dto.setEnabled(user.isEnabled());
         dto.setVerified(user.getVerified());
+        dto.setIsAccountNonExpired(user.isAccountNonExpired());
+        dto.setIsAccountNonLocked(user.isAccountNonLocked());
+        dto.setIsCredentialsNonExpired(user.isCredentialsNonExpired());
         return dto;
     }
 
@@ -33,6 +36,9 @@ public class UserMapper {
         user.setPassword(entity.getPassword());
         user.setEnabled(entity.isEnabled());
         user.setVerified(entity.getVerified());
+        user.setAccountNonExpired(entity.isAccountNonExpired());
+        user.setAccountNonLocked(entity.isAccountNonLocked());
+        user.setCredentialsNonExpired(entity.isCredentialsNonExpired());
         return user;
     }
 
@@ -99,10 +105,9 @@ public class UserMapper {
     }
 
     public static void updateDomain(User user, UserUpdateRequest req) {
-        user.setFullName(req.getFullName());
-        user.setEmail(req.getEmail());
-        user.setEnabled(req.isEnabled());
-        user.setVerified(0);
+        if (req.getFullName() != null) user.setFullName(req.getFullName());
+        if (req.getEmail() != null) user.setEmail(req.getEmail());
+        if (req.getEnabled() != null) user.setEnabled(req.getEnabled());
     }
 }
 

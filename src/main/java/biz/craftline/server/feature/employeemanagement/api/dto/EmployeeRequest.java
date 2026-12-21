@@ -2,6 +2,8 @@ package biz.craftline.server.feature.employeemanagement.api.dto;
 
 import lombok.Data;
 
+import java.util.List;
+
 @Data
 public class EmployeeRequest {
     private String employeeCode;
@@ -20,6 +22,7 @@ public class EmployeeRequest {
     private Long userId;
     private Long roleId;
     private Long storeId;
+    private List<Long> storeIds;
     private Long businessId;
 
     private String jobTitle;

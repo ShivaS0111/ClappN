@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import java.time.LocalDateTime;
 
 @NoArgsConstructor
 @AllArgsConstructor
@@ -24,4 +25,7 @@ public class StoreItemPrice {
     private Long countryId;
 
     private int status;
+    private LocalDateTime validFrom;
+    private LocalDateTime validTo;
+    private LocalDateTime createdAt;
 }

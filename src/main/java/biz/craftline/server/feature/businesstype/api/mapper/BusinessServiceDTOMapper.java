@@ -36,6 +36,7 @@ public class BusinessServiceDTOMapper {
                 .businessId(domain.getBusinessId())
                 .businessType(businessTypeDTOMapper.toDTO(domain.getBusinessType()))
                 .amount(domain.getAmount())
+                .gstDefaults(domain.getGstDefaults())
                 .currency(domain.getCurrency())
                 .categories(domain.getCategories() != null ? domain.getCategories()
                         .stream().map(c -> {
@@ -58,6 +59,7 @@ public class BusinessServiceDTOMapper {
                 .businessId(dto.getBusinessId())
                 .businessType(businessTypeDTOMapper.toDomain(dto.getBusinessType()))
                 .amount(dto.getAmount())
+                .gstDefaults(dto.getGstDefaults())
                 .currency(dto.getCurrency())
                 .categories(dto.getCategories() != null ? dto.getCategories()
                         .stream().map(c -> {
@@ -91,6 +93,7 @@ public class BusinessServiceDTOMapper {
                 .description(dto.getDesc())
                 .businessId(dto.getBusinessId())
                 .amount(dto.getAmount())
+                .gstDefaults(dto.getGstDefaults())
                 .businessType(BusinessType.builder().id(dto.getBusinessTypeId()).build())
                 .currency(dto.getCurrency())
                 .status(dto.getStatus() != null ? dto.getStatus() : 0)

@@ -1,6 +1,9 @@
 package biz.craftline.server.feature.inventorymanagement.application.service;
 
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedProductEntity;
+import biz.craftline.server.feature.businessstore.infra.repository.ProductsOfferedByStoreRepository;
+import org.springframework.security.access.AccessDeniedException;
 import biz.craftline.server.feature.inventorymanagement.application.enums.TransactionType;
 import biz.craftline.server.feature.inventorymanagement.domain.model.ProductLot;
 import biz.craftline.server.feature.inventorymanagement.domain.model.ProductLotTransaction;
@@ -16,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +31,7 @@ import static org.mockito.Mockito.*;
 class ProductLotServiceImplTest {
 
     @Mock private ProductLotRepository lotRepository;
+    @Mock private ProductsOfferedByStoreRepository offerings;
     @Mock private ProductLotTransactionRepository transactionRepository;
     @Mock private StoreInventoryService storeInventoryService;
     @Mock private SecurityContextService securityContextService;
@@ -49,6 +54,7 @@ class ProductLotServiceImplTest {
         ProductLotEntity entity = ProductLotEntity.builder().id(5L).storeId(1L).productId(2L).quantity(10).build();
         ProductLot domain = ProductLot.builder().id(5L).storeId(1L).productId(2L).quantity(10).build();
 
+        when(offerings.findByIdForUpdate(2L)).thenReturn(Optional.of(StoreOfferedProductEntity.builder().id(2L).storeId(1L).build()));
         when(productLotEntityMapper.toEntity(lot)).thenReturn(entity);
         when(lotRepository.save(entity)).thenReturn(entity);
         when(productLotEntityMapper.toDomain(entity)).thenReturn(domain);
@@ -78,64 +84,85 @@ class ProductLotServiceImplTest {
     }
 
     @Test
-    void getAllActiveLots_unrestricted_returnsAll() {
+    void getAllActiveLots_usesOfferingStore() {
+        var offering = StoreOfferedProductEntity.builder().id(10L).storeId(1L).build();
+        when(offerings.findById(10L)).thenReturn(Optional.of(offering));
         ProductLotEntity e1 = ProductLotEntity.builder().id(1L).storeId(1L).build();
-        ProductLotEntity e2 = ProductLotEntity.builder().id(2L).storeId(2L).build();
-        when(lotRepository.findByProductIdAndActive(10L, 1)).thenReturn(List.of(e1, e2));
+        when(lotRepository.findByStoreIdAndProductIdAndActive(1L, 10L, 1)).thenReturn(List.of(e1));
         when(productLotEntityMapper.toDomain(e1)).thenReturn(ProductLot.builder().id(1L).storeId(1L).build());
-        when(productLotEntityMapper.toDomain(e2)).thenReturn(ProductLot.builder().id(2L).storeId(2L).build());
-
-        assertEquals(2, service.getAllActiveLots(10L).size());
+        assertEquals(1, service.getAllActiveLots(10L).size());
+        verify(lotRepository, never()).findByProductIdAndActive(anyLong(), anyInt());
     }
 
     @Test
-    void getAllActiveLots_filtersByAccessibleStores() {
-        when(securityContextService.getAccessibleStoreIds()).thenReturn(List.of(1L));
-        ProductLotEntity e1 = ProductLotEntity.builder().id(1L).storeId(1L).build();
-        ProductLotEntity e2 = ProductLotEntity.builder().id(2L).storeId(2L).build();
-        when(lotRepository.findByProductIdAndActive(10L, 1)).thenReturn(List.of(e1, e2));
-        when(productLotEntityMapper.toDomain(e1)).thenReturn(ProductLot.builder().id(1L).storeId(1L).build());
-        when(productLotEntityMapper.toDomain(e2)).thenReturn(ProductLot.builder().id(2L).storeId(2L).build());
+    void getAllActiveLots_deniesOutsideWorkspace() {
+        when(securityContextService.getAccessibleStoreIds()).thenReturn(List.of(2L));
+        when(offerings.findById(10L)).thenReturn(Optional.of(StoreOfferedProductEntity.builder().id(10L).storeId(1L).build()));
+        assertThrows(AccessDeniedException.class, () -> service.getAllActiveLots(10L));
+        verifyNoInteractions(lotRepository);
+    }
 
-        List<ProductLot> result = service.getAllActiveLots(10L);
-        assertEquals(1, result.size());
-        assertEquals(1L, result.get(0).getStoreId());
+    @Test
+    void createLot_rejectsMismatchedStoreOffering() {
+        ProductLot lot = ProductLot.builder().storeId(2L).productId(10L).quantity(10).build();
+        when(offerings.findByIdForUpdate(10L)).thenReturn(Optional.of(StoreOfferedProductEntity.builder().id(10L).storeId(1L).build()));
+        assertThrows(IllegalArgumentException.class, () -> service.createLot(lot));
+        verifyNoInteractions(lotRepository, storeInventoryService);
     }
 
     @Test
     void updateLot_validatesExistingAndSaves() {
-        ProductLot lot = ProductLot.builder().id(1L).storeId(1L).quantity(5).build();
-        ProductLotEntity existing = ProductLotEntity.builder().id(1L).storeId(1L).build();
-        ProductLotEntity saved = ProductLotEntity.builder().id(1L).storeId(1L).quantity(5).build();
-        when(lotRepository.findById(1L)).thenReturn(Optional.of(existing));
+        ProductLot lot = ProductLot.builder().id(1L).storeId(1L).productId(2L).quantity(5).build();
+        ProductLotEntity existing = ProductLotEntity.builder().id(1L).storeId(1L).productId(2L)
+                .quantity(8).blocked(1).sold(2).build();
+        ProductLotEntity saved = ProductLotEntity.builder().id(1L).storeId(1L).productId(2L)
+                .quantity(5).blocked(1).sold(2).build();
+        when(lotRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existing));
         when(productLotEntityMapper.toEntity(lot)).thenReturn(saved);
         when(lotRepository.save(saved)).thenReturn(saved);
         when(productLotEntityMapper.toDomain(saved)).thenReturn(lot);
 
         assertEquals(lot, service.updateLot(lot));
+        assertEquals(1, lot.getBlocked());
+        assertEquals(2, lot.getSold());
+        verify(storeInventoryService).adjustLotQuantity(1L, 2L, -3, "LOT_UPDATE", "1", "Lot quantity updated");
         verify(securityContextService, atLeastOnce()).validateStoreAccess(1L);
     }
 
     @Test
     void deleteLot_returnsTrueWhenFound() {
-        ProductLotEntity entity = ProductLotEntity.builder().id(1L).storeId(1L).build();
-        when(lotRepository.findById(1L)).thenReturn(Optional.of(entity));
+        ProductLotEntity entity = ProductLotEntity.builder().id(1L).storeId(1L).productId(2L).quantity(12).build();
+        when(lotRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(entity));
 
         assertTrue(service.deleteLot(1L));
+        verify(storeInventoryService).adjustLotQuantity(1L, 2L, -12, "LOT_DELETE", "1", "Lot deleted");
         verify(lotRepository).deleteById(1L);
     }
 
     @Test
     void deleteLot_returnsFalseWhenMissing() {
-        when(lotRepository.findById(1L)).thenReturn(Optional.empty());
+        when(lotRepository.findByIdForUpdate(1L)).thenReturn(Optional.empty());
         assertFalse(service.deleteLot(1L));
+    }
+
+    @Test
+    void deleteLot_rejectsReservedOrPreviouslyUsedLot() {
+        ProductLotEntity entity = ProductLotEntity.builder().id(1L).storeId(1L).productId(2L)
+                .quantity(12).blocked(1).build();
+        when(lotRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(entity));
+        assertThrows(IllegalStateException.class, () -> service.deleteLot(1L));
+        entity.setBlocked(0);
+        when(transactionRepository.existsByProductLot(entity)).thenReturn(true);
+        assertThrows(IllegalStateException.class, () -> service.deleteLot(1L));
+        verifyNoInteractions(storeInventoryService);
+        verify(lotRepository, never()).deleteById(anyLong());
     }
 
     @Test
     void recordTransaction_block() {
         ProductLotEntity lot = ProductLotEntity.builder()
                 .id(1L).storeId(1L).productId(2L).quantity(10).blocked(0).sold(0).unitPrice(5.0).build();
-        when(lotRepository.findById(1L)).thenReturn(Optional.of(lot));
+        when(lotRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lot));
         when(lotRepository.save(lot)).thenReturn(lot);
         ProductLotTransactionEntity txEntity = ProductLotTransactionEntity.builder().id(100L).build();
         when(transactionRepository.save(any())).thenReturn(txEntity);
@@ -153,7 +180,7 @@ class ProductLotServiceImplTest {
     void recordTransaction_sold() {
         ProductLotEntity lot = ProductLotEntity.builder()
                 .id(1L).storeId(1L).productId(2L).quantity(10).blocked(0).sold(0).unitPrice(5.0).build();
-        when(lotRepository.findById(1L)).thenReturn(Optional.of(lot));
+        when(lotRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lot));
         when(lotRepository.save(lot)).thenReturn(lot);
         ProductLotTransactionEntity txEntity = ProductLotTransactionEntity.builder().id(101L).build();
         when(transactionRepository.save(any())).thenReturn(txEntity);
@@ -169,7 +196,7 @@ class ProductLotServiceImplTest {
     void productLotBlock_delegatesToRecordTransaction() {
         ProductLotEntity lot = ProductLotEntity.builder()
                 .id(1L).storeId(1L).productId(2L).quantity(10).blocked(0).sold(0).unitPrice(1.0).build();
-        when(lotRepository.findById(1L)).thenReturn(Optional.of(lot));
+        when(lotRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(lot));
         when(lotRepository.save(lot)).thenReturn(lot);
         when(transactionRepository.save(any())).thenReturn(ProductLotTransactionEntity.builder().id(1L).build());
         when(productLotTransactionEntityMapper.toDomain(any()))
@@ -192,12 +219,12 @@ class ProductLotServiceImplTest {
     }
 
     @Test
-    void findByStoreIdAndProductIdAndActiveTrue() {
+    void findAvailableLotsForAllocation() {
         ProductLotEntity entity = ProductLotEntity.builder().id(1L).storeId(1L).productId(2L).build();
-        when(lotRepository.findByStoreIdAndProductIdAndActive(1L, 2L, 1)).thenReturn(List.of(entity));
+        when(lotRepository.findAvailableLotsInFefoOrderForUpdate(1L, 2L, Pageable.unpaged())).thenReturn(List.of(entity));
         when(productLotEntityMapper.toDomain(entity))
                 .thenReturn(ProductLot.builder().id(1L).storeId(1L).productId(2L).build());
 
-        assertEquals(1, service.findByStoreIdAndProductIdAndActiveTrue(1L, 2L).size());
+        assertEquals(1, service.findAvailableLotsForAllocation(1L, 2L).size());
     }
 }

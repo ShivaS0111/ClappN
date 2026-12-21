@@ -10,6 +10,9 @@ public interface StoreInventoryService {
     StoreInventory addStock(Long storeId, Long productId, int quantity, String referenceType,
                             String referenceId, String reason);
 
+    StoreInventory adjustLotQuantity(Long storeId, Long productId, int quantityDelta,
+                                     String referenceType, String referenceId, String reason);
+
     StoreInventory adjustForSale(Long storeId, Long productId, int quantity, String referenceType,
                                        String referenceId, String reason);
 

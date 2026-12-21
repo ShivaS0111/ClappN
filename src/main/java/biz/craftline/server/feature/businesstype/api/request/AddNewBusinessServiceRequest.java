@@ -1,5 +1,7 @@
 package biz.craftline.server.feature.businesstype.api.request;
 
+import biz.craftline.server.feature.businesstype.domain.model.GstDefaults;
+
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -31,6 +33,8 @@ public class AddNewBusinessServiceRequest {
 
     /** Optional business default price; omit if unset. */
     private Float amount;
+
+    private GstDefaults gstDefaults;
 
     private Long currency;
     private Long duration;//in minutes

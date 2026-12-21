@@ -56,13 +56,25 @@ class OrderServiceImplTest {
     @InjectMocks
     private OrderServiceImpl orderService;
 
+    @Test
+    void rejectsInactiveStoreBeforePricing() {
+        when(storeRepository.lockSalesStatus(1L)).thenReturn(0);
+        Order order = new Order();
+        order.setStoreId(1L);
+        assertThrows(IllegalStateException.class, () -> orderService.placeOrder(order));
+        verify(repository, never()).save(any());
+    }
+
     @BeforeEach
     void stubCatalogPrice() {
         // Match production default unless a test overrides
         ReflectionTestUtils.setField(orderService, "acceptLowerClientDiscountDefault", true);
+        lenient().when(storeRepository.lockSalesStatus(anyLong())).thenReturn(1);
         lenient().when(storeRepository.findById(anyLong())).thenReturn(Optional.empty());
         lenient().when(orderCatalogPriceResolver.resolveUnitPrice(any(), any()))
                 .thenReturn(Optional.empty());
+        lenient().when(orderCatalogPriceResolver.resolveProductOfferingId(any(), any()))
+                .thenAnswer(invocation -> Optional.ofNullable(invocation.getArgument(1)));
         lenient().doAnswer(inv -> {
             var ctx = inv.getArgument(0, biz.craftline.server.feature.couponmanagement.application.service.PromotionOrderContext.class);
             BigDecimal subtotal = BigDecimal.ZERO;
@@ -131,6 +143,39 @@ class OrderServiceImplTest {
         assertThrows(IllegalArgumentException.class, () -> orderService.placeOrder(order));
     }
 
+    @Test
+    void manualDiscountRequiresOrderCreateInTargetBusinessBeforePricing() {
+        Order order = new Order();
+        order.setStoreId(1L);
+        order.setItems(List.of(OrderItem.builder().itemType(1L).itemIId(10L).quantity(1).build()));
+        order.setManualBillDiscountType("fixed");
+        order.setManualBillDiscountValue(5.0);
+        when(storeRepository.findById(1L)).thenReturn(Optional.of(StoreEntity.builder()
+                .business(BusinessEntity.builder().id(10L).build()).build()));
+        doThrow(new AccessDeniedException("Target order.create denied")).when(businessAuthorization)
+                .require(10L, "order.create");
+
+        assertThrows(AccessDeniedException.class, () -> orderService.placeOrder(order));
+        verify(businessAuthorization, never()).require(anyLong(), eq(ManualCheckoutDiscounts.PERMISSION));
+        verifyNoInteractions(orderCatalogPriceResolver, promotionService, repository, orderItemRepository, allocationService);
+    }
+
+    @Test
+    void manualDiscountRequiresDedicatedPermissionEvenWithTargetOrderCreate() {
+        Order order = new Order();
+        order.setStoreId(1L);
+        order.setItems(List.of(OrderItem.builder().itemType(1L).itemIId(10L).quantity(1)
+                .manualDiscountType("percentage").manualDiscountValue(10.0).build()));
+        when(storeRepository.findById(1L)).thenReturn(Optional.of(StoreEntity.builder()
+                .business(BusinessEntity.builder().id(10L).build()).build()));
+        doNothing().when(businessAuthorization).require(10L, "order.create");
+        doThrow(new AccessDeniedException("Target manual discount denied")).when(businessAuthorization)
+                .require(10L, ManualCheckoutDiscounts.PERMISSION);
+
+        assertThrows(AccessDeniedException.class, () -> orderService.placeOrder(order));
+        verify(businessAuthorization).require(10L, "order.create");
+        verifyNoInteractions(orderCatalogPriceResolver, promotionService, repository, orderItemRepository, allocationService);
+    }
     @Test
     void placeOrder_successWithProductAllocation() {
         OrderItem item = new OrderItem();
@@ -210,6 +255,28 @@ class OrderServiceImplTest {
     }
 
     @Test
+    void placeOrder_staleSubtotalCannotBeAcceptedAsLowerDiscount() {
+        OrderItem item = new OrderItem();
+        item.setItemType(1L);
+        item.setItemIId(10L);
+        item.setQuantity(1);
+        Order order = new Order();
+        order.setStoreId(1L);
+        order.setSubtotal(575.0);
+        order.setTotalDiscount(0.0);
+        order.setTotalAmount(575.0);
+        order.setAcceptLowerClientDiscount(true);
+        order.setItems(List.of(item));
+        when(orderCatalogPriceResolver.resolveUnitPrice(eq(1L), any())).thenReturn(Optional.of(499.0));
+
+        DiscountMismatchException ex = assertThrows(DiscountMismatchException.class,
+                () -> orderService.placeOrder(order));
+        assertEquals("PRICE_CHANGED", ex.getDetails().getReasonCode());
+        assertEquals(0, ex.getDetails().getServer().getTotalAmount().compareTo(new BigDecimal("499")));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
     void placeOrder_mismatchLowerDiscount_confirmServerFull() {
         OrderItem item = new OrderItem();
         item.setItemType(1L);
@@ -232,6 +299,7 @@ class OrderServiceImplTest {
                 .payable(new BigDecimal("90"))
                 .couponCode("SAVE10")
                 .appliedPromotionIds(List.of(1L))
+                .contributions(List.of(new PromotionApplyResult.Contribution(1L, List.of(new BigDecimal("10")), BigDecimal.ZERO)))
                 .lineDiscounts(List.of(new BigDecimal("10")))
                 .build()).when(promotionService).evaluateForOrder(any());
         OrderEntity saved = entity(1L, 1L);
@@ -272,6 +340,7 @@ class OrderServiceImplTest {
                 .payable(new BigDecimal("90"))
                 .couponCode("SAVE10")
                 .appliedPromotionIds(List.of(1L))
+                .contributions(List.of(new PromotionApplyResult.Contribution(1L, List.of(new BigDecimal("10")), BigDecimal.ZERO)))
                 .lineDiscounts(List.of(new BigDecimal("10")))
                 .build()).when(promotionService).evaluateForOrder(any());
         OrderEntity saved = entity(1L, 1L);
@@ -335,6 +404,7 @@ class OrderServiceImplTest {
                 .totalDiscount(new BigDecimal("10"))
                 .payable(new BigDecimal("90"))
                 .appliedPromotionIds(List.of(1L))
+                .contributions(List.of(new PromotionApplyResult.Contribution(1L, List.of(new BigDecimal("10")), BigDecimal.ZERO)))
                 .lineDiscounts(List.of(new BigDecimal("10")))
                 .build()).when(promotionService).evaluateForOrder(any());
         doNothing().when(securityContextService).validateStoreAccess(1L);
@@ -367,6 +437,7 @@ class OrderServiceImplTest {
                 .payable(new BigDecimal("90"))
                 .couponCode("SAVE10")
                 .appliedPromotionIds(List.of(1L))
+                .contributions(List.of(new PromotionApplyResult.Contribution(1L, List.of(new BigDecimal("10")), BigDecimal.ZERO)))
                 .lineDiscounts(List.of(new BigDecimal("10")))
                 .build()).when(promotionService).evaluateForOrder(any());
         OrderEntity saved = entity(1L, 1L);
@@ -407,6 +478,7 @@ class OrderServiceImplTest {
                 .totalDiscount(new BigDecimal("10"))
                 .payable(new BigDecimal("90"))
                 .appliedPromotionIds(List.of(1L))
+                .contributions(List.of(new PromotionApplyResult.Contribution(1L, List.of(new BigDecimal("10")), BigDecimal.ZERO)))
                 .lineDiscounts(List.of(new BigDecimal("10")))
                 .build()).when(promotionService).evaluateForOrder(any());
         OrderEntity saved = entity(1L, 1L);
@@ -445,6 +517,7 @@ class OrderServiceImplTest {
                 .totalDiscount(new BigDecimal("10"))
                 .payable(new BigDecimal("90"))
                 .appliedPromotionIds(List.of(1L))
+                .contributions(List.of(new PromotionApplyResult.Contribution(1L, List.of(new BigDecimal("10")), BigDecimal.ZERO)))
                 .lineDiscounts(List.of(new BigDecimal("10")))
                 .build()).when(promotionService).evaluateForOrder(any());
         doNothing().when(securityContextService).validateStoreAccess(1L);
@@ -480,6 +553,7 @@ class OrderServiceImplTest {
                 .payable(new BigDecimal("90"))
                 .couponCode("SAVE10")
                 .appliedPromotionIds(List.of(1L))
+                .contributions(List.of(new PromotionApplyResult.Contribution(1L, List.of(new BigDecimal("10")), BigDecimal.ZERO)))
                 .lineDiscounts(List.of(new BigDecimal("10")))
                 .build()).when(promotionService).evaluateForOrder(any());
         OrderEntity saved = entity(1L, 1L);
@@ -495,7 +569,7 @@ class OrderServiceImplTest {
         orderService.placeOrder(order);
         assertEquals(10.0, item.getDiscountAmount(), 0.001);
         assertEquals(90.0, order.getTotalAmount(), 0.001);
-        verify(promotionService).redeem(eq(List.of(1L)), eq(1L), any(), eq(1L), any());
+        verify(promotionService).redeem(argThat(amounts -> amounts.size() == 1 && new BigDecimal("10").compareTo(amounts.get(1L)) == 0), eq(1L), any(), eq(1L));
     }
 
     @Test
@@ -539,6 +613,7 @@ class OrderServiceImplTest {
 
         orderService.cancelOrder(1L);
         verify(repository).save(argThat(e -> "CANCELLED".equals(e.getStatus())));
+        verify(promotionService).reverseRedemptions(1L);
     }
 
     @Test
@@ -687,7 +762,9 @@ class OrderServiceImplTest {
     void recordsOnlyTheSavedTotalAndReturnsTheSameReceiptOnRetry() {
         OrderEntity order = cashOrderForReceipt();
         var recorded = orderService.recordCashReceipt(1L, 2000L);
-        var repeated = orderService.recordCashReceipt(1L, 2000L);
+        var repeated = orderService.recordCashReceipt(1L, 3000L);
+        assertEquals(2000L, recorded.getPaymentInfo().getCashReceivedMinor());
+        assertEquals(2000L, repeated.getPaymentInfo().getCashReceivedMinor());
 
         assertEquals("BLOCKED", recorded.getStatus());
         assertEquals("PAID", recorded.getPaymentInfo().getPaymentStatus());

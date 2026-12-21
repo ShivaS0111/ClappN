@@ -1,6 +1,8 @@
 package biz.craftline.server.feature.usermanagement.domain.service;
 
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.config.security.AccountSessionService;
+import biz.craftline.server.feature.usermanagement.api.dto.UserUpdateRequest;
 import biz.craftline.server.config.security.UserScopeContext;
 import biz.craftline.server.config.security.UserScopeContextHolder;
 import biz.craftline.server.feature.membership.infra.entity.MembershipEntity;
@@ -41,6 +43,7 @@ class UserServiceTest {
     @Mock private RoleRepository roleRepository;
     @Mock private MembershipRepository membershipRepository;
     @Mock private SecurityContextService securityContextService;
+    @Mock private AccountSessionService accountSessions;
 
     @InjectMocks
     private UserService userService;
@@ -166,30 +169,37 @@ class UserServiceTest {
     @Test
     void updateUser_success() {
         UserEntity existing = userEntity(1L, "a@b.com");
-        when(userRepository.findById(1L)).thenReturn(Optional.of(existing));
+        existing.setAccountNonLocked(false);
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existing));
         when(userRepository.save(any(UserEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        User updates = new User();
+        UserUpdateRequest updates = new UserUpdateRequest();
         updates.setFullName("New Name");
-        updates.setEmail("new@b.com");
-        updates.setEnabled(true);
+        updates.setEnabled(false);
         User result = userService.updateUser(1L, updates);
         assertEquals("New Name", result.getFullName());
-        assertEquals("new@b.com", result.getEmail());
+        assertEquals("a@b.com", result.getEmail());
+        assertFalse(result.isEnabled());
+        assertFalse(result.isAccountNonLocked());
+        assertTrue(result.isAccountNonExpired());
+        assertTrue(result.isCredentialsNonExpired());
+        verify(accountSessions).revokeLocked(existing);
     }
 
     @Test
     void updateUser_notFound() {
-        when(userRepository.findById(1L)).thenReturn(Optional.empty());
-        assertThrows(RuntimeException.class, () -> userService.updateUser(1L, new User()));
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.empty());
+        assertThrows(RuntimeException.class, () -> userService.updateUser(1L, new UserUpdateRequest()));
     }
 
     @Test
     void deleteUser_delegates() {
+        UserEntity existing = userEntity(1L, "a@b.com");
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(existing));
         userService.deleteUser(1L);
-        verify(userRepository).deleteById(1L);
+        verify(accountSessions).revokeLocked(existing);
+        verify(userRepository).delete(existing);
     }
-
     @Test
     void assignRole_success() {
         UserEntity user = userEntity(1L, "a@b.com");
@@ -227,29 +237,26 @@ class UserServiceTest {
     @Test
     void updatePassword_success() {
         UserEntity user = userEntity(1L, "a@b.com");
-        when(userRepository.findByEmail("a@b.com")).thenReturn(Optional.of(user));
-        when(userRepository.save(any(UserEntity.class))).thenAnswer(inv -> inv.getArgument(0));
-
+        when(userRepository.findByEmailForUpdate("a@b.com")).thenReturn(Optional.of(user));
         userService.updatePassword("a@b.com", "newpass1");
         assertTrue(new BCryptPasswordEncoder().matches("newpass1", user.getPassword()));
+        verify(accountSessions).revokeLocked(user);
     }
 
     @Test
     void changePassword_wrongCurrent_throws() {
         UserEntity user = userEntity(1L, "a@b.com");
-        when(userRepository.findByEmail("a@b.com")).thenReturn(Optional.of(user));
-        assertThrows(BadCredentialsException.class,
-                () -> userService.changePassword("a@b.com", "wrong", "newpass1"));
+        when(userRepository.findByEmailForUpdate("a@b.com")).thenReturn(Optional.of(user));
+        assertThrows(BadCredentialsException.class, () -> userService.changePassword("a@b.com", "wrong", "newpass1"));
     }
 
     @Test
     void changePassword_success() {
         UserEntity user = userEntity(1L, "a@b.com");
-        when(userRepository.findByEmail("a@b.com")).thenReturn(Optional.of(user));
-        when(userRepository.save(any(UserEntity.class))).thenAnswer(inv -> inv.getArgument(0));
-
+        when(userRepository.findByEmailForUpdate("a@b.com")).thenReturn(Optional.of(user));
         userService.changePassword("a@b.com", "secret123", "brandnew1");
         assertTrue(new BCryptPasswordEncoder().matches("brandnew1", user.getPassword()));
+        verify(accountSessions).revokeLocked(user);
     }
 
     @Test
@@ -348,7 +355,7 @@ class UserServiceTest {
 
     @Test
     void updatePassword_userNotFound() {
-        when(userRepository.findByEmail("missing@b.com")).thenReturn(Optional.empty());
+        when(userRepository.findByEmailForUpdate("missing@b.com")).thenReturn(Optional.empty());
         assertThrows(UsernameNotFoundException.class,
                 () -> userService.updatePassword("missing@b.com", "new"));
     }

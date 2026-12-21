@@ -1,5 +1,8 @@
 package biz.craftline.server.feature.ordermanagement.api.controller;
 
+import biz.craftline.server.feature.ordermanagement.domain.model.BillingCustomer;
+import biz.craftline.server.config.security.SecurityContextService;
+
 import biz.craftline.server.config.security.RequirePermission;
 import biz.craftline.server.feature.ordermanagement.api.dto.CashReceiptRequest;
 import biz.craftline.server.feature.ordermanagement.api.dto.OrderDTO;
@@ -13,9 +16,6 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 import java.util.*;
 import biz.craftline.server.feature.businessstore.domain.service.StoreService;
-import biz.craftline.server.feature.businessstore.api.mapper.StoreDTOMapper;
-import biz.craftline.server.feature.customermanagement.domain.service.CustomerService;
-import biz.craftline.server.feature.customermanagement.api.mapper.CustomerDTOMapper;
 
 /**
  * REST controller for managing orders in the order management feature.
@@ -25,20 +25,32 @@ import biz.craftline.server.feature.customermanagement.api.mapper.CustomerDTOMap
 public class OrderController {
     private final OrderService orderService;
     private final StoreService storeService;
-    private final StoreDTOMapper storeDTOMapper;
-    private final CustomerService customerService;
-    private final CustomerDTOMapper customerDTOMapper;
+    private final SecurityContextService security;
 
-    /**
-     * Constructor for dependency injection.
-     * @param orderService the order service bean
-     */
-    public OrderController(OrderService orderService, StoreService storeService, StoreDTOMapper storeDTOMapper, CustomerService customerService, CustomerDTOMapper customerDTOMapper) {
+    public OrderController(OrderService orderService, StoreService storeService, SecurityContextService security) {
         this.orderService = orderService;
         this.storeService = storeService;
-        this.storeDTOMapper = storeDTOMapper;
-        this.customerService = customerService;
-        this.customerDTOMapper = customerDTOMapper;
+        this.security = security;
+    }
+
+    @GetMapping("/store/{storeId}/active")
+    @RequirePermission("order.create")
+    public ResponseEntity<APIResponse<Boolean>> active(@PathVariable Long storeId) {
+        return APIResponse.ok(orderService.isStoreActive(storeId));
+    }
+
+    private OrderDTO summary(Order order) {
+        return withBilling(order, OrderDTOMapper.toDTO(order));
+    }
+
+    private OrderDTO withBilling(Order order, OrderDTO dto) {
+        var billing = order.getBillingCustomer() == null
+                ? BillingCustomer.legacy(order.getCustomerId()) : order.getBillingCustomer();
+        dto.setBillingCustomer(billing.visibleTo(security.hasPermission("customer.read")));
+        if (dto.getPaymentInfo() != null && security.hasPermission("payment.read")) {
+            dto.getPaymentInfo().setCashReceivedMinor(order.getPaymentInfo().getCashReceivedMinor());
+        }
+        return dto;
     }
 
     /**
@@ -49,7 +61,7 @@ public class OrderController {
     @RequirePermission("order.read")
     public ResponseEntity<APIResponse<List<OrderDTO>>> getAllOrders() {
         List<Order> orders = orderService.getAllOrders();
-        List<OrderDTO> dtos = orders.stream().map(OrderDTOMapper::toDTO).toList();
+        List<OrderDTO> dtos = orders.stream().map(this::summary).toList();
         return APIResponse.ok(dtos);
     }
 
@@ -62,7 +74,7 @@ public class OrderController {
     @RequirePermission("order.read")
     public ResponseEntity<APIResponse<List<OrderDTO>>> getOrdersByStore(@PathVariable Long storeId) {
         List<Order> orders = orderService.getOrdersByStoreId(storeId);
-        List<OrderDTO> dtos = orders.stream().map(OrderDTOMapper::toDTO).toList();
+        List<OrderDTO> dtos = orders.stream().map(this::summary).toList();
         return APIResponse.success(dtos, "Orders retrieved successfully");
     }
 
@@ -75,7 +87,7 @@ public class OrderController {
     @RequirePermission("order.read")
     public ResponseEntity<APIResponse<List<OrderDTO>>> getOrdersByCustomer(@PathVariable Long customerId) {
         List<Order> orders = orderService.getOrdersByCustomerId(customerId);
-        List<OrderDTO> dtos = orders.stream().map(OrderDTOMapper::toDTO).toList();
+        List<OrderDTO> dtos = orders.stream().map(this::summary).toList();
         return APIResponse.success(dtos, "Orders retrieved successfully");
     }
 
@@ -89,7 +101,7 @@ public class OrderController {
     public ResponseEntity<APIResponse<OrderDTO>> getOrder(@PathVariable Long id) {
         Order order = orderService.getOrder(id);
         if (order != null) {
-            return APIResponse.success(OrderDTOMapper.toDTO(order, storeService, customerService, customerDTOMapper), "Order successfully retrieved");
+            return APIResponse.success(withBilling(order, OrderDTOMapper.toDTO(order, storeService, security.hasPermission("store.read"))), "Order successfully retrieved");
         }
         return APIResponse.success(null, "Order not found");
     }
@@ -104,7 +116,7 @@ public class OrderController {
         order.setOrderDate(LocalDateTime.now());
         order.setStatus("CREATED");
         Order saved = orderService.placeOrder(order);
-        return APIResponse.success(OrderDTOMapper.toDTO(saved), "Order placed successfully");
+        return APIResponse.success(summary(saved), "Order placed successfully");
     }
 
     @PostMapping("/{id}/cash-receipt")
@@ -112,7 +124,7 @@ public class OrderController {
     public ResponseEntity<APIResponse<OrderDTO>> recordCashReceipt(
             @PathVariable Long id, @Valid @RequestBody CashReceiptRequest request) {
         Order order = orderService.recordCashReceipt(id, request.amountReceivedMinor());
-        return APIResponse.success(OrderDTOMapper.toDTO(order), "Cash receipt recorded");
+        return APIResponse.success(summary(order), "Cash receipt recorded");
     }
 
     /**
@@ -124,7 +136,7 @@ public class OrderController {
         Order updatedOrder = OrderDTOMapper.fromDTO(dto);
         Order saved = orderService.updateOrder(id, updatedOrder);
         if (saved != null) {
-            return APIResponse.success(OrderDTOMapper.toDTO(saved), "Order updated successfully");
+            return APIResponse.success(summary(saved), "Order updated successfully");
         }
         return APIResponse.success(null, "Order not found");
     }
@@ -164,7 +176,7 @@ public class OrderController {
             if (saved == null) {
                 return APIResponse.success(null, "Order not found");
             }
-            return APIResponse.success(OrderDTOMapper.toDTO(saved), "Order status updated to " + saved.getStatus());
+            return APIResponse.success(summary(saved), "Order status updated to " + saved.getStatus());
         } catch (IllegalArgumentException e) {
             return APIResponse.badRequest(e.getMessage());
         } catch (IllegalStateException e) {

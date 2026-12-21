@@ -76,7 +76,20 @@ jobs:
           name: jacoco-exec-unit
           path: target/
 
+      - name: Bootstrap MySQL schema
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          docker exec -i "$MYSQL_CONTAINER" sh -c '
+            export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
+            exec mysql --protocol=TCP --host=127.0.0.1 --user=root --database="$MYSQL_DATABASE"
+          ' < db/bootstrap/mysql8-core-schema.sql
+
       - name: Thorough security ITs + coverage gate
+        env:
+          THOROUGH_DB_URL: jdbc:mysql://127.0.0.1:3306/clapp
+          THOROUGH_DB_PASSWORD: admin123
+          SPRING_FLYWAY_BASELINE_ON_MIGRATE: 'true'
         run: >
           ./mvnw -B test
           -Pthorough

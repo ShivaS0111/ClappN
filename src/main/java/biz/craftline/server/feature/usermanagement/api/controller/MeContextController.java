@@ -6,6 +6,10 @@ import biz.craftline.server.feature.usermanagement.api.dto.MeContextResponse;
 import biz.craftline.server.util.APIResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import java.util.List;
+import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,7 +22,26 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/me")
 @Slf4j
+@RequiredArgsConstructor
 public class MeContextController {
+    private final NamedParameterJdbcTemplate jdbc;
+
+    private List<Long> inactiveIds(String query, List<Long> ids, boolean unrestricted) {
+        if (unrestricted) return jdbc.queryForList(query, Map.of(), Long.class);
+        if (ids == null || ids.isEmpty()) return List.of();
+        return jdbc.queryForList(query + " AND target.id IN (:ids)", Map.of("ids", ids), Long.class);
+    }
+
+    private String employeeStatus(UserScopeContext scope) {
+        if (scope.isUnrestricted() || (scope.getAccessibleBusinessIds() != null
+                && !scope.getAccessibleBusinessIds().isEmpty())) return null;
+        return jdbc.queryForObject("""
+                SELECT CASE WHEN COUNT(*) = 0 THEN NULL
+                    WHEN SUM(status = 'SUSPENDED') > 0 THEN 'SUSPENDED'
+                    ELSE 'INACTIVE' END FROM membership WHERE user_id = :id
+                """, Map.of("id", scope.getUserId()), String.class);
+    }
+
 
     @GetMapping("/context")
     @Operation(summary = "Get current user scope context for this request")
@@ -39,6 +62,13 @@ public class MeContextController {
                 .activeStoreId(scope.getActiveStoreId())
                 .activeBusinessId(scope.getActiveBusinessId())
                 .unrestricted(scope.isUnrestricted())
+                .inactiveBusinessIds(inactiveIds("SELECT target.id FROM business target WHERE target.status <> 1",
+                        scope.getAccessibleBusinessIds(), scope.isUnrestricted()))
+                .inactiveStoreIds(inactiveIds("""
+                        SELECT target.id FROM store target LEFT JOIN business b ON b.id = target.business_id
+                        WHERE (target.status <> 1 OR b.status <> 1 OR b.id IS NULL)
+                        """, scope.getAccessibleStoreIds(), scope.isUnrestricted()))
+                .employeeStatus(employeeStatus(scope))
                 .build();
         
         log.trace("[6-MeContextController] RETURN: Success");

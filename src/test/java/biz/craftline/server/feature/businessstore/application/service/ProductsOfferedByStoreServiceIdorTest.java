@@ -1,8 +1,8 @@
 package biz.craftline.server.feature.businessstore.application.service;
 
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.feature.inventorymanagement.infra.repository.ProductLotRepository;
 import biz.craftline.server.feature.businessstore.domain.model.StoreOfferedProduct;
-import biz.craftline.server.feature.businessstore.domain.service.StoreItemPriceService;
 import biz.craftline.server.feature.businessstore.domain.service.StoreService;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedProductEntity;
 import biz.craftline.server.feature.businessstore.infra.mapper.StoreProductEntityMapper;
@@ -27,10 +27,11 @@ class ProductsOfferedByStoreServiceIdorTest {
     @Mock private StoreProductEntityMapper mapper;
     @Mock private ProductsOfferedByStoreRepository productsOfferedByStoreRepository;
     @Mock private BusinessProductJpaRepository businessProductJpaRepository;
-    @Mock private StoreItemPriceService storeItemPriceService;
+    @Mock private ProductSellingPriceResolver productSellingPriceResolver;
     @Mock private StoreService storeService;
     @Mock private UserService userService;
     @Mock private SecurityContextService securityContextService;
+    @Mock private ProductLotRepository lotRepository;
     @Mock private StoreOfferingAssignSupport assignSupport;
 
     @InjectMocks
@@ -67,7 +68,7 @@ class ProductsOfferedByStoreServiceIdorTest {
     void deleteStoreProductById_deniesForeignStore() {
         StoreOfferedProductEntity entity = StoreOfferedProductEntity.builder()
                 .id(7L).storeId(50L).build();
-        when(productsOfferedByStoreRepository.findById(7L)).thenReturn(Optional.of(entity));
+        when(productsOfferedByStoreRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(entity));
         doThrow(new AccessDeniedException("denied"))
                 .when(securityContextService).validateStoreAccess(50L);
 

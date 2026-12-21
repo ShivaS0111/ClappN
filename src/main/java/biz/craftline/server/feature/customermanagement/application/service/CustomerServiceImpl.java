@@ -7,11 +7,14 @@ import biz.craftline.server.feature.customermanagement.infra.entity.CustomerEnti
 import biz.craftline.server.feature.customermanagement.infra.mapper.CustomerEntityMapper;
 import biz.craftline.server.feature.customermanagement.infra.repository.CustomerRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -81,6 +84,18 @@ public class CustomerServiceImpl implements CustomerService {
         return repository.findByStoreId(storeId).stream()
                 .map(mapper::toDomain)
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<Customer> searchForCheckout(Long storeId, String query) {
+        securityContextService.validateStoreAccess(storeId);
+        String term = query.strip();
+        String phone = term.matches("[0-9+().\\s-]+") ? term.replaceAll("[^0-9]", "") : "";
+        if (term.length() < 2 || term.length() > 255 || (!phone.isEmpty() && phone.length() < 2)) {
+            return List.of();
+        }
+        return repository.searchForCheckout(storeId, term.toLowerCase(Locale.ROOT), phone, PageRequest.of(0, 10))
+                .stream().map(mapper::toDomain).toList();
     }
     
     @Override
@@ -168,7 +183,7 @@ public class CustomerServiceImpl implements CustomerService {
                         "Customer has no store/business scope");
             }
             entity.setTotalOrders(entity.getTotalOrders() + 1);
-            entity.setTotalSpent(entity.getTotalSpent() + orderAmount);
+            entity.setTotalSpent(entity.getTotalSpent().add(BigDecimal.valueOf(orderAmount)));
             entity.setLastOrderDate(LocalDateTime.now());
             // Award loyalty points (1 point per dollar spent)
             entity.setLoyaltyPoints(entity.getLoyaltyPoints() + (int) orderAmount);

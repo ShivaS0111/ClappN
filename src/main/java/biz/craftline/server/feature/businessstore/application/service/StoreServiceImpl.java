@@ -136,8 +136,7 @@ public class StoreServiceImpl implements StoreService {
                 .map(User::getId)
                 .orElseThrow(() -> new RuntimeException("Authenticated user not found in database"));
 
-        StoreEntity entity = storeEntityMapper.toEntity(domain);
-        entity.setBusiness(owningBusiness);
+        StoreEntity entity = storeEntityMapper.toEntity(domain, owningBusiness);
         entity.setCreatedBy(loggedUserId);
         StoreEntity storeEntity = storeRepository.save(entity);
         return storeEntityMapper.toDomain(storeEntity);

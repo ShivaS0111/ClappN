@@ -19,11 +19,14 @@ public class UserScopeContext {
     private final List<String> roles;
     private final Set<String> permissions;
 
-    /** Full capability — null = unrestricted (SYSTEM_ADMIN). Used for access checks. */
+    /** Full capability — null = unrestricted (SYSTEM_ADMIN). Used for workspace selection. */
     private final List<Long> accessibleStoreIds;
 
-    /** Full capability — null = unrestricted (SYSTEM_ADMIN). Used for access checks. */
+    /** Full capability — null = unrestricted (SYSTEM_ADMIN). Used for workspace selection. */
     private final List<Long> accessibleBusinessIds;
+
+    @Builder.Default
+    private final Set<Long> businessWideStoreBusinessIds = Set.of();
 
     /**
      * Store IDs for list queries this request (active store / business narrowing applied).
@@ -37,6 +40,7 @@ public class UserScopeContext {
      */
     private final List<Long> effectiveBusinessIds;
 
+    private final List<Long> workspaceStoreIds;
     private final Long activeStoreId;
     private final Long activeBusinessId;
     private final boolean unrestricted;
@@ -60,13 +64,19 @@ public class UserScopeContext {
         if (storeId == null || unrestricted) {
             return true;
         }
-        return accessibleStoreIds != null && accessibleStoreIds.contains(storeId);
+        var stores = workspaceStoreIds != null ? workspaceStoreIds : accessibleStoreIds;
+        return stores != null && stores.contains(storeId);
     }
 
     public boolean canAccessBusiness(Long businessId) {
         if (businessId == null || unrestricted) {
             return true;
         }
-        return accessibleBusinessIds != null && accessibleBusinessIds.contains(businessId);
+        var businesses = effectiveBusinessIds != null ? effectiveBusinessIds : accessibleBusinessIds;
+        return businesses != null && businesses.contains(businessId);
+    }
+
+    public boolean canAccessBusinessWideStores(Long businessId) {
+        return unrestricted || (canAccessBusiness(businessId) && businessWideStoreBusinessIds.contains(businessId));
     }
 }

@@ -67,6 +67,13 @@ public class CustomerController {
                 .collect(Collectors.toList());
         return APIResponse.success(customers, "Customers retrieved successfully");
     }
+
+    @GetMapping("/store/{storeId}/search")
+    @RequirePermission("customer.read")
+    public ResponseEntity<APIResponse<List<CustomerDTO>>> searchForCheckout(@PathVariable Long storeId, @RequestParam String query) {
+        return APIResponse.success(customerService.searchForCheckout(storeId, query).stream().map(mapper::toDTO).toList(),
+                "Matching customers retrieved successfully");
+    }
     
     /**
      * List customers by business ID.

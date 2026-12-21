@@ -1,5 +1,7 @@
 package biz.craftline.server.feature.invoicemanagement.domain.model;
 
+import biz.craftline.server.feature.ordermanagement.domain.model.BillingCustomer;
+
 
 import biz.craftline.server.feature.invoicemanagement.application.enums.InvoiceStatus;
 import lombok.*;
@@ -15,7 +17,13 @@ public class Invoice {
     private Long id;
     private Long orderId;
     private Long storeId;
+
+    private BillingCustomer billingCustomer;
     private BigDecimal totalAmount;
+    private BigDecimal subtotal;
+    private BigDecimal discountAmount;
+    private BigDecimal gstAmount;
+    private BigDecimal gstExtra;
     private LocalDateTime invoiceDate;
     private InvoiceStatus status;
     private List<InvoiceItem> items;

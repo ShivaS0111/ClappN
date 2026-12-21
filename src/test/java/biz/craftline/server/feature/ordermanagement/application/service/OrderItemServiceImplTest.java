@@ -1,6 +1,7 @@
 package biz.craftline.server.feature.ordermanagement.application.service;
 
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
 import biz.craftline.server.feature.ordermanagement.domain.model.OrderItem;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderEntity;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderItemEntity;
@@ -21,6 +22,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class OrderItemServiceImplTest {
 
+    @Mock private StoreRepository stores;
     @Mock private OrderItemRepository repository;
     @Mock private SecurityContextService securityContextService;
     @InjectMocks private OrderItemServiceImpl service;
@@ -55,7 +57,18 @@ class OrderItemServiceImplTest {
     }
 
     @Test
+    void inactiveStoreBlocksLineChanges() {
+        when(repository.findById(1L)).thenReturn(Optional.of(itemEntity(1L, 1L)));
+        when(stores.lockSalesStatus(1L)).thenReturn(0);
+        assertThrows(IllegalStateException.class, () -> service.updateOrderItem(1L, new OrderItem()));
+        assertThrows(IllegalStateException.class, () -> service.deleteOrderItem(1L));
+        verify(repository, never()).save(any());
+        verify(repository, never()).deleteById(anyLong());
+    }
+
+    @Test
     void addUpdateDelete() {
+        when(stores.lockSalesStatus(1L)).thenReturn(1);
         OrderItem item = new OrderItem();
         item.setQuantity(2);
         item.setPrice(5.0);

@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Objects;
 
 @RequiredArgsConstructor
 @Service
@@ -53,7 +54,7 @@ public class ServicesOfferedByStoreServiceImpl implements ServicesOfferedByStore
     @Override
     @Transactional
     public void deleteStoreServiceById(Long id) {
-        findById(id);
+        securityContextService.requireOperationalStore(findById(id).getStoreId());
         servicesOfferedByStoreRepository.deleteById(id);
     }
 
@@ -62,14 +63,14 @@ public class ServicesOfferedByStoreServiceImpl implements ServicesOfferedByStore
         securityContextService.validateBusinessAccess(businessId);
         List<StoreOfferedServiceEntity> entities = servicesOfferedByStoreRepository
                 .findByBusinessId(businessId).orElse(List.of());
-        return Optional.of(entities.stream().map(mapper::toDomain).toList());
+        return Optional.of(findServicesLatestPrices(entities.stream().map(mapper::toDomain).toList()));
     }
 
     @Override
     public Optional<List<StoreOfferedService>> findServicesByStoreId(Long storeId) {
         securityContextService.validateStoreAccess(storeId);
         List<StoreOfferedServiceEntity> entities = servicesOfferedByStoreRepository.findByStoreId(storeId).orElse(List.of());
-        return Optional.of(entities.stream().map(mapper::toDomain).toList());
+        return Optional.of(findServicesLatestPrices(entities.stream().map(mapper::toDomain).toList()));
     }
 
     @Override
@@ -116,6 +117,7 @@ public class ServicesOfferedByStoreServiceImpl implements ServicesOfferedByStore
         StoreOfferedServiceEntity existing = servicesOfferedByStoreRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Store service not found with id: " + id));
         securityContextService.validateStoreAccess(existing.getStoreId());
+        securityContextService.requireOperationalStore(existing.getStoreId());
 
         domain.setId(id);
         if (domain.getStoreId() == null) {
@@ -161,6 +163,7 @@ public class ServicesOfferedByStoreServiceImpl implements ServicesOfferedByStore
 
         List<StoreOfferedService> created = new java.util.ArrayList<>();
         for (Long storeId : targets) {
+            securityContextService.requireOperationalStore(storeId);
             Store store = storeService.findById(storeId)
                     .orElseThrow(() -> new IllegalArgumentException("Store not found: " + storeId));
             Long storeBiz = store.getBusiness() != null ? store.getBusiness().getId() : null;
@@ -207,6 +210,7 @@ public class ServicesOfferedByStoreServiceImpl implements ServicesOfferedByStore
 
         int removed = 0;
         for (Long storeId : targets) {
+            securityContextService.requireOperationalStore(storeId);
             Store store = storeService.findById(storeId)
                     .orElseThrow(() -> new IllegalArgumentException("Store not found: " + storeId));
             Long storeBiz = store.getBusiness() != null ? store.getBusiness().getId() : null;
@@ -232,9 +236,7 @@ public class ServicesOfferedByStoreServiceImpl implements ServicesOfferedByStore
             storeItemPriceService.findByServiceId(s.getId()).ifPresent(s::setPrice);
         } catch (Exception ignore) {
         }
-        if (s.getPrice() == null) {
-            applyBusinessDefaultPrice(s);
-        }
+        applyBusinessDefaultPrices(List.of(s));
         return s;
     }
 
@@ -260,7 +262,7 @@ public class ServicesOfferedByStoreServiceImpl implements ServicesOfferedByStore
 
     private void applyBusinessDefaultPrices(List<StoreOfferedService> services) {
         List<Long> masterIds = services.stream()
-                .filter(s -> s.getPrice() == null && s.getBusinessServiceId() != null)
+                .filter(s -> s.getBusinessServiceId() != null)
                 .map(StoreOfferedService::getBusinessServiceId)
                 .distinct()
                 .toList();
@@ -270,23 +272,18 @@ public class ServicesOfferedByStoreServiceImpl implements ServicesOfferedByStore
         Map<Long, BusinessServiceEntity> masters = new HashMap<>();
         businessServicesJpaRepository.findAllById(masterIds).forEach(m -> masters.put(m.getId(), m));
         for (StoreOfferedService s : services) {
-            if (s.getPrice() != null || s.getBusinessServiceId() == null) {
-                continue;
-            }
             applyBusinessDefaultFromMaster(s, masters.get(s.getBusinessServiceId()));
         }
     }
 
-    private void applyBusinessDefaultPrice(StoreOfferedService s) {
-        if (s.getBusinessServiceId() == null) {
+    private void applyBusinessDefaultFromMaster(StoreOfferedService s, BusinessServiceEntity master) {
+        if (master == null) {
             return;
         }
-        businessServicesJpaRepository.findById(s.getBusinessServiceId())
-                .ifPresent(master -> applyBusinessDefaultFromMaster(s, master));
-    }
-
-    private void applyBusinessDefaultFromMaster(StoreOfferedService s, BusinessServiceEntity master) {
-        if (master == null || master.getAmount() == null) {
+        if (master.getBusinessId() == null || Objects.equals(master.getBusinessId(), s.getBusinessId())) {
+            s.setGstDefaults(master.getGstDefaults());
+        }
+        if (s.getPrice() != null || master.getAmount() == null) {
             return;
         }
         s.setPrice(StoreItemPrice.builder()
@@ -303,6 +300,7 @@ public class ServicesOfferedByStoreServiceImpl implements ServicesOfferedByStore
             throw new IllegalArgumentException("businessServiceId is required");
         }
 
+        securityContextService.requireOperationalStore(domain.getStoreId());
         Long businessId = assignSupport.resolveAndValidateStoreBusiness(
                 domain.getStoreId(), domain.getBusinessId());
         domain.setBusinessId(businessId);

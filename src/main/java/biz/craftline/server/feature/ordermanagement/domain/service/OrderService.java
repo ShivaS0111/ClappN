@@ -7,6 +7,7 @@ import java.util.List;
  * Service interface for managing Order entities in the order management feature.
  */
 public interface OrderService {
+    boolean isStoreActive(Long storeId);
     List<Order> getAllOrders();
     List<Order> getOrdersByStoreId(Long storeId);
     List<Order> getOrdersByCustomerId(Long customerId);

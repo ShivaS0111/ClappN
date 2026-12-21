@@ -1,6 +1,7 @@
 package biz.craftline.server.feature.employeemanagement.domain.model;
 
 import lombok.Data;
+import java.util.List;
 
 @Data
 public class Employee {
@@ -16,6 +17,10 @@ public class Employee {
     private Long userId;
     private Long roleId;
     private Long storeId;
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private List<Long> roleIds;
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private List<Long> storeIds;
     private Long businessId;
 
     private String email;

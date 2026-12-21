@@ -29,6 +29,7 @@ public class OrderItemEntity {
     private String itemName;
     @Column(name = "gst_percentage")
     private Double gstPercentage;
+    private String gstMode;
     @Column(name = "gst_amount")
     private Double gstAmount;
     @Column(name = "sgst_percentage")
@@ -37,6 +38,9 @@ public class OrderItemEntity {
     private Double cgstPercentage;
     @Column(name = "discount_amount")
     private Double discountAmount;
+
+    @jakarta.persistence.Column(name = "bill_discount_share", precision = 19, scale = 2)
+    private java.math.BigDecimal billDiscountShare;
     @Column(name = "discount_type")
     private String discountType;
 

@@ -3,6 +3,8 @@ package biz.craftline.server.feature.invoicemanagement.application.service;
 import biz.craftline.server.feature.invoicemanagement.application.enums.InvoiceStatus;
 import biz.craftline.server.feature.invoicemanagement.domain.model.Invoice;
 import biz.craftline.server.feature.invoicemanagement.domain.model.InvoiceItem;
+import com.lowagie.text.pdf.PdfReader;
+import com.lowagie.text.pdf.parser.PdfTextExtractor;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -40,5 +42,42 @@ class InvoicePdfServiceTest {
                 .status(InvoiceStatus.GENERATED).build();
         byte[] pdf = pdfService.generatePdf(invoice);
         assertTrue(pdf.length > 50);
+    }
+
+    @Test
+    void generatePdf_identifiesProductAndServiceWithSameOfferingId() throws Exception {
+        Invoice invoice = Invoice.builder()
+                .id(1L).orderId(10L).storeId(2L)
+                .subtotal(new BigDecimal("1748.00"))
+                .discountAmount(new BigDecimal("140.00"))
+                .gstAmount(new BigDecimal("246.53"))
+                .gstExtra(new BigDecimal("183.44"))
+                .totalAmount(new BigDecimal("1791.44"))
+                .items(List.of(
+                        InvoiceItem.builder().productId(1L).itemType(1L).itemName("Test product")
+                                .quantity(2).unitPrice(new BigDecimal("575.00"))
+                                .gstMode("EXTRA").gstRate(new BigDecimal("18.00"))
+                                .cgstRate(new BigDecimal("9.00")).sgstRate(new BigDecimal("9.00"))
+                                .gstAmount(new BigDecimal("183.44"))
+                                .discountAmount(new BigDecimal("115.00")).build(),
+                        InvoiceItem.builder().productId(1L).itemType(3L).itemName("Test service")
+                                .quantity(2).unitPrice(new BigDecimal("299.00"))
+                                .gstMode("INCLUDED").gstRate(new BigDecimal("12.00"))
+                                .gstAmount(new BigDecimal("63.09"))
+                                .discountAmount(BigDecimal.ZERO).build()))
+                .build();
+
+        PdfReader reader = new PdfReader(pdfService.generatePdf(invoice));
+        try {
+            String text = new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " ");
+            assertTrue(text.contains("Product #1 Test product"), text);
+            assertTrue(text.contains("Service #1 Test service"), text);
+            assertTrue(text.contains("Discounts: 140.00"), text);
+            assertTrue(text.contains("GST included: 63.09"), text);
+            assertTrue(text.contains("GST extra: 183.44"), text);
+            assertTrue(text.contains("Total: 1791.44"), text);
+        } finally {
+            reader.close();
+        }
     }
 }

@@ -54,19 +54,38 @@ public class StoreInventoryServiceImpl implements StoreInventoryService {
     @Transactional
     public StoreInventory addStock(Long storeId, Long productId, int quantity, String referenceType,
                                    String referenceId, String reason) {
+        return changeQuantity(storeId, productId, quantity, InventoryAction.IN, referenceType, referenceId, reason);
+    }
+
+    @Override
+    @Transactional
+    public StoreInventory adjustLotQuantity(Long storeId, Long productId, int quantityDelta,
+                                             String referenceType, String referenceId, String reason) {
+        return changeQuantity(storeId, productId, quantityDelta, InventoryAction.ADJUST, referenceType, referenceId, reason);
+    }
+
+    private StoreInventory changeQuantity(Long storeId, Long productId, int quantity,
+                                          InventoryAction action, String referenceType,
+                                          String referenceId, String reason) {
         securityContextService.validateStoreAccess(storeId);
+        securityContextService.requireOperationalStore(storeId);
         StoreInventoryEntity inv = storeInventoryRepository.findByStoreIdAndProductId(storeId, productId)
                 .orElseGet(() -> createInventory(storeId, productId));
 
 
-        inv.setTotalQuantity(inv.getTotalQuantity() + quantity);
-        inv.setAvailable(inv.getAvailable() + quantity);
+        int total = Math.addExact(inv.getTotalQuantity(), quantity);
+        int available = Math.addExact(inv.getAvailable(), quantity);
+        if (action == InventoryAction.ADJUST && (total < 0 || available < 0)) {
+            throw new IllegalArgumentException("Stock adjustment exceeds available inventory");
+        }
+        inv.setTotalQuantity(total);
+        inv.setAvailable(available);
 
         StoreInventoryEntity storeInventoryEntity = storeInventoryRepository.save(inv);
 
         inventoryTransactionRepository.save(StoreInventoryTransactionEntity.builder()
                 .inventory(storeInventoryEntity)
-                .action(InventoryAction.IN)
+                .action(action)
                 .quantityChange(quantity)
                 .referenceType(referenceType)
                 .referenceId(referenceId)
@@ -74,7 +93,7 @@ public class StoreInventoryServiceImpl implements StoreInventoryService {
                 .build());
 
 
-        return storeInventoryEntityMapper.toDomain( storeInventoryRepository.save(inv) );
+        return storeInventoryEntityMapper.toDomain(storeInventoryEntity);
     }
 
 
@@ -82,6 +101,7 @@ public class StoreInventoryServiceImpl implements StoreInventoryService {
     public StoreInventory adjustForSale(Long storeId, Long productId, int quantity, String referenceType,
                                         String referenceId, String reason) {
         securityContextService.validateStoreAccess(storeId);
+        securityContextService.requireOperationalStore(storeId);
         StoreInventoryEntity inv = storeInventoryRepository.findByStoreIdAndProductId(storeId, productId)
                 .orElseThrow(() -> new RuntimeException("Store inventory not found"));
 
@@ -110,6 +130,7 @@ public class StoreInventoryServiceImpl implements StoreInventoryService {
     @Transactional
     public StoreInventory adjustBlocked(Long storeId, Long productId, int blockedDelta, String reason) {
         securityContextService.validateStoreAccess(storeId);
+        if (blockedDelta > 0) securityContextService.requireOperationalStore(storeId);
         StoreInventoryEntity inv = storeInventoryRepository.findByStoreIdAndProductId(storeId, productId)
                 .orElseGet(() -> createInventory(storeId, productId));
 

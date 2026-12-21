@@ -4,6 +4,8 @@ import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.MembershipRoleDelegation;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
+import biz.craftline.server.feature.membership.api.dto.MembershipRequest;
+import biz.craftline.server.feature.membership.api.mapper.MembershipMapper;
 import biz.craftline.server.feature.membership.domain.model.Membership;
 import biz.craftline.server.feature.membership.infra.entity.MembershipEntity;
 import biz.craftline.server.feature.membership.infra.repository.MembershipRepository;
@@ -115,6 +117,29 @@ class MembershipServiceTest {
         assertEquals("SUSPENDED", result.getStatus());
         assertEquals(Set.of(9L), result.getRoleIds());
         assertEquals(Set.of(3L, 4L), result.getStoreIds());
+    }
+
+    @Test
+    void update_preservesOmittedAssignmentsAndClearsExplicitlyEmptyStores() {
+        MembershipEntity existing = entity(1L, 10L, 2L);
+        existing.getStoreScopes().addAll(Set.of(3L, 4L));
+        when(membershipRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(membershipRepository.save(any(MembershipEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        RoleEntity role = new RoleEntity();
+        role.setId(9L);
+        when(roleRepository.findById(9L)).thenReturn(Optional.of(role));
+        MembershipRequest rolesOnly = new MembershipRequest();
+        rolesOnly.setRoleIds(Set.of(9L));
+        Membership updated = membershipService.update(1L, MembershipMapper.toDomain(rolesOnly));
+        assertEquals(Set.of(9L), updated.getRoleIds());
+        assertEquals(Set.of(3L, 4L), updated.getStoreIds());
+
+        MembershipRequest storesOnly = new MembershipRequest();
+        storesOnly.setStoreIds(Set.of());
+        updated = membershipService.update(1L, MembershipMapper.toDomain(storesOnly));
+        assertEquals(Set.of(9L), updated.getRoleIds());
+        assertTrue(updated.getStoreIds().isEmpty());
     }
 
     @Test

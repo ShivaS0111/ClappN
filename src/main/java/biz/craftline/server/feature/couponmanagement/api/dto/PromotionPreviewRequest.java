@@ -11,6 +11,8 @@ public class PromotionPreviewRequest {
     private Long businessId;
     private Long userId;
     private String couponCode;
+    private String manualBillDiscountType;
+    private Double manualBillDiscountValue;
     private List<PreviewLine> items = new ArrayList<>();
 
     @Data
@@ -19,5 +21,11 @@ public class PromotionPreviewRequest {
         private Long itemId;
         private int quantity;
         private Double unitPrice;
+        private String gstMode;
+        private Double gstPercentage;
+        private Double cgstPercentage;
+        private Double sgstPercentage;
+        private String manualDiscountType;
+        private Double manualDiscountValue;
     }
 }

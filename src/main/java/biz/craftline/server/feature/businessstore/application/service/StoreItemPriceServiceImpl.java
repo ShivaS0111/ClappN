@@ -1,6 +1,7 @@
 package biz.craftline.server.feature.businessstore.application.service;
 
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.config.security.UserScopeContextHolder;
 import biz.craftline.server.enums.Item;
 import biz.craftline.server.feature.businessstore.domain.model.StoreItemPrice;
 import biz.craftline.server.feature.businessstore.domain.service.StoreItemPriceService;
@@ -16,6 +17,7 @@ import biz.craftline.server.feature.inventorymanagement.infra.repository.Product
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -23,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 @Service
@@ -49,6 +52,19 @@ public class StoreItemPriceServiceImpl implements StoreItemPriceService {
     }
 
     @Override
+    public List<StoreItemPrice> findAllByStoreProductId(Long productId) {
+        var offering = productsOfferedByStoreRepository.findById(productId)
+                .orElseThrow(() -> new EntityNotFoundException("Store offering not found: " + productId));
+        validateOfferingWorkspace(offering);
+        if (!securityContextService.hasPermission("store_product.read")) {
+            throw new AccessDeniedException("Store product read permission is required");
+        }
+        return productLotRepository.findByStoreIdAndProductId(offering.getStoreId(), productId).stream()
+                .flatMap(lot -> findAllByItemIdAndType(lot.getId(), Item.ProductLot.getType()).stream())
+                .toList();
+    }
+
+    @Override
     public Optional<StoreItemPrice> findByServiceId(Long serviceId) {
         assertCanAccessStoreService(serviceId);
         return findByItemIdAndType(serviceId, Item.SERVICE.getType());
@@ -57,7 +73,7 @@ public class StoreItemPriceServiceImpl implements StoreItemPriceService {
     @Override
     public Optional<StoreItemPrice> findByLotId(Long productLotId) {
         assertCanAccessLot(productLotId);
-        return findByItemIdAndType(productLotId, Item.ProductLot.getType());
+        return activeLotPrice(productLotId).map(mapper::toDomain);
     }
 
     @Override
@@ -72,18 +88,38 @@ public class StoreItemPriceServiceImpl implements StoreItemPriceService {
         if (itemPrice.getItemId() == null) {
             throw new IllegalArgumentException("itemId is required");
         }
-        assertCanAccessStoreService(itemPrice.getItemId());
+        securityContextService.requireOperationalStore(assertCanAccessStoreService(itemPrice.getItemId()));
         return updatePrice(itemPrice, Item.SERVICE.getType());
     }
 
     @Transactional
     @Override
-    public Optional<StoreItemPrice> updateLotPrice(StoreItemPrice itemPrice) {
-        if (itemPrice.getItemId() == null) {
-            throw new IllegalArgumentException("itemId is required");
+    @CacheEvict(value = "latestPriceCache", key = "'product_' + #itemPrice.itemId")
+    public Optional<StoreItemPrice> addLotPrice(StoreItemPrice itemPrice) {
+        validateLotPrice(itemPrice);
+        assertCanAccessLotForWrite(itemPrice.getItemId());
+        if (activeLotPrice(itemPrice.getItemId()).isPresent()) {
+            throw new IllegalStateException("A current lot price already exists");
         }
-        assertCanAccessLot(itemPrice.getItemId());
-        return updatePrice(itemPrice, Item.ProductLot.getType());
+        itemPrice.setItemType(Item.ProductLot.getType());
+        return Optional.of(mapper.toDomain(repository.save(mapper.toEntity(itemPrice))));
+    }
+
+    @Transactional
+    @Override
+    @CacheEvict(value = "latestPriceCache", key = "'product_' + #itemPrice.itemId")
+    public Optional<StoreItemPrice> updateLotPrice(StoreItemPrice itemPrice) {
+        validateLotPrice(itemPrice);
+        assertCanAccessLotForWrite(itemPrice.getItemId());
+        StoreItemPriceEntity existing = activeLotPrice(itemPrice.getItemId())
+                .orElseThrow(() -> new EntityNotFoundException("Current lot price not found"));
+        if (!Objects.equals(existing.getId(), itemPrice.getId())) {
+            throw new IllegalStateException("The current lot price has changed. Reload and try again.");
+        }
+        itemPrice.setItemType(Item.ProductLot.getType());
+        existing.setValidTo(LocalDateTime.now());
+        repository.save(existing);
+        return Optional.of(mapper.toDomain(repository.save(mapper.toEntity(itemPrice))));
     }
 
     @Override
@@ -97,10 +133,29 @@ public class StoreItemPriceServiceImpl implements StoreItemPriceService {
     }
 
     private Optional<StoreItemPrice> findByItemIdAndType(Long id, Long type) {
-        StoreItemPriceEntity storeItemPrice = repository.findByItemIdAndItemType(id, type).orElseThrow(() ->
+        StoreItemPriceEntity storeItemPrice = repository.findActivePrices(type, id, PageRequest.of(0, 1)).stream().findFirst().orElseThrow(() ->
                 new EntityNotFoundException((type.equals(Item.SERVICE.getType()) ? "Service" : (type.equals(Item.ProductLot.getType()) ? "Product Lot" : "")) +
                         "(" + id + ":" + type + ")" + " Price not configured yet"));
         return Optional.of(mapper.toDomain(storeItemPrice));
+    }
+
+    private Optional<StoreItemPriceEntity> activeLotPrice(Long lotId) {
+        return repository.findActivePrices(Item.ProductLot.getType(), lotId, PageRequest.of(0, 1))
+                .stream().findFirst();
+    }
+
+    private void validateLotPrice(StoreItemPrice price) {
+        if (price.getItemId() == null || price.getPrice() == null
+                || !Double.isFinite(price.getPrice()) || price.getPrice() < 0) {
+            throw new IllegalArgumentException("A lot and a non-negative price are required");
+        }
+    }
+
+    private void assertCanAccessLotForWrite(Long lotId) {
+        ProductLotEntity lot = productLotRepository.findByIdForUpdate(lotId)
+                .orElseThrow(() -> new EntityNotFoundException("Product lot not found: " + lotId));
+        validateLotLink(lot);
+        securityContextService.requireOperationalStore(lot.getStoreId());
     }
 
     private List<StoreItemPrice> findAllByItemIdAndType(Long serviceId, Long type) {
@@ -131,10 +186,15 @@ public class StoreItemPriceServiceImpl implements StoreItemPriceService {
         if (itemId == null || itemType == null) {
             throw new AccessDeniedException("Price item identity is required");
         }
-        if (Item.ProductLot.getType().equals(itemType) || Item.PRODUCT.getType().equals(itemType)) {
-            assertCanAccessProductPriceItem(itemId);
+        if (Item.ProductLot.getType().equals(itemType)) {
+            assertCanAccessLotForWrite(itemId);
+        } else if (Item.PRODUCT.getType().equals(itemType)) {
+            var product = productsOfferedByStoreRepository.findById(itemId)
+                    .orElseThrow(() -> new EntityNotFoundException("Store offering not found: " + itemId));
+            validateOfferingWorkspace(product);
+            securityContextService.requireOperationalStore(product.getStoreId());
         } else if (Item.SERVICE.getType().equals(itemType)) {
-            assertCanAccessStoreService(itemId);
+            securityContextService.requireOperationalStore(assertCanAccessStoreService(itemId));
         } else {
             if (!securityContextService.isSystemAdmin()) {
                 throw new AccessDeniedException("Unsupported price item type for scoped access: " + itemType);
@@ -143,30 +203,44 @@ public class StoreItemPriceServiceImpl implements StoreItemPriceService {
     }
 
     private void assertCanAccessLot(Long lotId) {
-        assertCanAccessProductPriceItem(lotId);
+        var lot = productLotRepository.findById(lotId)
+                .orElseThrow(() -> new EntityNotFoundException("Product lot not found: " + lotId));
+        validateLotLink(lot);
     }
 
-    /**
-     * Price item ids in this codebase may refer to a ProductLot OR a StoreOfferedProduct.
-     * Resolve store ownership from whichever entity exists.
-     */
-    private void assertCanAccessProductPriceItem(Long itemId) {
-        Optional<ProductLotEntity> lot = productLotRepository.findById(itemId);
-        if (lot.isPresent()) {
-            securityContextService.validateStoreAccess(lot.get().getStoreId());
-            return;
+    private void validateLotLink(ProductLotEntity lot) {
+        validateWorkspaceStore(lot.getStoreId());
+        var offering = Optional.ofNullable(lot.getProductId()).flatMap(productsOfferedByStoreRepository::findById)
+                .orElseThrow(() -> new EntityNotFoundException("Lot has no existing store offering"));
+        if (!Objects.equals(offering.getStoreId(), lot.getStoreId())) {
+            throw new IllegalStateException("Lot store does not match its store offering");
         }
-        Optional<StoreOfferedProductEntity> product = productsOfferedByStoreRepository.findById(itemId);
-        if (product.isPresent()) {
-            securityContextService.validateStoreAccess(product.get().getStoreId());
-            return;
-        }
-        throw new EntityNotFoundException("Priced product/lot not found: " + itemId);
+        validateOfferingWorkspace(offering);
     }
 
-    private void assertCanAccessStoreService(Long storeServiceId) {
+    private void validateOfferingWorkspace(StoreOfferedProductEntity offering) {
+        validateWorkspaceStore(offering.getStoreId());
+        if (UserScopeContextHolder.isPresent()) {
+            var scope = UserScopeContextHolder.require();
+            if ((scope.getActiveStoreId() != null && !scope.getActiveStoreId().equals(offering.getStoreId()))
+                    || (scope.getActiveBusinessId() != null && !scope.getActiveBusinessId().equals(offering.getBusinessId()))) {
+                throw new AccessDeniedException("Price item is outside the selected workspace");
+            }
+        }
+    }
+
+    private void validateWorkspaceStore(Long storeId) {
+        securityContextService.validateStoreAccess(storeId);
+        var allowed = securityContextService.getAccessibleStoreIds();
+        if (storeId == null || (allowed != null && !allowed.contains(storeId))) {
+            throw new AccessDeniedException("Price item is outside the selected workspace");
+        }
+    }
+
+    private Long assertCanAccessStoreService(Long storeServiceId) {
         StoreOfferedServiceEntity service = servicesOfferedByStoreRepository.findById(storeServiceId)
                 .orElseThrow(() -> new EntityNotFoundException("Store service not found: " + storeServiceId));
         securityContextService.validateStoreAccess(service.getStoreId());
+        return service.getStoreId();
     }
 }

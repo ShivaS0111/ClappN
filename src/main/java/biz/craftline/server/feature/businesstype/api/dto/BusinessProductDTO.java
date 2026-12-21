@@ -1,5 +1,7 @@
 package biz.craftline.server.feature.businesstype.api.dto;
 
+import biz.craftline.server.feature.businesstype.domain.model.GstDefaults;
+
 
 import biz.craftline.server.feature.businesstype.domain.model.Brand;
 import biz.craftline.server.feature.businesstype.domain.model.Category;
@@ -32,6 +34,8 @@ public class BusinessProductDTO {
 
     /** Optional business default price; omit/null if unset. Store may override. */
     private Float amount;
+
+    private GstDefaults gstDefaults;
 
     private Long currency;
 

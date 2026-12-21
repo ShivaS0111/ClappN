@@ -1,13 +1,11 @@
 package biz.craftline.server.feature.ordermanagement.application.service;
 
-import biz.craftline.server.enums.Item;
-import biz.craftline.server.feature.businessstore.infra.entity.StoreItemPriceEntity;
+import biz.craftline.server.feature.businessstore.application.service.ProductSellingPriceResolver;
+import biz.craftline.server.feature.businessstore.domain.model.StoreItemPrice;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedProductEntity;
 import biz.craftline.server.feature.businessstore.infra.repository.ProductsOfferedByStoreRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.ServicesOfferedByStoreRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreItemPriceHandleRepository;
-import biz.craftline.server.feature.businesstype.infra.entity.BusinessProductEntity;
-import biz.craftline.server.feature.businesstype.infra.repository.BusinessProductJpaRepository;
 import biz.craftline.server.feature.businesstype.infra.repository.BusinessServicesJpaRepository;
 import biz.craftline.server.feature.ordermanagement.domain.model.OrderItem;
 import org.junit.jupiter.api.Test;
@@ -15,9 +13,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.Pageable;
-
-import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -29,14 +24,14 @@ class OrderCatalogPriceResolverTest {
 
     @Mock ProductsOfferedByStoreRepository productsOfferedByStoreRepository;
     @Mock ServicesOfferedByStoreRepository servicesOfferedByStoreRepository;
-    @Mock BusinessProductJpaRepository businessProductJpaRepository;
     @Mock BusinessServicesJpaRepository businessServicesJpaRepository;
     @Mock StoreItemPriceHandleRepository storeItemPriceHandleRepository;
+    @Mock ProductSellingPriceResolver productSellingPriceResolver;
 
     @InjectMocks OrderCatalogPriceResolver resolver;
 
     @Test
-    void storeOverrideWinsOverBusinessDefault() {
+    void resolvesLegacyBusinessProductIdToOfferingBeforePricing() {
         StoreOfferedProductEntity offering = new StoreOfferedProductEntity();
         offering.setId(50L);
         offering.setStoreId(1L);
@@ -44,13 +39,8 @@ class OrderCatalogPriceResolverTest {
         when(productsOfferedByStoreRepository.findByStoreIdAndBusinessProductId(1L, 10L))
                 .thenReturn(Optional.of(offering));
 
-        StoreItemPriceEntity price = StoreItemPriceEntity.builder()
-                .itemId(50L)
-                .itemType(Item.ProductLot.getType())
-                .price(180.0)
-                .build();
-        when(storeItemPriceHandleRepository.findActivePrices(eq(Item.ProductLot.getType()), eq(50L), any(Pageable.class)))
-                .thenReturn(List.of(price));
+        when(productSellingPriceResolver.resolveForCheckout(1L, 50L, 10L))
+                .thenReturn(Optional.of(StoreItemPrice.builder().itemId(81L).price(180.0).build()));
 
         OrderItem item = OrderItem.builder().itemType(1L).itemIId(10L).build();
         Optional<Double> resolved = resolver.resolveUnitPrice(1L, item);
@@ -58,22 +48,17 @@ class OrderCatalogPriceResolverTest {
     }
 
     @Test
-    void fallsBackToBusinessDefault() {
+    void offeringIdTakesPrecedenceOverMasterId() {
         StoreOfferedProductEntity offering = new StoreOfferedProductEntity();
         offering.setId(50L);
         offering.setStoreId(1L);
         offering.setBusinessProductId(10L);
-        when(productsOfferedByStoreRepository.findByStoreIdAndBusinessProductId(1L, 10L))
+        when(productsOfferedByStoreRepository.findById(50L))
                 .thenReturn(Optional.of(offering));
-        when(storeItemPriceHandleRepository.findActivePrices(anyLong(), eq(50L), any(Pageable.class)))
-                .thenReturn(List.of());
+        when(productSellingPriceResolver.resolveForCheckout(1L, 50L, 10L))
+                .thenReturn(Optional.of(StoreItemPrice.builder().price(200.0).build()));
 
-        BusinessProductEntity master = new BusinessProductEntity();
-        master.setId(10L);
-        master.setAmount(200f);
-        when(businessProductJpaRepository.findById(10L)).thenReturn(Optional.of(master));
-
-        OrderItem item = OrderItem.builder().itemType(1L).itemIId(10L).build();
+        OrderItem item = OrderItem.builder().itemType(1L).itemIId(50L).build();
         assertEquals(Optional.of(200.0), resolver.resolveUnitPrice(1L, item));
     }
 
@@ -82,7 +67,6 @@ class OrderCatalogPriceResolverTest {
         when(productsOfferedByStoreRepository.findByStoreIdAndBusinessProductId(1L, 10L))
                 .thenReturn(Optional.empty());
         when(productsOfferedByStoreRepository.findById(10L)).thenReturn(Optional.empty());
-        when(businessProductJpaRepository.findById(10L)).thenReturn(Optional.empty());
 
         OrderItem item = OrderItem.builder().itemType(1L).itemIId(10L).build();
         assertTrue(resolver.resolveUnitPrice(1L, item).isEmpty());

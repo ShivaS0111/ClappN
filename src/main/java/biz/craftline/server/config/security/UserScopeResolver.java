@@ -23,7 +23,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
+
 
 /**
  * Loads permissions and store/business scope from Membership (+ platform User roles).
@@ -74,7 +74,8 @@ public class UserScopeResolver {
         Long workspaceBusinessId = resolveWorkspaceBusiness(activeStoreId, activeBusinessId);
 
         // A store-only selection also narrows the membership permissions to its owning business.
-        List<MembershipEntity> roleMemberships = memberships;
+        boolean needsSelection = !unrestricted && workspaceBusinessId == null && memberships.size() > 1;
+        List<MembershipEntity> roleMemberships = needsSelection ? List.of() : memberships;
         if (!unrestricted && workspaceBusinessId != null) {
             roleMemberships = memberships.stream()
                     .filter(m -> Objects.equals(m.getBusinessId(), workspaceBusinessId))
@@ -103,10 +104,15 @@ public class UserScopeResolver {
             }
         }
 
-        Set<String> permissions = buildPermissions(user, roleMemberships);
+        Set<String> permissions = needsSelection ? Set.of() : buildPermissions(user, roleMemberships);
+        if (needsSelection) {
+            roleNames.clear();
+        }
 
         List<Long> accessibleStoreIds;
         List<Long> accessibleBusinessIds;
+        List<Long> workspaceStores = null;
+        Set<Long> businessWideStoreBusinessIds = new HashSet<>();
 
         if (unrestricted) {
             accessibleStoreIds = null;
@@ -118,39 +124,33 @@ public class UserScopeResolver {
                     .distinct()
                     .toList();
 
-            Set<Long> storeIds = new HashSet<>();
-            for (MembershipEntity m : memberships) {
-                Set<Long> scopes = m.getStoreScopes() != null ? m.getStoreScopes() : Set.of();
-                if (!scopes.isEmpty()) {
-                    storeIds.addAll(scopes);
-                } else if (isBusinessLevel(m)) {
-                    storeIds.addAll(
-                            storeRepository.findByBusinessId(m.getBusinessId()).stream()
-                                    .map(StoreEntity::getId)
-                                    .toList()
-                    );
+            // Discover all valid assignments, but authorize only stores belonging
+            // to the membership supplying this request's permissions.
+            Set<Long> storeIds = new java.util.LinkedHashSet<>();
+            workspaceStores = List.of();
+            for (MembershipEntity membership : memberships) {
+                Long businessId = membership.getBusinessId();
+                if (membership.getStoreScopes().isEmpty() && isBusinessLevel(membership)) {
+                    businessWideStoreBusinessIds.add(businessId);
+                }
+                List<Long> assigned = storeRepository.findStoreIdsByBusiness(businessId).stream()
+                        .filter(id -> grantsStore(membership, id)).toList();
+                storeIds.addAll(assigned);
+                if (roleMemberships.contains(membership)) {
+                    workspaceStores = assigned;
                 }
             }
-            accessibleStoreIds = storeIds.stream().distinct().toList();
+            accessibleStoreIds = List.copyOf(storeIds);
         }
 
-        List<Long> effectiveStoreIds = accessibleStoreIds;
+        List<Long> effectiveStoreIds = workspaceStores;
         List<Long> effectiveBusinessIds = accessibleBusinessIds;
-
-        if (!unrestricted) {
+        if (needsSelection) {
+            effectiveBusinessIds = List.of();
+        } else if (!unrestricted && workspaceBusinessId != null) {
+            effectiveBusinessIds = List.of(workspaceBusinessId);
             if (activeStoreId != null) {
                 effectiveStoreIds = List.of(activeStoreId);
-            } else if (workspaceBusinessId != null) {
-                Set<Long> storesInBusiness = storeRepository.findByBusinessId(workspaceBusinessId).stream()
-                        .map(StoreEntity::getId)
-                        .collect(Collectors.toSet());
-                effectiveStoreIds = accessibleStoreIds.stream()
-                        .filter(storesInBusiness::contains)
-                        .toList();
-            }
-
-            if (workspaceBusinessId != null) {
-                effectiveBusinessIds = List.of(workspaceBusinessId);
             }
         }
 
@@ -164,6 +164,8 @@ public class UserScopeResolver {
                 .permissions(permissions)
                 .accessibleStoreIds(accessibleStoreIds)
                 .accessibleBusinessIds(accessibleBusinessIds)
+                .businessWideStoreBusinessIds(businessWideStoreBusinessIds)
+                .workspaceStoreIds(workspaceStores)
                 .effectiveStoreIds(effectiveStoreIds)
                 .effectiveBusinessIds(effectiveBusinessIds)
                 .activeStoreId(activeStoreId)
@@ -218,6 +220,16 @@ public class UserScopeResolver {
                     .map(PermissionEntity::getName)
                     .filter(Objects::nonNull)
                     .forEach(permissions::add);
+        }
+
+        if (!memberships.isEmpty()) {
+            for (MembershipEntity membership : memberships) {
+                membership.getAllowedPermissions().stream().map(PermissionEntity::getName).forEach(permissions::add);
+            }
+            for (MembershipEntity membership : memberships) {
+                membership.getDeniedPermissions().stream().map(PermissionEntity::getName).forEach(permissions::remove);
+            }
+            return permissions;
         }
 
         List<UserAllowedPermissionEntity> allowed = allowedPermissionRepository.findByUserId(user.getId());

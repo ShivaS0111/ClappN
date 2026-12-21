@@ -24,6 +24,7 @@ import static org.mockito.Mockito.*;
 class EmployeeControllerTest {
 
     @Mock private EmployeeService employeeService;
+    @Mock private biz.craftline.server.config.security.SecurityContextService securityContextService;
     @Mock private UserService userService;
     @Mock private MailService mailService;
 
@@ -34,6 +35,7 @@ class EmployeeControllerTest {
         MockitoAnnotations.openMocks(this);
         controller = new EmployeeController();
         ReflectionTestUtils.setField(controller, "employeeService", employeeService);
+        ReflectionTestUtils.setField(controller, "securityContextService", securityContextService);
         ReflectionTestUtils.setField(controller, "userService", userService);
         ReflectionTestUtils.setField(controller, "mailService", mailService);
     }

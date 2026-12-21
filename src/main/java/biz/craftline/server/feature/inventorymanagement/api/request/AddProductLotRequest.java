@@ -18,6 +18,7 @@ public class AddProductLotRequest {
     private int sold;         // Permanently sold
 
     private double unitPrice;
+    private Double sellingPrice;
 
     private Long currency;
 

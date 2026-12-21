@@ -1,6 +1,9 @@
 package biz.craftline.server.feature.couponmanagement.api.controller;
 
 import biz.craftline.server.config.security.RequirePermission;
+import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.config.security.BusinessActionAuthorization;
+import biz.craftline.server.feature.ordermanagement.application.service.ManualCheckoutDiscounts;
 import biz.craftline.server.feature.couponmanagement.api.dto.PromotionPreviewRequest;
 import biz.craftline.server.feature.couponmanagement.api.dto.PromotionPreviewResponse;
 import biz.craftline.server.feature.couponmanagement.api.dto.PromotionRequest;
@@ -12,6 +15,7 @@ import biz.craftline.server.feature.couponmanagement.application.service.Promoti
 import biz.craftline.server.feature.couponmanagement.domain.model.Promotion;
 import biz.craftline.server.feature.couponmanagement.domain.service.PromotionService;
 import biz.craftline.server.util.APIResponse;
+import biz.craftline.server.feature.ordermanagement.application.service.CheckoutGst;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -28,6 +32,8 @@ import java.util.List;
 public class PromotionController {
 
     private final PromotionService promotionService;
+    private final BusinessActionAuthorization businessAuthorization;
+    private final SecurityContextService securityContextService;
 
     @GetMapping("/business/{businessId}")
     @RequirePermission("coupon.read")
@@ -105,7 +111,6 @@ public class PromotionController {
     }
 
     @PostMapping("/preview")
-    @RequirePermission("coupon.read")
     public ResponseEntity<APIResponse<PromotionPreviewResponse>> preview(@RequestBody PromotionPreviewRequest request) {
         try {
             if (request.getStoreId() == null) {
@@ -116,26 +121,41 @@ public class PromotionController {
             }
             List<PromotionOrderContext.Line> lines = new ArrayList<>();
             for (PromotionPreviewRequest.PreviewLine item : request.getItems()) {
-                if (item.getUnitPrice() == null || item.getQuantity() <= 0) {
-                    return APIResponse.badRequest("each item needs unitPrice and positive quantity");
+                if (item.getItemId() == null || item.getQuantity() <= 0) {
+                    return APIResponse.badRequest("each item needs an itemId and positive quantity");
                 }
                 lines.add(PromotionOrderContext.Line.builder()
                         .itemType(item.getItemType())
                         .itemId(item.getItemId())
                         .quantity(item.getQuantity())
-                        .unitPrice(BigDecimal.valueOf(item.getUnitPrice()))
                         .discountAmount(BigDecimal.ZERO)
                         .build());
             }
             PromotionOrderContext ctx = PromotionOrderContext.builder()
                     .storeId(request.getStoreId())
-                    .businessId(request.getBusinessId())
-                    .userId(request.getUserId())
                     .couponCode(request.getCouponCode())
                     .lines(lines)
                     .build();
+            var manualLineClaims = request.getItems().stream()
+                    .map(item -> new ManualCheckoutDiscounts.Claim(item.getManualDiscountType(), item.getManualDiscountValue()))
+                    .toList();
+            var manualBillClaim = new ManualCheckoutDiscounts.Claim(request.getManualBillDiscountType(),
+                    request.getManualBillDiscountValue());
+            boolean hasManual = ManualCheckoutDiscounts.supplied(manualLineClaims, manualBillClaim);
+            if (hasManual) {
+                securityContextService.validateStoreAccess(request.getStoreId());
+                Long targetBusinessId = promotionService.resolveBusinessId(request.getStoreId());
+                businessAuthorization.requireAny(targetBusinessId, "order.create", "coupon.read");
+                businessAuthorization.require(targetBusinessId, ManualCheckoutDiscounts.PERMISSION);
+            }
             PromotionApplyResult result = promotionService.preview(ctx);
-            return APIResponse.ok(toPreviewResponse(result, lines));
+            ManualCheckoutDiscounts.Result manual = null;
+            if (hasManual) {
+                var gross = lines.stream().map(line ->
+                        line.getUnitPrice().multiply(BigDecimal.valueOf(line.getQuantity()))).toList();
+                manual = ManualCheckoutDiscounts.calculate(gross, result, manualLineClaims, manualBillClaim);
+            }
+            return APIResponse.ok(toPreviewResponse(result, lines, request.getItems(), manual, manualBillClaim));
         } catch (IllegalArgumentException e) {
             return APIResponse.badRequest(e.getMessage());
         }
@@ -152,22 +172,42 @@ public class PromotionController {
     }
 
     private static PromotionPreviewResponse toPreviewResponse(
-            PromotionApplyResult result, List<PromotionOrderContext.Line> lines) {
+            PromotionApplyResult result, List<PromotionOrderContext.Line> lines,
+            List<PromotionPreviewRequest.PreviewLine> inputs, ManualCheckoutDiscounts.Result manual,
+            ManualCheckoutDiscounts.Claim manualBillClaim) {
+        var gstLines = new ArrayList<CheckoutGst.Line>();
+        var discounts = new ArrayList<BigDecimal>();
+        for (int i = 0; i < lines.size(); i++) {
+            var line = lines.get(i);
+            var input = inputs.get(i);
+            gstLines.add(new CheckoutGst.Line((line.getUnitPrice() == null ? BigDecimal.ZERO : line.getUnitPrice()).multiply(BigDecimal.valueOf(line.getQuantity())),
+                    input.getGstPercentage(), input.getGstMode(), input.getCgstPercentage(), input.getSgstPercentage()));
+            discounts.add(result.getLineDiscounts() != null && i < result.getLineDiscounts().size() ? result.getLineDiscounts().get(i) : BigDecimal.ZERO);
+        }
+        var gst = manual == null
+                ? CheckoutGst.calculate(gstLines, discounts, result.getBillDiscount())
+                : ManualCheckoutDiscounts.calculateGst(gstLines, manual);
         PromotionPreviewResponse resp = new PromotionPreviewResponse();
-        resp.setSubtotal(result.getSubtotal());
-        resp.setTotalDiscount(result.getTotalDiscount());
-        resp.setBillDiscount(result.getBillDiscount());
-        resp.setBillDiscountType(result.getBillDiscountType());
+        resp.setSubtotal(manual == null ? result.getSubtotal() : manual.subtotal());
+        resp.setTotalDiscount(manual == null ? result.getTotalDiscount() : manual.totalDiscount());
+        resp.setBillDiscount(manual == null ? result.getBillDiscount() : manual.billDiscount());
+        resp.setBillDiscountType(manual != null && manual.manualBill().signum() > 0
+                ? manualBillClaim.snapshotType() : result.getBillDiscountType());
+        if (manual != null) resp.setManualBillDiscount(manual.manualBill());
         resp.setCouponCode(result.getCouponCode());
-        resp.setPayable(result.getPayable());
+        resp.setTotalGst(gst.total());
+        resp.setGstExtra(gst.extra());
+        resp.setPayable((manual == null ? result.getPayable() : manual.payable()).add(gst.extra()));
         resp.setAppliedPromotionIds(result.getAppliedPromotionIds());
         List<PromotionPreviewResponse.LineDiscount> lineDiscounts = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             PromotionPreviewResponse.LineDiscount ld = new PromotionPreviewResponse.LineDiscount();
             ld.setItemId(lines.get(i).getItemId());
             ld.setItemType(lines.get(i).getItemType());
-            ld.setDiscountAmount(i < result.getLineDiscounts().size()
-                    ? result.getLineDiscounts().get(i) : BigDecimal.ZERO);
+            ld.setUnitPrice(lines.get(i).getUnitPrice());
+            ld.setDiscountAmount(manual == null ? discounts.get(i) : manual.lineDiscounts().get(i));
+            if (manual != null) ld.setManualDiscountAmount(manual.manualLines().get(i));
+            ld.setGstAmount(gst.lineAmounts().get(i));
             lineDiscounts.add(ld);
         }
         resp.setLineDiscounts(lineDiscounts);

@@ -98,8 +98,8 @@ public class UserScopeFilter extends OncePerRequestFilter {
                         null,
                         authorities,
                         scope.getRoles(),
-                        scope.getAccessibleStoreIds() != null ? scope.getAccessibleStoreIds() : List.of(),
-                        scope.getAccessibleBusinessIds() != null ? scope.getAccessibleBusinessIds() : List.of()
+                        scope.getEffectiveStoreIds() != null ? scope.getEffectiveStoreIds() : List.of(),
+                        scope.getEffectiveBusinessIds() != null ? scope.getEffectiveBusinessIds() : List.of()
                 );
                 scopedAuth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(scopedAuth);
