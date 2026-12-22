@@ -3170,3 +3170,164 @@ Unconditional classes:
 
 
 
+2026-12-21 13:49:04.452 [http-nio-9090-exec-6] [] INFO  o.a.c.c.C.[Tomcat].[localhost].[/] - Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-21 13:49:04.453 [http-nio-9090-exec-6] [] INFO  o.s.web.servlet.DispatcherServlet - Initializing Servlet 'dispatcherServlet'
+2026-12-21 13:49:04.459 [http-nio-9090-exec-6] [] INFO  o.s.web.servlet.DispatcherServlet - Completed initialization in 6 ms
+2026-12-21 13:49:04.710 [http-nio-9090-exec-7] [9ec56cb204c54f30999167c9992caf0b] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: store.read
+2026-12-21 13:49:04.710 [http-nio-9090-exec-10] [373062c8d79742c386f020b99a91754f] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: business.read
+2026-12-21 14:15:53.972 [http-nio-9090-exec-7] [e70e77926096439a8c4ec8ed66de98c7] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: user.read
+2026-12-21 14:15:53.982 [http-nio-9090-exec-1] [7e9b047fefba444cb8ded3897bbb8199] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: store.read
+2026-12-21 14:15:53.982 [http-nio-9090-exec-5] [b66f9f75459a43cd93812762ae560863] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: order.read
+2026-12-21 14:15:54.717 [http-nio-9090-exec-8] [97a4f93e9df541a08dc078e1d4d17636] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: business.read
+2026-12-21 14:15:57.084 [http-nio-9090-exec-5] [ae9d79c057ec4185acbbbbd8fb819c55] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: business.read
+2026-12-21 14:15:57.084 [http-nio-9090-exec-4] [d6d4ac685f264a579504276bf0148db8] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: user.read
+2026-12-21 14:15:57.100 [http-nio-9090-exec-3] [3fd3865118c94a42aad9410a6198f19f] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: store.read
+2026-12-21 14:15:57.100 [http-nio-9090-exec-3] [3fd3865118c94a42aad9410a6198f19f] INFO  b.c.s.f.b.a.c.StoreController - businessId: 1052
+2026-12-21 14:16:03.199 [http-nio-9090-exec-8] [de22f1850092410f8e35ea722c66b118] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: user.read
+2026-12-21 14:16:03.199 [http-nio-9090-exec-9] [f2ecaaa400894b9e86ca3f64aefa3fbd] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: user.permissions
+2026-12-21 14:16:05.603 [http-nio-9090-exec-7] [df5e9b1395ca4e3b9ad05fbaa19f5c64] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: store.read
+2026-12-21 14:16:05.603 [http-nio-9090-exec-1] [9bc5ef203d414685a96088af6dee3ec1] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: user.read
+2026-12-21 14:16:05.603 [http-nio-9090-exec-10] [8c1b7c9daf9c4491822f3a3dc3e6a67b] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: order.read
+2026-12-21 14:21:21.374 [File Watcher] [] INFO  o.s.b.d.a.LocalDevToolsAutoConfiguration$RestartingClassPathChangeChangedEventListener - Restarting due to 571 class path changes (0 additions, 571 deletions, 0 modifications)
+2026-12-21 14:21:21.395 [Thread-11] [] INFO  o.a.catalina.core.StandardService - Stopping service [Tomcat]
+2026-12-21 14:21:21.396 [Thread-11] [] INFO  o.a.c.c.C.[Tomcat].[localhost].[/] - Destroying Spring FrameworkServlet 'dispatcherServlet'
+2026-12-21 14:21:21.397 [Thread-11] [] WARN  o.a.c.loader.WebappClassLoaderBase - The web application [ROOT] appears to have started a thread named [HikariPool-3 housekeeper] but has failed to stop it. This is very likely to create a memory leak. Stack trace of thread:
+ java.base@17.0.0.1/jdk.internal.misc.Unsafe.park(Native Method)
+ java.base@17.0.0.1/java.util.concurrent.locks.LockSupport.parkNanos(LockSupport.java:252)
+ java.base@17.0.0.1/java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject.awaitNanos(AbstractQueuedSynchronizer.java:1672)
+ java.base@17.0.0.1/java.util.concurrent.ScheduledThreadPoolExecutor$DelayedWorkQueue.take(ScheduledThreadPoolExecutor.java:1182)
+ java.base@17.0.0.1/java.util.concurrent.ScheduledThreadPoolExecutor$DelayedWorkQueue.take(ScheduledThreadPoolExecutor.java:899)
+ java.base@17.0.0.1/java.util.concurrent.ThreadPoolExecutor.getTask(ThreadPoolExecutor.java:1062)
+ java.base@17.0.0.1/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1122)
+ java.base@17.0.0.1/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+ java.base@17.0.0.1/java.lang.Thread.run(Thread.java:833)
+2026-12-21 14:21:21.408 [Thread-11] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-21 14:21:21.409 [Thread-11] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-3 - Shutdown initiated...
+2026-12-21 14:21:21.421 [Thread-11] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-3 - Shutdown completed.
+2026-12-21 14:21:21.628 [restartedMain] [] INFO  b.craftline.server.ServerApplication - Starting ServerApplication using Java 17.0.0.1 with PID 13140 (D:\work\clapp\ClappN\target\classes started by Shiva in D:\work\clapp\ClappN)
+2026-12-21 14:21:21.629 [restartedMain] [] DEBUG b.craftline.server.ServerApplication - Running with Spring Boot v3.1.4, Spring v6.0.12
+2026-12-21 14:21:21.629 [restartedMain] [] INFO  b.craftline.server.ServerApplication - The following 1 profile is active: "dev"
+2026-12-21 14:21:22.123 [restartedMain] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-21 14:21:22.141 [restartedMain] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 18 ms. Found 0 JPA repository interfaces.
+2026-12-21 14:21:22.228 [restartedMain] [] ERROR o.s.boot.SpringApplication - Application run failed
+java.lang.NullPointerException: Cannot read field "generatedClass" because "data" is null
+	at org.springframework.cglib.proxy.Enhancer.nextInstance(Enhancer.java:783)
+	at org.springframework.cglib.core.AbstractClassGenerator.create(AbstractClassGenerator.java:321)
+	at org.springframework.cglib.proxy.Enhancer.createHelper(Enhancer.java:562)
+	at org.springframework.cglib.proxy.Enhancer.createClass(Enhancer.java:407)
+	at org.springframework.context.annotation.ConfigurationClassEnhancer.createClass(ConfigurationClassEnhancer.java:138)
+	at org.springframework.context.annotation.ConfigurationClassEnhancer.enhance(ConfigurationClassEnhancer.java:109)
+	at org.springframework.context.annotation.ConfigurationClassPostProcessor.enhanceConfigurationClasses(ConfigurationClassPostProcessor.java:531)
+	at org.springframework.context.annotation.ConfigurationClassPostProcessor.postProcessBeanFactory(ConfigurationClassPostProcessor.java:308)
+	at org.springframework.context.support.PostProcessorRegistrationDelegate.invokeBeanFactoryPostProcessors(PostProcessorRegistrationDelegate.java:358)
+	at org.springframework.context.support.PostProcessorRegistrationDelegate.invokeBeanFactoryPostProcessors(PostProcessorRegistrationDelegate.java:150)
+	at org.springframework.context.support.AbstractApplicationContext.invokeBeanFactoryPostProcessors(AbstractApplicationContext.java:771)
+	at org.springframework.context.support.AbstractApplicationContext.refresh(AbstractApplicationContext.java:589)
+	at org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext.refresh(ServletWebServerApplicationContext.java:146)
+	at org.springframework.boot.SpringApplication.refresh(SpringApplication.java:737)
+	at org.springframework.boot.SpringApplication.refreshContext(SpringApplication.java:439)
+	at org.springframework.boot.SpringApplication.run(SpringApplication.java:315)
+	at org.springframework.boot.SpringApplication.run(SpringApplication.java:1309)
+	at org.springframework.boot.SpringApplication.run(SpringApplication.java:1298)
+	at biz.craftline.server.ServerApplication.main(ServerApplication.java:17)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:568)
+	at org.springframework.boot.devtools.restart.RestartLauncher.run(RestartLauncher.java:50)
+2026-12-21 14:21:35.595 [restartedMain] [] INFO  o.s.b.d.e.DevToolsPropertyDefaultsPostProcessor - Devtools property defaults active! Set 'spring.devtools.add-properties' to 'false' to disable
+2026-12-21 14:21:35.595 [restartedMain] [] INFO  o.s.b.d.e.DevToolsPropertyDefaultsPostProcessor - For additional web related logging consider setting the 'logging.level.web' property to 'DEBUG'
+2026-12-21 14:21:35.600 [restartedMain] [] INFO  b.craftline.server.ServerApplication - Starting ServerApplication using Java 17.0.0.1 with PID 13140 (D:\work\clapp\ClappN\target\classes started by Shiva in D:\work\clapp\ClappN)
+2026-12-21 14:21:35.601 [restartedMain] [] DEBUG b.craftline.server.ServerApplication - Running with Spring Boot v3.1.4, Spring v6.0.12
+2026-12-21 14:21:35.601 [restartedMain] [] INFO  b.craftline.server.ServerApplication - The following 1 profile is active: "dev"
+2026-12-21 14:21:38.426 [restartedMain] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-21 14:21:38.595 [restartedMain] [] INFO  o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 169 ms. Found 50 JPA repository interfaces.
+2026-12-21 14:21:38.960 [restartedMain] [] INFO  o.s.b.w.e.tomcat.TomcatWebServer - Tomcat initialized with port(s): 9090 (http)
+2026-12-21 14:21:38.961 [restartedMain] [] INFO  o.a.catalina.core.StandardService - Starting service [Tomcat]
+2026-12-21 14:21:38.961 [restartedMain] [] INFO  o.a.catalina.core.StandardEngine - Starting Servlet engine: [Apache Tomcat/10.1.13]
+2026-12-21 14:21:38.995 [restartedMain] [] INFO  o.a.c.c.C.[Tomcat].[localhost].[/] - Initializing Spring embedded WebApplicationContext
+2026-12-21 14:21:38.996 [restartedMain] [] INFO  o.s.b.w.s.c.ServletWebServerApplicationContext - Root WebApplicationContext: initialization completed in 3392 ms
+2026-12-21 14:21:39.216 [restartedMain] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-4 - Starting...
+2026-12-21 14:21:39.232 [restartedMain] [] INFO  com.zaxxer.hikari.pool.HikariPool - HikariPool-4 - Added connection com.mysql.cj.jdbc.ConnectionImpl@606e84fc
+2026-12-21 14:21:39.232 [restartedMain] [] INFO  com.zaxxer.hikari.HikariDataSource - HikariPool-4 - Start completed.
+2026-12-21 14:21:39.234 [restartedMain] [] INFO  o.f.c.i.d.base.BaseDatabaseType - Database: jdbc:mysql://127.0.0.1:3306/clapp (MySQL 8.0)
+2026-12-21 14:21:39.269 [restartedMain] [] INFO  o.f.core.internal.command.DbValidate - Successfully validated 36 migrations (execution time 00:00.020s)
+2026-12-21 14:21:39.279 [restartedMain] [] INFO  o.f.core.internal.command.DbMigrate - Current version of schema `clapp`: 36
+2026-12-21 14:21:39.280 [restartedMain] [] INFO  o.f.core.internal.command.DbMigrate - Schema `clapp` is up to date. No migration necessary.
+2026-12-21 14:21:39.346 [restartedMain] [] INFO  o.h.jpa.internal.util.LogHelper - HHH000204: Processing PersistenceUnitInfo [name: default]
+2026-12-21 14:21:39.358 [restartedMain] [] INFO  o.h.b.i.BytecodeProviderInitiator - HHH000021: Bytecode provider name : bytebuddy
+2026-12-21 14:21:39.358 [restartedMain] [] INFO  o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-21 14:21:39.360 [restartedMain] [] WARN  org.hibernate.orm.deprecation - HHH90000026: MySQL8Dialect has been deprecated; use org.hibernate.dialect.MySQLDialect instead
+2026-12-21 14:21:39.586 [restartedMain] [] INFO  o.h.b.i.BytecodeProviderInitiator - HHH000021: Bytecode provider name : bytebuddy
+2026-12-21 14:21:40.124 [restartedMain] [] INFO  o.h.e.t.j.p.i.JtaPlatformInitiator - HHH000490: Using JtaPlatform implementation: [org.hibernate.engine.transaction.jta.platform.internal.NoJtaPlatform]
+2026-12-21 14:21:40.163 [restartedMain] [] INFO  o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-21 14:21:40.721 [restartedMain] [] DEBUG b.c.s.c.s.JwtAuthenticationFilter - Filter 'jwtAuthenticationFilter' configured for use
+2026-12-21 14:21:40.721 [restartedMain] [] DEBUG b.c.s.c.security.UserScopeFilter - Filter 'userScopeFilter' configured for use
+2026-12-21 14:21:40.721 [restartedMain] [] DEBUG b.c.s.c.security.RequestIdFilter - Filter 'requestIdFilter' configured for use
+2026-12-21 14:21:40.722 [restartedMain] [] DEBUG b.c.s.c.security.AuthRateLimitFilter - Filter 'authRateLimitFilter' configured for use
+2026-12-21 14:21:40.722 [restartedMain] [] DEBUG b.c.s.c.o.HttpRequestObservabilityFilter - Filter 'httpRequestObservabilityFilter' configured for use
+2026-12-21 14:21:41.526 [restartedMain] [] INFO  b.c.server.util.FileStorageService - Upload directory initialized at: D:\work\clapp\ClappN\uploads
+2026-12-21 14:21:43.005 [restartedMain] [] INFO  b.c.s.f.p.a.p.StripePaymentProvider - Stripe provider ready (publishable configured=true)
+2026-12-21 14:21:43.398 [restartedMain] [] WARN  o.s.b.a.o.j.JpaBaseConfiguration$JpaWebConfiguration - spring.jpa.open-in-view is enabled by default. Therefore, database queries may be performed during view rendering. Explicitly configure spring.jpa.open-in-view to disable this warning
+2026-12-21 14:21:43.720 [restartedMain] [] INFO  o.s.b.a.e.web.EndpointLinksResolver - Exposing 4 endpoint(s) beneath base path '/actuator'
+2026-12-21 14:21:43.793 [restartedMain] [] INFO  o.s.s.web.DefaultSecurityFilterChain - Will secure any request with [org.springframework.security.web.session.DisableEncodeUrlFilter@1c9da460, org.springframework.security.web.context.request.async.WebAsyncManagerIntegrationFilter@1318c07f, org.springframework.security.web.context.SecurityContextHolderFilter@f9f2c7e, org.springframework.security.web.header.HeaderWriterFilter@361f9c11, org.springframework.web.filter.CorsFilter@1349d4a0, org.springframework.security.web.authentication.logout.LogoutFilter@3065348b, biz.craftline.server.config.security.AuthRateLimitFilter@497cee5b, biz.craftline.server.config.security.JwtAuthenticationFilter@354026eb, biz.craftline.server.config.security.UserScopeFilter@cda1a76, org.springframework.security.web.savedrequest.RequestCacheAwareFilter@53ad4368, org.springframework.security.web.servletapi.SecurityContextHolderAwareRequestFilter@5fec8c6f, org.springframework.security.web.authentication.AnonymousAuthenticationFilter@984ab2, org.springframework.security.web.session.SessionManagementFilter@617a6a8a, org.springframework.security.web.access.ExceptionTranslationFilter@c14dde1, org.springframework.security.web.access.intercept.AuthorizationFilter@20a5f5f1]
+2026-12-21 14:21:44.172 [restartedMain] [] INFO  o.s.b.d.a.OptionalLiveReloadServer - LiveReload server is running on port 35729
+2026-12-21 14:21:44.254 [restartedMain] [] INFO  o.s.b.w.e.tomcat.TomcatWebServer - Tomcat started on port(s): 9090 (http) with context path ''
+2026-12-21 14:21:44.265 [restartedMain] [] INFO  b.craftline.server.ServerApplication - Started ServerApplication in 8.689 seconds (process running for 5375.219)
+2026-12-21 14:21:44.276 [restartedMain] [] INFO  b.c.s.config.PaymentStartupValidator - Payment startup checks relaxed (non-prod); enabledProviders=[stripe, razorpay]
+2026-12-21 14:21:44.276 [restartedMain] [] WARN  b.c.s.c.ProductionStartupValidator - Using default JWT secret — acceptable for local/dev only
+2026-12-21 14:21:44.277 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Starting database seed initialization (rbacAlign=true, demoData=true)...
+2026-12-21 14:21:44.322 [restartedMain] [] WARN  b.c.server.config.DataSeedConfig - Skipping delete of legacy role 'Guest' because canonical 'GUEST' already exists
+2026-12-21 14:21:44.341 [restartedMain] [] WARN  b.c.server.config.DataSeedConfig - Skipping delete of legacy role 'Customer' because canonical 'CUSTOMER' already exists
+2026-12-21 14:21:44.354 [restartedMain] [] WARN  b.c.server.config.DataSeedConfig - Skipping delete of legacy role 'Cashier' because canonical 'CASHIER' already exists
+2026-12-21 14:21:44.749 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Permissions catalog ready (0 new, 206 total defined)
+2026-12-21 14:21:44.826 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Roles catalog ready (0 new, 35 total defined)
+2026-12-21 14:21:44.844 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'SYSTEM_ADMIN' to 206 permission(s)
+2026-12-21 14:21:44.848 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'BUSINESS_OWNER' to 75 permission(s)
+2026-12-21 14:21:44.852 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'BUSINESS_ADMIN' to 50 permission(s)
+2026-12-21 14:21:44.857 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'BUSINESS_MANAGER' to 28 permission(s)
+2026-12-21 14:21:44.863 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'STORE_OWNER' to 93 permission(s)
+2026-12-21 14:21:44.871 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'STORE_MANAGER' to 60 permission(s)
+2026-12-21 14:21:44.879 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'ASSISTANT_MANAGER' to 32 permission(s)
+2026-12-21 14:21:44.885 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'SHIFT_SUPERVISOR' to 13 permission(s)
+2026-12-21 14:21:44.891 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'SALES_ASSOCIATE' to 11 permission(s)
+2026-12-21 14:21:44.897 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'CASHIER' to 15 permission(s)
+2026-12-21 14:21:44.901 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'INVENTORY_STAFF' to 11 permission(s)
+2026-12-21 14:21:44.905 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'CUSTOMER_SERVICE_REP' to 17 permission(s)
+2026-12-21 14:21:44.910 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'STOCK_KEEPER' to 0 permission(s)
+2026-12-21 14:21:44.913 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'VISUAL_MERCHANDISER' to 0 permission(s)
+2026-12-21 14:21:44.916 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'SECURITY_STAFF' to 0 permission(s)
+2026-12-21 14:21:44.921 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'CLEANING_STAFF' to 0 permission(s)
+2026-12-21 14:21:44.926 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'INVENTORY_MANAGER' to 20 permission(s)
+2026-12-21 14:21:44.929 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'SALES_MANAGER' to 0 permission(s)
+2026-12-21 14:21:44.933 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'CUSTOMER_SERVICE' to 0 permission(s)
+2026-12-21 14:21:44.939 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'FINANCE_MANAGER' to 19 permission(s)
+2026-12-21 14:21:44.944 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'MARKETING_MANAGER' to 0 permission(s)
+2026-12-21 14:21:44.949 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'SECURITY_OFFICER' to 0 permission(s)
+2026-12-21 14:21:44.953 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'MAINTENANCE_STAFF' to 0 permission(s)
+2026-12-21 14:21:44.959 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'CUSTOMER' to 10 permission(s)
+2026-12-21 14:21:44.965 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'GUEST' to 0 permission(s)
+2026-12-21 14:21:44.969 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'VENDOR_ADMIN' to 0 permission(s)
+2026-12-21 14:21:44.974 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'VENDOR_MANAGER' to 0 permission(s)
+2026-12-21 14:21:44.979 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'APPROVAL_MANAGER' to 0 permission(s)
+2026-12-21 14:21:44.985 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'CONTENT_MANAGER' to 0 permission(s)
+2026-12-21 14:21:44.990 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'ANALYTICS_MANAGER' to 0 permission(s)
+2026-12-21 14:21:44.996 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'SUPPORT_MANAGER' to 0 permission(s)
+2026-12-21 14:21:45.002 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'WAREHOUSE_MANAGER' to 0 permission(s)
+2026-12-21 14:21:45.008 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'LOGISTICS_MANAGER' to 0 permission(s)
+2026-12-21 14:21:45.014 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'QUALITY_ASSURANCE' to 0 permission(s)
+2026-12-21 14:21:45.020 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Synced role 'RETURNS_MANAGER' to 0 permission(s)
+2026-12-21 14:21:45.031 [restartedMain] [] INFO  b.c.server.config.DataSeedConfig - Business types already populated. Skipping business/category/store seed.
+2026-12-21 14:21:45.036 [restartedMain] [] INFO  o.s.b.d.a.ConditionEvaluationDeltaLoggingListener - Condition evaluation unchanged
+2026-12-21 14:22:02.998 [http-nio-9090-exec-2] [] INFO  o.a.c.c.C.[Tomcat].[localhost].[/] - Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-21 14:22:02.999 [http-nio-9090-exec-2] [] INFO  o.s.web.servlet.DispatcherServlet - Initializing Servlet 'dispatcherServlet'
+2026-12-21 14:22:03.002 [http-nio-9090-exec-2] [] INFO  o.s.web.servlet.DispatcherServlet - Completed initialization in 3 ms
+2026-12-21 14:22:03.113 [http-nio-9090-exec-3] [c23b0259f0744154b4f705744b856eef] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: store.read
+2026-12-21 14:22:03.113 [http-nio-9090-exec-2] [ac75e1da12f3440ebd5e431105e4caee] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: user.read
+2026-12-21 14:22:03.117 [http-nio-9090-exec-1] [912e0220342c4e778768345ef98a9a6e] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: order.read
+2026-12-21 14:22:59.381 [http-nio-9090-exec-6] [3f7ca97405d143c3a9a28a2e73e0000e] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: user.read
+2026-12-21 14:22:59.381 [http-nio-9090-exec-8] [e003b5ca69684f30a1a747c0742be85a] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: store.read
+2026-12-21 14:22:59.393 [http-nio-9090-exec-7] [af2f5264037747aba01e68f4484c6e25] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: order.read
+2026-12-21 14:23:15.784 [http-nio-9090-exec-4] [e650bc8b3071436b80f9fad62c197d6d] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: user.read
+2026-12-21 14:23:15.784 [http-nio-9090-exec-1] [783439e4e19e401bb6de87191e325728] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: store.read
+2026-12-21 14:23:15.799 [http-nio-9090-exec-2] [6004c940ca324f4496588356593ac1ae] DEBUG b.c.s.c.s.RequirePermissionAspect - User 'kavya@clapp.com' granted access to method with permission: order.read

@@ -12,6 +12,9 @@ import java.util.Set;
 @Data
 @Builder
 public class MeContextResponse {
+    public record WorkspaceOption(Long id, String name) {}
+    private List<WorkspaceOption> workspaceBusinesses;
+    private List<WorkspaceOption> activeStoreOptions;
     private Long userId;
     private String email;
     private List<String> roles;

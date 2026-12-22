@@ -3,6 +3,7 @@ package biz.craftline.server.feature.usermanagement.api.controller;
 import biz.craftline.server.config.security.UserScopeContext;
 import biz.craftline.server.config.security.UserScopeContextHolder;
 import biz.craftline.server.feature.usermanagement.api.dto.MeContextResponse;
+import biz.craftline.server.feature.usermanagement.api.dto.MeContextResponse.WorkspaceOption;
 import biz.craftline.server.util.APIResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +26,31 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class MeContextController {
     private final NamedParameterJdbcTemplate jdbc;
+
+    private List<WorkspaceOption> workspaceBusinesses(UserScopeContext scope) {
+        List<Long> ids = scope.getAccessibleBusinessIds();
+        if (!scope.isUnrestricted() && (ids == null || ids.isEmpty())) return List.of();
+        String sql = "SELECT id, business_name FROM business"
+                + (scope.isUnrestricted() ? "" : " WHERE id IN (:ids)") + " ORDER BY id";
+        return jdbc.query(sql, scope.isUnrestricted() ? Map.of() : Map.of("ids", ids),
+                (rs, row) -> new WorkspaceOption(rs.getLong("id"), rs.getString("business_name")));
+    }
+
+    private List<WorkspaceOption> activeStoreOptions(UserScopeContext scope) {
+        Long business = scope.getActiveBusinessId();
+        List<Long> ids = scope.getWorkspaceStoreIds();
+        if (business == null || (!scope.isUnrestricted() && (ids == null || ids.isEmpty()))) return List.of();
+        // Include siblings of the selected store, but never assignments from another business.
+        String sql = """
+                SELECT s.id, s.store_name FROM store s
+                JOIN business b ON b.id = s.business_id
+                WHERE b.id = :business AND b.status = 1 AND s.status = 1
+                """ + (scope.isUnrestricted() ? "" : " AND s.id IN (:ids)") + " ORDER BY s.id";
+        boolean showNames = scope.hasPermission("store.read");
+        return jdbc.query(sql, scope.isUnrestricted() ? Map.of("business", business)
+                        : Map.of("business", business, "ids", ids),
+                (rs, row) -> new WorkspaceOption(rs.getLong("id"), showNames ? rs.getString("store_name") : null));
+    }
 
     private List<Long> inactiveIds(String query, List<Long> ids, boolean unrestricted) {
         if (unrestricted) return jdbc.queryForList(query, Map.of(), Long.class);
@@ -53,6 +79,8 @@ public class MeContextController {
             scope.getUserId(), scope.getEmail(), scope.getRoles(), scope.isUnrestricted());
         
         MeContextResponse body = MeContextResponse.builder()
+                .workspaceBusinesses(workspaceBusinesses(scope))
+                .activeStoreOptions(activeStoreOptions(scope))
                 .userId(scope.getUserId())
                 .email(scope.getEmail())
                 .roles(scope.getRoles())
