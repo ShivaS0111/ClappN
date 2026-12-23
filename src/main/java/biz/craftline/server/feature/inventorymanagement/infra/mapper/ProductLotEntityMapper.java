@@ -34,6 +34,7 @@ public class ProductLotEntityMapper {
         target.setBlocked(source.getBlocked());
         target.setSold(source.getSold());
         target.setUnitPrice(source.getUnitPrice());
+        target.setMrp(source.getMrp());
         target.setCurrency(source.getCurrency());
         //target.setCountry(source.getCountry());
         target.setActive(source.getActive());
@@ -64,6 +65,7 @@ public class ProductLotEntityMapper {
         target.setBlocked(source.getBlocked());
         target.setSold(source.getSold());
         target.setUnitPrice(source.getUnitPrice());
+        target.setMrp(source.getMrp());
         target.setCurrency(source.getCurrency());
         //target.setCountry(source.getCountry());
         target.setActive(source.getActive());

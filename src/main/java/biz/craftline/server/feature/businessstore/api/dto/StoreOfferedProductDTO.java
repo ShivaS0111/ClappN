@@ -27,6 +27,7 @@ public class StoreOfferedProductDTO {
 
     private Long businessProductId;
     private GstDefaults gstDefaults;
+    private Double mrp;
 
     private Long createdBy;
 

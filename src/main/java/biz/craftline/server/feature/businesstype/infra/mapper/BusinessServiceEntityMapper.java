@@ -25,6 +25,7 @@ public class BusinessServiceEntityMapper {
         entity.setStatus(domain.getStatus() != null ? domain.getStatus() : 0);
         entity.setBusinessId(domain.getBusinessId());
         entity.setAmount(domain.getAmount()); // null = no business default price
+        entity.setMrp(domain.getMrp());
         entity.setGstDefaults(domain.getGstDefaults());
         entity.setBusinessType(mapper.toEntity(domain.getBusinessType()));
         entity.setCurrency(domain.getCurrency());
@@ -48,6 +49,7 @@ public class BusinessServiceEntityMapper {
                 .businessType(mapper.toDomain(entity.getBusinessType()))
                 .businessTypes(mapBusinessTypes(entity))
                 .amount(entity.getAmount())
+                .mrp(entity.getMrp())
                 .gstDefaults(entity.getGstDefaults())
                 .currency(entity.getCurrency())
                 .categories(entity.getCategories() != null ? entity.getCategories()
@@ -66,6 +68,7 @@ public class BusinessServiceEntityMapper {
         if (updated.getBusinessType() != null) old.setBusinessType(updated.getBusinessType());
         if (updated.getBusinessTypes() != null) old.setBusinessTypes(updated.getBusinessTypes());
         if (updated.getAmount() != null) old.setAmount(updated.getAmount());
+        if (updated.getMrp() != null) old.setMrp(updated.getMrp());
         if (updated.getGstDefaults() != null) old.setGstDefaults(updated.getGstDefaults());
         if (updated.getCurrency() != null) old.setCurrency(updated.getCurrency());
         if (updated.getCategories() != null) old.setCategories(updated.getCategories());

@@ -32,6 +32,9 @@ public class BusinessServiceDTO {
     /** Optional business default price; omit/null if unset. Store may override. */
     private Float amount;
 
+    /** Optional maximum retail price. */
+    private Float mrp;
+
     private GstDefaults gstDefaults;
 
     private Long currency;

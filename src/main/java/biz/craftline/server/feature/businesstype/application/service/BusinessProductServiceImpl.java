@@ -82,6 +82,7 @@ public class BusinessProductServiceImpl implements BusinessProductsService {
     public BusinessProduct save(BusinessProduct product) {
         product.setBusinessId(catalogOwnership.resolveBusinessIdForCreate(product.getBusinessId()));
         assertUniqueProductName(product.getBusinessId(), product.getName(), null);
+        CatalogMrp.validate(product.getMrp(), product.getAmount());
         BusinessProductEntity entity = getBusinessEntity(product);
         return mapper.toDomain(repository.save(entity));
     }
@@ -108,6 +109,9 @@ public class BusinessProductServiceImpl implements BusinessProductsService {
 
         if (businessProduct.getAmount() != null)
             product.setAmount(businessProduct.getAmount());
+        if (businessProduct.getMrp() != null)
+            product.setMrp(businessProduct.getMrp());
+        CatalogMrp.validate(product.getMrp(), product.getAmount());
         if (businessProduct.getGstDefaults() != null)
             product.setGstDefaults(businessProduct.getGstDefaults());
 

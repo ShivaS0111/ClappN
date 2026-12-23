@@ -19,6 +19,7 @@ public class AddProductLotRequest {
 
     private double unitPrice;
     private Double sellingPrice;
+    private Double mrp;
 
     private Long currency;
 

@@ -17,6 +17,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import biz.craftline.server.enums.Item;
+import biz.craftline.server.feature.businessstore.domain.model.StoreItemPrice;
 import biz.craftline.server.feature.inventorymanagement.infra.repository.ProductLotRepository;
 import java.util.HashMap;
 import java.util.Objects;
@@ -268,8 +270,20 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
             }
             product.setPrice(productSellingPriceResolver.resolve(product.getStoreId(), product.getId(),
                     product.getBusinessProductId()).orElse(null));
+            product.setMrp(resolveOfferingMrp(master, product.getPrice()));
         }
         return products;
+    }
+
+    private Double resolveOfferingMrp(BusinessProductEntity master, StoreItemPrice price) {
+        Double mrp = master != null && master.getMrp() != null ? master.getMrp().doubleValue() : null;
+        if (price != null && Objects.equals(price.getItemType(), Item.ProductLot.getType()) && price.getItemId() != null) {
+            var lot = lotRepository.findById(price.getItemId());
+            if (lot.isPresent() && lot.get().getMrp() != null) {
+                return lot.get().getMrp();
+            }
+        }
+        return mrp;
     }
 
     private void prepareForAssign(StoreOfferedProduct domain, Long existingOfferingId) {

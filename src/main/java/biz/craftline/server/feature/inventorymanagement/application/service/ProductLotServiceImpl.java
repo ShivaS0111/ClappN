@@ -118,6 +118,9 @@ public class ProductLotServiceImpl implements ProductLotService {
         // Reservation and sale counters belong to the transaction workflow.
         lot.setBlocked(existing.getBlocked());
         lot.setSold(existing.getSold());
+        if (lot.getMrp() == null) {
+            lot.setMrp(existing.getMrp());
+        }
         ProductLotEntity lotEntity = productLotEntityMapper.toEntity(lot);
         int delta = lotEntity.getQuantity() - existing.getQuantity();
         if (delta != 0) {

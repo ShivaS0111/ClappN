@@ -76,6 +76,7 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
         businessService.setBusinessId(
                 catalogOwnership.resolveBusinessIdForCreate(businessService.getBusinessId()));
         assertUniqueServiceName(businessService.getBusinessId(), businessService.getServiceName(), null);
+        CatalogMrp.validate(businessService.getMrp(), businessService.getAmount());
         BusinessServiceEntity entity = getBusinessServiceEntity(businessService);
         return mapper.toDomain(repository.save(entity));
     }
@@ -189,6 +190,9 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
 
         if (businessService.getAmount() != null)
             service.setAmount(businessService.getAmount());
+        if (businessService.getMrp() != null)
+            service.setMrp(businessService.getMrp());
+        CatalogMrp.validate(service.getMrp(), service.getAmount());
         if (businessService.getGstDefaults() != null)
             service.setGstDefaults(businessService.getGstDefaults());
 

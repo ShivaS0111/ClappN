@@ -35,6 +35,9 @@ public class ProductLotEntity {
 
     private double unitPrice;
 
+    /** Optional packaged MRP for this lot. Null falls back to the catalog product MRP. */
+    private Double mrp;
+
     @Column(name = "currency_id")
     private Long currency;
 

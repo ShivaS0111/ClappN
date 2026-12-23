@@ -37,6 +37,9 @@ public class AddNewBusinessProductRequest {
     /** Optional business default price; omit if unset. */
     private Float amount;
 
+    /** Optional maximum retail price; omit if unset. */
+    private Float mrp;
+
     private GstDefaults gstDefaults;
 
     private Long currency;

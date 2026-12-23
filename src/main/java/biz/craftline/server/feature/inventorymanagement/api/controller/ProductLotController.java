@@ -15,6 +15,7 @@ import biz.craftline.server.util.APIResponse;
 import lombok.RequiredArgsConstructor;
 import biz.craftline.server.feature.businessstore.domain.model.StoreItemPrice;
 import biz.craftline.server.feature.businessstore.domain.service.StoreItemPriceService;
+import biz.craftline.server.feature.businesstype.application.service.CatalogMrp;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
@@ -42,6 +43,7 @@ public class ProductLotController {
         if (lot.getSellingPrice() != null && !securityContextService.hasPermission("pricing.create")) {
             throw new AccessDeniedException("Initial selling price requires pricing.create");
         }
+        CatalogMrp.validate(lot.getMrp(), lot.getSellingPrice());
         ProductLot productLot = lotService.createLot(productLotDTOMapper.toDomain(lot));
         if (lot.getSellingPrice() != null) {
             priceService.addLotPrice(StoreItemPrice.builder().itemId(productLot.getId())
@@ -77,6 +79,7 @@ public class ProductLotController {
     public ResponseEntity<APIResponse<ProductLotDTO>> updateLot(@PathVariable Long id,
                                                                 @RequestBody ProductLotDTO updatedLot) {
         updatedLot.setId(id);
+        CatalogMrp.validate(updatedLot.getMrp(), null);
         ProductLot lot = lotService.updateLot(productLotDTOMapper.toDomain(updatedLot));
         return APIResponse.ok(productLotDTOMapper.toDTO(lot));
     }

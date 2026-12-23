@@ -12,6 +12,7 @@ public class ProductLotDTO {
     private int blocked;      // Temporarily reserved
     private int sold;         // Permanently sold
     private double unitPrice;
+    private Double mrp;
     private Long currency;
     private Long country;
     private int active;

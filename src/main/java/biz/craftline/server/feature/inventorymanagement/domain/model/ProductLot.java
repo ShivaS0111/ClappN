@@ -24,6 +24,7 @@ public class ProductLot {
     private int sold;         // Permanently sold
 
     private double unitPrice;
+    private Double mrp;
 
     private Long currency;
 

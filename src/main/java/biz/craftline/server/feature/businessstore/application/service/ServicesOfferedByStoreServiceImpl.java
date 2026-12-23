@@ -282,6 +282,9 @@ public class ServicesOfferedByStoreServiceImpl implements ServicesOfferedByStore
         }
         if (master.getBusinessId() == null || Objects.equals(master.getBusinessId(), s.getBusinessId())) {
             s.setGstDefaults(master.getGstDefaults());
+            if (master.getMrp() != null) {
+                s.setMrp(master.getMrp().doubleValue());
+            }
         }
         if (s.getPrice() != null || master.getAmount() == null) {
             return;

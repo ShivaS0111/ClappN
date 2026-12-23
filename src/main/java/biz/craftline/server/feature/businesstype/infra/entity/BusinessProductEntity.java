@@ -70,6 +70,9 @@ public class BusinessProductEntity {
     /** Optional business default sell price; store may override via store_item_price. Null = unset. */
     private Float amount;
 
+    /** Optional maximum retail price used with the selling price to show a discount percent. */
+    private Float mrp;
+
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
     @Column(name = "gst_defaults", columnDefinition = "json")
     private GstDefaults gstDefaults;

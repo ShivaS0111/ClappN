@@ -22,6 +22,7 @@ public class BusinessProduct {
     private List<BusinessType> businessTypes;
     private List<Category> categories;
     private Float amount;
+    private Float mrp;
 
     private GstDefaults gstDefaults;
     private Long currency;

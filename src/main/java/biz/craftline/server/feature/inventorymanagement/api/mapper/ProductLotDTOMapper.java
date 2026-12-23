@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.inventorymanagement.api.mapper;
 
+import biz.craftline.server.feature.businesstype.application.service.CatalogMrp;
 import biz.craftline.server.feature.inventorymanagement.api.dto.ProductLotDTO;
 import biz.craftline.server.feature.inventorymanagement.api.request.AddProductLotRequest;
 import biz.craftline.server.feature.inventorymanagement.domain.model.ProductLot;
@@ -25,6 +26,7 @@ public class ProductLotDTOMapper {
         target.setBlocked(source.getBlocked());
         target.setSold(source.getSold());
         target.setUnitPrice(source.getUnitPrice());
+        target.setMrp(source.getMrp());
         target.setCurrency(source.getCurrency());
         target.setCountry(source.getCountry());
         target.setActive(source.getActive());
@@ -54,6 +56,7 @@ public class ProductLotDTOMapper {
         target.setBlocked(source.getBlocked());
         target.setSold(source.getSold());
         target.setUnitPrice(source.getUnitPrice());
+        target.setMrp(source.getMrp());
         target.setCurrency(source.getCurrency());
         target.setCountry(source.getCountry());
         target.setActive(source.getActive());
@@ -82,6 +85,7 @@ public class ProductLotDTOMapper {
         target.setBlocked(source.getBlocked());
         target.setSold(source.getSold());
         target.setUnitPrice(source.getUnitPrice());
+        target.setMrp(source.getMrp());
         target.setCurrency(source.getCurrency());
         target.setCountry(source.getCountry());
         target.setActive(source.getActive());
@@ -104,5 +108,7 @@ public class ProductLotDTOMapper {
         if (lot.getSold() < 0) throw new IllegalArgumentException("Sold quantity cannot be negative");
 
         if (lot.getUnitPrice() < 0) throw new IllegalArgumentException("Unit price cannot be negative");
+
+        CatalogMrp.validate(lot.getMrp(), null);
     }
 }
