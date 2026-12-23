@@ -19,6 +19,7 @@ public class BusinessService {
     /** Owning tenant business; null = platform/shared template. */
     private Long businessId;
     private BusinessType businessType;
+    private List<BusinessType> businessTypes;
     private Float amount;
 
     private GstDefaults gstDefaults;

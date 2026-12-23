@@ -142,8 +142,8 @@ class BusinessProductServiceImplTest {
         cat.setId(4L);
 
         when(repository.findById(1L)).thenReturn(Optional.of(existing));
-        when(businessTypeJpaRepository.findById(2L)).thenReturn(Optional.of(newType));
-        when(brandJpaRepository.findById(3L)).thenReturn(Optional.of(brand));
+        when(businessTypeJpaRepository.findAllById(List.of(2L))).thenReturn(List.of(newType));
+        when(brandJpaRepository.findAllById(List.of(3L))).thenReturn(List.of(brand));
         when(categoryJpaRepository.findAllByIdIn(Set.of(4L))).thenReturn(List.of(cat));
         when(repository.save(existing)).thenReturn(existing);
         when(mapper.toDomain(existing)).thenReturn(BusinessProduct.builder().id(1L).build());
@@ -162,7 +162,7 @@ class BusinessProductServiceImplTest {
 
     @Test
     void findByBusinessTypeId() {
-        when(repository.findByBusinessType_Id(5L)).thenReturn(List.of(new BusinessProductEntity()));
+        when(repository.findByAssignedBusinessTypeId(5L)).thenReturn(List.of(new BusinessProductEntity()));
         when(mapper.toDomain(any())).thenReturn(BusinessProduct.builder().id(1L).build());
         assertEquals(1, service.findByBusinessTypeId(5L).size());
     }

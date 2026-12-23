@@ -19,12 +19,14 @@ public class BusinessProduct {
     /** Owning tenant business; null = platform/shared template. */
     private Long businessId;
     private BusinessType businessType;
+    private List<BusinessType> businessTypes;
     private List<Category> categories;
     private Float amount;
 
     private GstDefaults gstDefaults;
     private Long currency;
     private Brand brand;
+    private List<Brand> brands;
     private String thumbnailUrl;
     private String galleryUrls;
 }

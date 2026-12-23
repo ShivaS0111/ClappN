@@ -37,9 +37,10 @@ public interface BusinessServicesJpaRepository extends JpaRepository<BusinessSer
                                                                    @Param("businessTypeId") Long businessTypeId,
                                                                    Pageable pageable);*/
 
-    @Query("SELECT bs FROM business_service bs WHERE bs.businessType.id = :businessTypeId " +
-            "AND (LOWER(bs.serviceName) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
-            "OR LOWER(bs.description) LIKE LOWER(CONCAT('%', :keyword, '%')))")
+    @Query("SELECT DISTINCT bs FROM business_service bs LEFT JOIN bs.businessTypes t "
+            + "WHERE (bs.businessType.id = :businessTypeId OR t.id = :businessTypeId) "
+            + "AND (LOWER(bs.serviceName) LIKE LOWER(CONCAT('%', :keyword, '%')) "
+            + "OR LOWER(bs.description) LIKE LOWER(CONCAT('%', :keyword, '%')))")
     List<BusinessServiceEntity> searchByKeywordAndBusinessType(@Param("keyword") String keyword,
                                                                @Param("businessTypeId") Long businessTypeId);
 
@@ -47,6 +48,10 @@ public interface BusinessServicesJpaRepository extends JpaRepository<BusinessSer
 
     // Method 1: Using the business type's ID
     List<BusinessServiceEntity> findByBusinessType_Id(Long businessTypeId);
+
+    @Query("SELECT DISTINCT bs FROM business_service bs LEFT JOIN bs.businessTypes t "
+            + "WHERE bs.businessType.id = :businessTypeId OR t.id = :businessTypeId")
+    List<BusinessServiceEntity> findByAssignedBusinessTypeId(@Param("businessTypeId") Long businessTypeId);
 
     List<BusinessServiceEntity> findByBusinessId(Long businessId);
 

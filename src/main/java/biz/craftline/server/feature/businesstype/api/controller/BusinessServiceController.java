@@ -114,7 +114,11 @@ public class BusinessServiceController {
     public ResponseEntity<APIResponse<List<BusinessServiceDTO>>> addAll2(
             @RequestBody List<AddNewBusinessServiceRequest> request) {
 
-        List<Long> businessTypeIds = request.stream().map( AddNewBusinessServiceRequest::getBusinessTypeId).toList();
+        List<Long> businessTypeIds = request.stream()
+                .map(dto -> dto.getBusinessTypeId() != null ? dto.getBusinessTypeId()
+                        : (dto.getBusinessTypeIds() != null && !dto.getBusinessTypeIds().isEmpty()
+                        ? dto.getBusinessTypeIds().get(0) : null))
+                .toList();
         Map<Long, BusinessType> businessTypeMap = businessTypeService.findAllByIds(businessTypeIds)
                 .stream()
                 .collect(Collectors.toMap(BusinessType::getId, Function.identity()));
@@ -136,7 +140,11 @@ public class BusinessServiceController {
             @RequestBody List<AddNewBusinessServiceRequest> requests) {
 
         Map<Long, BusinessType> businessTypeMap = businessTypeService
-                .findAllByIds(requests.stream().map(AddNewBusinessServiceRequest::getBusinessTypeId).toList())
+                .findAllByIds(requests.stream()
+                        .map(dto -> dto.getBusinessTypeId() != null ? dto.getBusinessTypeId()
+                                : (dto.getBusinessTypeIds() != null && !dto.getBusinessTypeIds().isEmpty()
+                                ? dto.getBusinessTypeIds().get(0) : null))
+                        .toList())
                 .stream()
                 .collect(Collectors.toMap(BusinessType::getId, Function.identity()));
 

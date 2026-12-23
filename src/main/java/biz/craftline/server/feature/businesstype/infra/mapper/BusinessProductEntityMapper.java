@@ -48,15 +48,33 @@ public class BusinessProductEntityMapper {
                 .businessId(entity.getBusinessId())
                 .businessType(entity.getBusinessType() != null
                         ? businessTypeEntityMapper.toDomain(entity.getBusinessType()) : null)
+                .businessTypes(mapBusinessTypes(entity))
                 .categories(entity.getCategories() != null
                         ? entity.getCategories().stream().map(mapper::toDomain).toList()
                         : List.of())
                 .amount(entity.getAmount())
                 .gstDefaults(entity.getGstDefaults())
                 .currency(entity.getCurrency())
-                .brand(entity.getBrand() != null ? brandEntityMapper.toDomain(entity.getBrand()) : null)
+                .brand(entity.getBrand() != null ? BrandEntityMapper.toDomain(entity.getBrand()) : null)
+                .brands(mapBrands(entity))
                 .thumbnailUrl(entity.getThumbnailUrl())
                 .galleryUrls(entity.getGalleryUrls())
                 .build();
+    }
+
+    private List<biz.craftline.server.feature.businesstype.domain.model.BusinessType> mapBusinessTypes(
+            BusinessProductEntity entity) {
+        if (entity.getBusinessTypes() != null && !entity.getBusinessTypes().isEmpty()) {
+            return entity.getBusinessTypes().stream().map(businessTypeEntityMapper::toDomain).toList();
+        }
+        return entity.getBusinessType() != null
+                ? List.of(businessTypeEntityMapper.toDomain(entity.getBusinessType())) : List.of();
+    }
+
+    private List<biz.craftline.server.feature.businesstype.domain.model.Brand> mapBrands(BusinessProductEntity entity) {
+        if (entity.getBrands() != null && !entity.getBrands().isEmpty()) {
+            return entity.getBrands().stream().map(BrandEntityMapper::toDomain).toList();
+        }
+        return entity.getBrand() != null ? List.of(BrandEntityMapper.toDomain(entity.getBrand())) : List.of();
     }
 }

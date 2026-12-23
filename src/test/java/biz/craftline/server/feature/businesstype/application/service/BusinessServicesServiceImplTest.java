@@ -170,7 +170,7 @@ class BusinessServicesServiceImplTest {
     void searchAndFindHelpers() {
         when(repository.searchByKeywordAndBusinessType("k", 1L)).thenReturn(List.of(new BusinessServiceEntity()));
         when(repository.findAll()).thenReturn(List.of(new BusinessServiceEntity()));
-        when(repository.findByBusinessType_Id(1L)).thenReturn(List.of(new BusinessServiceEntity()));
+        when(repository.findByAssignedBusinessTypeId(1L)).thenReturn(List.of(new BusinessServiceEntity()));
         when(mapper.toDomain(any())).thenReturn(BusinessService.builder().id(1L).build());
 
         assertEquals(1, service.searchByKeywordAndBusinessType(1L, "k").size());

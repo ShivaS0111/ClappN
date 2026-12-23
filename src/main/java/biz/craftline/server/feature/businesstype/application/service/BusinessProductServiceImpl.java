@@ -114,26 +114,16 @@ public class BusinessProductServiceImpl implements BusinessProductsService {
         if (businessProduct.getCurrency() != null)
             product.setCurrency(businessProduct.getCurrency());
 
-        if (businessProduct.getBusinessType() != null &&
-                businessProduct.getBusinessType().getId() != null &&
-                (product.getBusinessType() == null ||
-                        !businessProduct.getBusinessType().getId()
-                                .equals(product.getBusinessType().getId()))) {
-
-            product.setBusinessType(
-                    getBusinessTypeEntity(businessProduct.getBusinessType())
-            );
+        List<BusinessTypeEntity> businessTypes = resolveBusinessTypes(businessProduct);
+        if (!businessTypes.isEmpty()) {
+            product.setBusinessTypes(businessTypes);
+            product.setBusinessType(businessTypes.get(0));
         }
 
-        if (businessProduct.getBrand() != null &&
-                businessProduct.getBrand().getId() != null &&
-                (product.getBrand() == null ||
-                        !businessProduct.getBrand().getId()
-                                .equals(product.getBrand().getId()))) {
-
-            product.setBrand(
-                    getBrandEntity(businessProduct.getBrand())
-            );
+        List<BrandEntity> brands = resolveBrands(businessProduct);
+        if (!brands.isEmpty()) {
+            product.setBrands(brands);
+            product.setBrand(brands.get(0));
         }
 
         if (businessProduct.getCategories() != null &&
@@ -186,9 +176,55 @@ public class BusinessProductServiceImpl implements BusinessProductsService {
         List<CategoryEntity> categoryList = getCategoryList(product.getCategories());
         entity.setCategories(categoryList != null ? categoryList : new ArrayList<>());
 
-        entity.setBusinessType(getBusinessTypeEntity(product.getBusinessType()));
-        entity.setBrand(getBrandEntity(product.getBrand()));
+        List<BusinessTypeEntity> businessTypes = resolveBusinessTypes(product);
+        entity.setBusinessTypes(businessTypes);
+        entity.setBusinessType(businessTypes.isEmpty() ? null : businessTypes.get(0));
+        List<BrandEntity> brands = resolveBrands(product);
+        entity.setBrands(brands);
+        entity.setBrand(brands.isEmpty() ? null : brands.get(0));
         return entity;
+    }
+
+    private List<BusinessTypeEntity> resolveBusinessTypes(BusinessProduct product) {
+        List<Long> ids = CatalogTaxonomyIds.resolve(
+                product.getBusinessTypes() == null ? null
+                        : product.getBusinessTypes().stream().map(BusinessType::getId).toList(),
+                product.getBusinessType() != null ? product.getBusinessType().getId() : null);
+        if (ids.isEmpty()) {
+            return new ArrayList<>();
+        }
+        Map<Long, BusinessTypeEntity> found = businessTypeJpaRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(BusinessTypeEntity::getId, type -> type));
+        List<BusinessTypeEntity> resolved = new ArrayList<>();
+        for (Long id : ids) {
+            BusinessTypeEntity type = found.get(id);
+            if (type == null) {
+                throw new EntityNotFoundException("BusinessType not valid");
+            }
+            resolved.add(type);
+        }
+        return resolved;
+    }
+
+    private List<BrandEntity> resolveBrands(BusinessProduct product) {
+        List<Long> ids = CatalogTaxonomyIds.resolve(
+                product.getBrands() == null ? null
+                        : product.getBrands().stream().map(Brand::getId).toList(),
+                product.getBrand() != null ? product.getBrand().getId() : null);
+        if (ids.isEmpty()) {
+            return new ArrayList<>();
+        }
+        Map<Long, BrandEntity> found = brandJpaRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(BrandEntity::getId, brand -> brand));
+        List<BrandEntity> resolved = new ArrayList<>();
+        for (Long id : ids) {
+            BrandEntity brand = found.get(id);
+            if (brand == null) {
+                throw new RuntimeException("Brand not valid");
+            }
+            resolved.add(brand);
+        }
+        return resolved;
     }
 
     private List<CategoryEntity> getCategoryList(List<Category> categories) {
@@ -214,8 +250,7 @@ public class BusinessProductServiceImpl implements BusinessProductsService {
         return repository.searchByKeyword(keyword).stream()
                 .map(mapper::toDomain)
                 .filter(p -> catalogOwnership.isVisibleToCaller(p.getBusinessId()))
-                .filter(p -> p.getBusinessType() == null
-                        || businessTypeId.equals(p.getBusinessType().getId()))
+                .filter(p -> matchesBusinessType(p, businessTypeId))
                 .toList();
     }
 
@@ -229,10 +264,21 @@ public class BusinessProductServiceImpl implements BusinessProductsService {
 
     @Override
     public List<BusinessProduct> findByBusinessTypeId(Long businessTypeId) {
-        return repository.findByBusinessType_Id(businessTypeId).stream()
+        return repository.findByAssignedBusinessTypeId(businessTypeId).stream()
                 .map(mapper::toDomain)
                 .filter(p -> catalogOwnership.isVisibleToCaller(p.getBusinessId()))
                 .toList();
+    }
+
+    private boolean matchesBusinessType(BusinessProduct product, Long businessTypeId) {
+        if (product.getBusinessType() == null && (product.getBusinessTypes() == null || product.getBusinessTypes().isEmpty())) {
+            return true;
+        }
+        if (product.getBusinessType() != null && businessTypeId.equals(product.getBusinessType().getId())) {
+            return true;
+        }
+        return product.getBusinessTypes() != null && product.getBusinessTypes().stream()
+                .anyMatch(type -> type != null && businessTypeId.equals(type.getId()));
     }
 
     @Override

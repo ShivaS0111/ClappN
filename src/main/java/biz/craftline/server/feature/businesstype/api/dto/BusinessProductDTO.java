@@ -30,6 +30,8 @@ public class BusinessProductDTO {
 
     private BusinessTypeDTO businessType;
 
+    private List<BusinessTypeDTO> businessTypes;
+
     private List<Category> categories;
 
     /** Optional business default price; omit/null if unset. Store may override. */
@@ -40,6 +42,8 @@ public class BusinessProductDTO {
     private Long currency;
 
     private Brand brand;
+
+    private List<Brand> brands;
 
     private String thumbnailUrl;
 

@@ -26,8 +26,9 @@ public class AddNewBusinessServiceRequest {
     /** Tenant that owns this catalog item. Required for non–SYSTEM_ADMIN creators. */
     private Long businessId;
 
-    @NotNull(message = "businessType should not be null")
-    private long businessTypeId;
+    private Long businessTypeId;
+
+    private List<Long> businessTypeIds;
 
     private List<Long> categoryIds;
 

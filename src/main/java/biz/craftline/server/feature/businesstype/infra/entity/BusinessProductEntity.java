@@ -39,9 +39,25 @@ public class BusinessProductEntity {
     @JoinColumn(name = "business_type", referencedColumnName = "id")
     private BusinessTypeEntity businessType;
 
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "business_product_business_types",
+            joinColumns = @JoinColumn(name = "product_id"),
+            inverseJoinColumns = @JoinColumn(name = "business_type_id")
+    )
+    private List<BusinessTypeEntity> businessTypes = new ArrayList<>();
+
     @ManyToOne
     @JoinColumn(name = "brand", referencedColumnName = "id")
     private BrandEntity brand;
+
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "business_product_brands",
+            joinColumns = @JoinColumn(name = "product_id"),
+            inverseJoinColumns = @JoinColumn(name = "brand_id")
+    )
+    private List<BrandEntity> brands = new ArrayList<>();
 
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(

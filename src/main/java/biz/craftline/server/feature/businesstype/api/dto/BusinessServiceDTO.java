@@ -27,6 +27,8 @@ public class BusinessServiceDTO {
 
     private BusinessTypeDTO businessType;
 
+    private List<BusinessTypeDTO> businessTypes;
+
     /** Optional business default price; omit/null if unset. Store may override. */
     private Float amount;
 

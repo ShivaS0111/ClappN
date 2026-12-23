@@ -94,8 +94,26 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
         List<CategoryEntity> categoryList = getCategoryList(service.getCategories());
         entity.setCategories(categoryList != null ? categoryList : new ArrayList<>());
 
-        entity.setBusinessType(getBusinessTypeEntity(service.getBusinessType()));
+        List<BusinessTypeEntity> businessTypes = resolveBusinessTypes(service);
+        entity.setBusinessTypes(businessTypes);
+        entity.setBusinessType(businessTypes.get(0));
         return entity;
+    }
+
+    private List<BusinessTypeEntity> resolveBusinessTypes(BusinessService service) {
+        List<Long> ids = CatalogTaxonomyIds.resolve(
+                service.getBusinessTypes() == null ? null
+                        : service.getBusinessTypes().stream().map(BusinessType::getId).toList(),
+                service.getBusinessType() != null ? service.getBusinessType().getId() : null);
+        if (ids.isEmpty()) {
+            throw new IllegalArgumentException("businessTypeId is required");
+        }
+        List<BusinessTypeEntity> resolved = new ArrayList<>();
+        for (Long id : ids) {
+            resolved.add(businessTypeJpaRepository.findById(id)
+                    .orElseThrow(() -> new EntityNotFoundException("BusinessType not valid")));
+        }
+        return resolved;
     }
 
     private List<CategoryEntity> getCategoryList(List<Category> categories) {
@@ -140,7 +158,7 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
 
     @Override
     public List<BusinessService> findByBusinessTypeId(Long businessTypeId) {
-        return repository.findByBusinessType_Id(businessTypeId).stream()
+        return repository.findByAssignedBusinessTypeId(businessTypeId).stream()
                 .map(mapper::toDomain)
                 .filter(s -> catalogOwnership.isVisibleToCaller(s.getBusinessId()))
                 .toList();
@@ -177,15 +195,11 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
         if (businessService.getCurrency() != null)
             service.setCurrency(businessService.getCurrency());
 
-        if (businessService.getBusinessType() != null &&
-                businessService.getBusinessType().getId() != null &&
-                (service.getBusinessType() == null ||
-                        !businessService.getBusinessType().getId()
-                                .equals(service.getBusinessType().getId()))) {
-
-            service.setBusinessType(
-                    getBusinessTypeEntity(businessService.getBusinessType())
-            );
+        if ((businessService.getBusinessTypes() != null && !businessService.getBusinessTypes().isEmpty())
+                || (businessService.getBusinessType() != null && businessService.getBusinessType().getId() != null)) {
+            List<BusinessTypeEntity> businessTypes = resolveBusinessTypes(businessService);
+            service.setBusinessTypes(businessTypes);
+            service.setBusinessType(businessTypes.get(0));
         }
 
         if (businessService.getCategories() != null &&

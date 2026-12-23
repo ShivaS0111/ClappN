@@ -46,6 +46,7 @@ public class BusinessServiceEntityMapper {
                 .status(entity.getStatus())
                 .businessId(entity.getBusinessId())
                 .businessType(mapper.toDomain(entity.getBusinessType()))
+                .businessTypes(mapBusinessTypes(entity))
                 .amount(entity.getAmount())
                 .gstDefaults(entity.getGstDefaults())
                 .currency(entity.getCurrency())
@@ -63,6 +64,7 @@ public class BusinessServiceEntityMapper {
         if (updated.getStatus() != null) old.setStatus(updated.getStatus());
         if (updated.getBusinessId() != null) old.setBusinessId(updated.getBusinessId());
         if (updated.getBusinessType() != null) old.setBusinessType(updated.getBusinessType());
+        if (updated.getBusinessTypes() != null) old.setBusinessTypes(updated.getBusinessTypes());
         if (updated.getAmount() != null) old.setAmount(updated.getAmount());
         if (updated.getGstDefaults() != null) old.setGstDefaults(updated.getGstDefaults());
         if (updated.getCurrency() != null) old.setCurrency(updated.getCurrency());
@@ -71,5 +73,14 @@ public class BusinessServiceEntityMapper {
         if (updated.getThumbnailUrl() != null) old.setThumbnailUrl(updated.getThumbnailUrl());
         if (updated.getGalleryUrls() != null) old.setGalleryUrls(updated.getGalleryUrls());
         return old;
+    }
+
+    private List<biz.craftline.server.feature.businesstype.domain.model.BusinessType> mapBusinessTypes(
+            BusinessServiceEntity entity) {
+        if (entity.getBusinessTypes() != null && !entity.getBusinessTypes().isEmpty()) {
+            return entity.getBusinessTypes().stream().map(mapper::toDomain).toList();
+        }
+        return entity.getBusinessType() != null
+                ? List.of(mapper.toDomain(entity.getBusinessType())) : List.of();
     }
 }

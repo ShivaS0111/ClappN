@@ -27,7 +27,9 @@ public class AddNewBusinessProductRequest {
     private Long businessId;
 
     private Long businessTypeId;
+    private List<Long> businessTypeIds;
     private Long brandId;
+    private List<Long> brandIds;
 
     //@NotNull(message = "categories should not be null")
     private List<Long> categories;

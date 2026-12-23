@@ -21,6 +21,10 @@ public interface BusinessProductJpaRepository extends JpaRepository<BusinessProd
     // Method 1: Using the business type's ID
     List<BusinessProductEntity> findByBusinessType_Id(Long businessTypeId);
 
+    @Query("SELECT DISTINCT p FROM business_product p LEFT JOIN p.businessTypes t "
+            + "WHERE p.businessType.id = :businessTypeId OR t.id = :businessTypeId")
+    List<BusinessProductEntity> findByAssignedBusinessTypeId(@Param("businessTypeId") Long businessTypeId);
+
     List<BusinessProductEntity> findByBusinessId(Long businessId);
 
     boolean existsByBusinessIdAndNameIgnoreCase(Long businessId, String name);

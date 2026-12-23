@@ -1,8 +1,10 @@
 package biz.craftline.server.feature.businesstype.api.mapper;
 
 import biz.craftline.server.feature.businesstype.api.dto.BusinessServiceDTO;
+import biz.craftline.server.feature.businesstype.api.dto.BusinessTypeDTO;
 import biz.craftline.server.feature.businesstype.api.dto.CategoryDTO;
 import biz.craftline.server.feature.businesstype.api.request.AddNewBusinessServiceRequest;
+import biz.craftline.server.feature.businesstype.application.service.CatalogTaxonomyIds;
 import biz.craftline.server.feature.businesstype.domain.model.BusinessService;
 import biz.craftline.server.feature.businesstype.domain.model.BusinessType;
 import biz.craftline.server.feature.businesstype.domain.model.Category;
@@ -34,7 +36,9 @@ public class BusinessServiceDTOMapper {
                 .desc(domain.getDescription())
                 .status(domain.getStatus() != null ? domain.getStatus() : 0)
                 .businessId(domain.getBusinessId())
-                .businessType(businessTypeDTOMapper.toDTO(domain.getBusinessType()))
+                .businessType(domain.getBusinessType() != null
+                        ? businessTypeDTOMapper.toDTO(domain.getBusinessType()) : null)
+                .businessTypes(mapBusinessTypes(domain.getBusinessTypes(), domain.getBusinessType()))
                 .amount(domain.getAmount())
                 .gstDefaults(domain.getGstDefaults())
                 .currency(domain.getCurrency())
@@ -57,7 +61,11 @@ public class BusinessServiceDTOMapper {
                 .description(dto.getDesc())
                 .status(dto.getStatus() != null ? dto.getStatus() : 0)
                 .businessId(dto.getBusinessId())
-                .businessType(businessTypeDTOMapper.toDomain(dto.getBusinessType()))
+                .businessType(dto.getBusinessType() != null
+                        ? businessTypeDTOMapper.toDomain(dto.getBusinessType()) : null)
+                .businessTypes(dto.getBusinessTypes() != null
+                        ? dto.getBusinessTypes().stream().map(businessTypeDTOMapper::toDomain).toList()
+                        : List.of())
                 .amount(dto.getAmount())
                 .gstDefaults(dto.getGstDefaults())
                 .currency(dto.getCurrency())
@@ -80,7 +88,8 @@ public class BusinessServiceDTOMapper {
         if (dto.getName() == null || dto.getName().isBlank()) {
             throw new IllegalArgumentException("Service name is required");
         }
-        if (dto.getBusinessTypeId() <= 0) {
+        List<Long> businessTypeIds = CatalogTaxonomyIds.resolve(dto.getBusinessTypeIds(), dto.getBusinessTypeId());
+        if (businessTypeIds.isEmpty()) {
             throw new IllegalArgumentException("businessTypeId is required");
         }
 
@@ -94,7 +103,9 @@ public class BusinessServiceDTOMapper {
                 .businessId(dto.getBusinessId())
                 .amount(dto.getAmount())
                 .gstDefaults(dto.getGstDefaults())
-                .businessType(BusinessType.builder().id(dto.getBusinessTypeId()).build())
+                .businessType(BusinessType.builder().id(businessTypeIds.get(0)).build())
+                .businessTypes(businessTypeIds.stream()
+                        .map(id -> BusinessType.builder().id(id).build()).toList())
                 .currency(dto.getCurrency())
                 .status(dto.getStatus() != null ? dto.getStatus() : 0)
                 .categories(categoryList)
@@ -102,5 +113,14 @@ public class BusinessServiceDTOMapper {
                 .thumbnailUrl(dto.getThumbnailUrl())
                 .galleryUrls(dto.getGalleryUrls())
                 .build();
+    }
+
+    private List<BusinessTypeDTO> mapBusinessTypes(List<BusinessType> types, BusinessType primary) {
+        if (types != null && !types.isEmpty()) {
+            return types.stream().filter(type -> type != null && type.getId() != null)
+                    .map(businessTypeDTOMapper::toDTO).toList();
+        }
+        return primary != null && primary.getId() != null
+                ? List.of(businessTypeDTOMapper.toDTO(primary)) : List.of();
     }
 }
