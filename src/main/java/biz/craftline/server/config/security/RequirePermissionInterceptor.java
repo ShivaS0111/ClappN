@@ -3,6 +3,7 @@ package biz.craftline.server.config.security;
 import biz.craftline.server.feature.usermanagement.domain.service.RBACService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import biz.craftline.server.feature.audit.domain.service.AuditEventService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
@@ -23,6 +24,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 public class RequirePermissionInterceptor implements HandlerInterceptor {
 
     private final RBACService rbacService;
+    private final AuditEventService auditEventService;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
@@ -47,6 +49,8 @@ public class RequirePermissionInterceptor implements HandlerInterceptor {
         if (auth == null || !auth.isAuthenticated()
                 || "anonymousUser".equals(String.valueOf(auth.getPrincipal()))) {
             log.warn("[5-RequirePermissionInterceptor] DENIED: Unauthenticated access attempt requiring permission: {}", requirePermission.value());
+            auditEventService.record("PERMISSION_DENIED", AuditEventService.OUTCOME_DENIED,
+                    "PERMISSION", requirePermission.value(), request.getMethod(), path, 403, "Authentication required");
             throw new AccessDeniedException("Authentication required");
         }
 
@@ -55,6 +59,9 @@ public class RequirePermissionInterceptor implements HandlerInterceptor {
         
         if (!rbacService.currentUserHasPermission(required)) {
             log.warn("[5-RequirePermissionInterceptor] DENIED: User '{}' lacks permission: {}", auth.getName(), required);
+            auditEventService.record("PERMISSION_DENIED", AuditEventService.OUTCOME_DENIED,
+                    "PERMISSION", required, request.getMethod(), path, 403,
+                    "Required permission: " + required);
             throw new AccessDeniedException(
                     String.format("Access denied. Required permission: %s", required));
         }

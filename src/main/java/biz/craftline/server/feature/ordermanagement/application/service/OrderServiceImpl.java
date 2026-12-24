@@ -893,6 +893,15 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
+    private long currentActorId() {
+        try {
+            Long userId = securityContextService.getCurrentUserId();
+            return userId != null ? userId : 0L;
+        } catch (Exception ignored) {
+            return 0L;
+        }
+    }
+
     /** confirmSale=true converts blocked stock to sold; false only unblocks (cancel). */
     private void releaseAllocations(Long orderId, boolean confirmSale) {
         List<OrderItemEntity> items = orderItemRepository.findByOrder_Id(orderId);
@@ -903,14 +912,15 @@ public class OrderServiceImpl implements OrderService {
         List<OrderAllocatedLotEntity> allocations = allocatedLotRepository.findByOrderItemIdIn(itemIds);
         for (OrderAllocatedLotEntity alloc : allocations) {
             int qty = alloc.getAllocatedQuantity();
+            long actorId = currentActorId();
             productLotService.recordTransaction(
                     alloc.getProductLotId(), TransactionType.UNBLOCK, qty,
                     confirmSale ? "ORDER_COMPLETE_UNBLOCK" : "ORDER_CANCEL_UNBLOCK",
-                    String.valueOf(orderId), 0L);
+                    String.valueOf(orderId), actorId);
             if (confirmSale) {
                 productLotService.recordTransaction(
                         alloc.getProductLotId(), TransactionType.SOLD, qty,
-                        "ORDER_COMPLETE_SOLD", String.valueOf(orderId), 0L);
+                        "ORDER_COMPLETE_SOLD", String.valueOf(orderId), actorId);
             }
         }
     }

@@ -361,7 +361,7 @@ public class ThoroughFeatureSeedService {
             if (!BUSINESS_LEVEL.contains(roleName)) {
                 membership.getStoreScopes().add(storeA.getId());
                 // give STORE_OWNER both stores to exercise multi-scope
-                if ("STORE_OWNER".equals(roleName) || "STORE_MANAGER".equals(roleName)) {
+                if ("STORE_OWNER".equals(roleName) || "STORE_ADMIN".equals(roleName) || "STORE_MANAGER".equals(roleName)) {
                     membership.getStoreScopes().add(storeB.getId());
                 }
             }

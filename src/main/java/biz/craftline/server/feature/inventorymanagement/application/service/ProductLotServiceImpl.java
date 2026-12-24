@@ -156,7 +156,7 @@ public class ProductLotServiceImpl implements ProductLotService {
         recordTransaction(lotId, TransactionType.BLOCK, allocate,
                 "ORDER_ALLOC("+orderAlloc+") for orderItemId: " + orderItemId,
                 orderItemId+"",
-                0L);
+                currentActorId());
     }
 
     @Override
@@ -217,6 +217,15 @@ public class ProductLotServiceImpl implements ProductLotService {
 
         ProductLotTransactionEntity transactionEntity = transactionRepository.save(tx);
         return productLotTransactionEntityMapper.toDomain( transactionEntity );
+    }
+
+    private long currentActorId() {
+        try {
+            Long userId = securityContextService.getCurrentUserId();
+            return userId != null ? userId : 0L;
+        } catch (Exception ignored) {
+            return 0L;
+        }
     }
 
 

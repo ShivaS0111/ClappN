@@ -20,6 +20,7 @@ public final class RbacSeedData {
             "BUSINESS_ADMIN",
             "BUSINESS_MANAGER",
             "STORE_OWNER",
+            "STORE_ADMIN",
             "STORE_MANAGER",
             "ASSISTANT_MANAGER",
             "SHIFT_SUPERVISOR",
@@ -49,7 +50,8 @@ public final class RbacSeedData {
             "WAREHOUSE_MANAGER",
             "LOGISTICS_MANAGER",
             "QUALITY_ASSURANCE",
-            "RETURNS_MANAGER"
+            "RETURNS_MANAGER",
+            "HR"
     };
 
     /** Legacy PascalCase names → SCREAMING_SNAKE (for migration / rename). */
@@ -59,6 +61,7 @@ public final class RbacSeedData {
             Map.entry("BusinessAdmin", "BUSINESS_ADMIN"),
             Map.entry("BusinessManager", "BUSINESS_MANAGER"),
             Map.entry("StoreOwner", "STORE_OWNER"),
+            Map.entry("StoreAdmin", "STORE_ADMIN"),
             Map.entry("StoreManager", "STORE_MANAGER"),
             Map.entry("AssistantManager", "ASSISTANT_MANAGER"),
             Map.entry("ShiftSupervisor", "SHIFT_SUPERVISOR"),
@@ -167,7 +170,7 @@ public final class RbacSeedData {
 
         map.put("BUSINESS_OWNER", List.of(
                 "business.read", "business.update",
-                "store.read", "store.create", "store.update", "store.metrics",
+                "store.read", "store.create", "store.update", "store.metrics", "store.settings",
                 "product.read", "product.create", "product.update", "product.inventory",
                 "service.read", "service.create", "service.update",
                 "category.read", "brand.read", "brand.create",
@@ -182,7 +185,8 @@ public final class RbacSeedData {
                 "store_product.create", "store_product.read", "store_product.update", "store_product.delete",
                 "store_service.create", "store_service.read", "store_service.update", "store_service.delete",
                 "package.create", "package.read", "package.update", "package.delete",
-                "inventory.read", "inventory.create", "inventory.update", "inventory.adjust", "inventory.alerts",
+                "coupon.create", "coupon.read", "coupon.update",
+                "inventory.read", "inventory.create", "inventory.update", "inventory.adjust", "inventory.alerts", "inventory.audit",
                 "customer.read", "customer.create", "customer.update",
                 "finance.view", "finance.pricing", "finance.reports",
                 "reports.sales", "reports.inventory",
@@ -206,11 +210,11 @@ public final class RbacSeedData {
                 "booking.read", "booking.create", "booking.update",
                 "invoice.read", "invoice.create",
                 "payment.read", "payment.create",
-                "pricing.read", "pricing.update",
-                "store_product.read", "store_product.update",
-                "store_service.read", "store_service.update",
+                "pricing.read", "pricing.create", "pricing.update",
+                "store_product.create", "store_product.read", "store_product.update",
+                "store_service.create", "store_service.read", "store_service.update",
                 "package.read", "package.update",
-                "inventory.read", "inventory.update", "inventory.adjust",
+                "inventory.read", "inventory.create", "inventory.update", "inventory.adjust",
                 "customer.read", "customer.create", "customer.update",
                 "finance.view",
                 "reports.sales",
@@ -228,8 +232,8 @@ public final class RbacSeedData {
                 "user.read",
                 "order.read", "order.create", "order.update",
                 "booking.read", "booking.create",
-                "invoice.read",
-                "payment.read",
+                "invoice.read", "invoice.create",
+                "payment.read", "payment.create",
                 "pricing.read",
                 "store_product.read", "store_service.read",
                 "inventory.read",
@@ -239,62 +243,76 @@ public final class RbacSeedData {
         ));
 
         map.put("STORE_OWNER", List.of(
-                "store.read", "store.update", "store.delete", "store.metrics", "store.settings",
-                "product.read", "product.create", "product.update", "product.delete", "product.inventory",
-                "service.read", "service.create", "service.update", "service.delete",
+                "store.read", "store.update", "store.metrics", "store.settings",
+                "product.read", "product.create", "product.update", "product.inventory",
+                "service.read", "service.create", "service.update",
                 "category.read", "brand.read", "brand.create",
-                "address.read", "address.create", "address.update", "address.delete",
-                "file.upload", "file.delete",
-                "order.read", "order.create", "order.update", "order.cancel", "order.refund", "order.delete",
-                "booking.read", "booking.create", "booking.update", "booking.delete",
+                "address.read", "address.create", "address.update",
+                "file.upload",
+                "order.read", "order.create", "order.update", "order.complete",
+                "booking.read", "booking.create", "booking.update",
                 "invoice.read", "invoice.create",
-                "payment.read", "payment.create", "payment.refund",
+                "payment.read", "payment.create",
                 "pricing.read", "pricing.create", "pricing.update",
-                "finance.view", "finance.pricing", "finance.reports",
-                "user.read", "user.create", "user.update", "user.delete", "user.permissions",
-                "reports.sales", "reports.inventory", "reports.user",
-                "analytics.dashboard", "analytics.sales", "analytics.inventory",
-                "inventory.create", "inventory.read", "inventory.update", "inventory.delete",
-                "inventory.adjust", "inventory.audit", "inventory.forecast", "inventory.alerts",
-                "marketing.campaigns",
-                "coupon.create", "coupon.read", "coupon.update",
+                "finance.view",
+                "user.read", "user.create", "user.update",
+                "reports.sales", "reports.inventory",
+                "analytics.dashboard", "analytics.sales",
+                "inventory.create", "inventory.read", "inventory.update",
+                "inventory.adjust", "inventory.alerts",
                 "store_product.create", "store_product.read", "store_product.update", "store_product.delete",
                 "store_service.create", "store_service.read", "store_service.update", "store_service.delete",
                 "package.create", "package.read", "package.update", "package.delete",
-                "customer.create", "customer.read", "customer.update", "customer.delete",
-                "bulk.import", "bulk.export", "bulk.update",
-                "warehouse.read", "warehouse.operations",
-                "approval.discount", "approval.refund",
-                "returns.read", "returns.approve",
-                "payout.view"
+                "customer.create", "customer.read", "customer.update"
+        ));
+
+        map.put("STORE_ADMIN", List.of(
+                "store.read", "store.update", "store.metrics", "store.settings",
+                "product.read", "product.create", "product.update", "product.inventory",
+                "service.read", "service.create", "service.update",
+                "category.read", "brand.read",
+                "address.read", "address.create", "address.update",
+                "file.upload",
+                "order.read", "order.create", "order.update", "order.complete",
+                "booking.read", "booking.create", "booking.update",
+                "invoice.read", "invoice.create",
+                "payment.read", "payment.create",
+                "pricing.read", "pricing.create", "pricing.update",
+                "user.read", "user.create", "user.update",
+                "reports.sales", "reports.inventory",
+                "analytics.dashboard", "analytics.sales",
+                "inventory.create", "inventory.read", "inventory.update",
+                "inventory.adjust", "inventory.alerts",
+                "store_product.create", "store_product.read", "store_product.update",
+                "store_service.create", "store_service.read", "store_service.update",
+                "package.read", "package.update",
+                "customer.create", "customer.read", "customer.update"
         ));
 
         map.put("STORE_MANAGER", List.of(
                 "store.read", "store.update", "store.metrics",
-                "product.read", "product.update", "product.inventory",
+                "product.read", "product.create", "product.update", "product.inventory",
                 "service.read", "service.update",
                 "category.read", "brand.read",
                 "address.read", "address.create", "address.update",
                 "file.upload",
-                "order.read", "order.create", "order.update", "order.cancel",
+                "order.read", "order.create", "order.update", "order.complete",
                 "booking.read", "booking.create", "booking.update",
                 "invoice.read", "invoice.create",
-                "payment.read", "payment.create", "payment.refund",
-                "pricing.read", "pricing.update",
+                "payment.read", "payment.create",
+                "pricing.read", "pricing.create", "pricing.update",
                 "finance.view",
                 "user.read", "user.create", "user.update",
                 "reports.sales", "reports.inventory",
                 "analytics.dashboard", "analytics.sales",
                 "inventory.create", "inventory.read", "inventory.update",
                 "inventory.adjust", "inventory.alerts", "inventory.audit",
-                "store_product.read", "store_product.update",
-                "store_service.read", "store_service.update",
+                "store_product.create", "store_product.read", "store_product.update",
+                "store_service.create", "store_service.read", "store_service.update",
                 "package.create", "package.read", "package.update", "package.delete",
                 "customer.create", "customer.read", "customer.update",
                 "marketing.campaigns",
-                "bulk.import", "bulk.export",
-                "warehouse.read", "warehouse.operations",
-                "returns.read", "returns.approve"
+                "bulk.import", "bulk.export"
         ));
 
         map.put("ASSISTANT_MANAGER", List.of(
@@ -332,10 +350,11 @@ public final class RbacSeedData {
         map.put("SALES_ASSOCIATE", List.of(
                 "store.read",
                 "product.read",
-                "order.create", "order.read",
+                "order.create", "order.read", "order.complete",
                 "booking.read", "booking.create",
                 "customer.read", "customer.create",
-                "store_product.read",
+                "store_product.read", "store_service.read",
+                "inventory.read",
                 "payment.create", "payment.read"
         ));
 
@@ -343,10 +362,10 @@ public final class RbacSeedData {
                 "store.read",
                 "order.create", "order.read", "order.complete",
                 "product.read",
-                "finance.view",
-                "store_product.read",
-                "payment.create", "payment.read", "payment.refund",
-                "invoice.read", "invoice.create",
+                "store_product.read", "store_service.read",
+                "inventory.read",
+                "payment.create", "payment.read",
+                "invoice.read",
                 "customer.read", "customer.create",
                 "pricing.read"
         ));
@@ -362,6 +381,7 @@ public final class RbacSeedData {
         ));
 
         map.put("INVENTORY_MANAGER", List.of(
+                "store.read",
                 "product.read", "product.update", "product.inventory",
                 "inventory.create", "inventory.read", "inventory.update", "inventory.delete",
                 "inventory.adjust", "inventory.audit", "inventory.forecast", "inventory.alerts", "inventory.reorder",

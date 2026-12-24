@@ -58,6 +58,8 @@ class RolePermissionMatrixAspectTest {
     );
 
     @Mock private RBACService rbacService;
+    @Mock private OperationalAccess operations;
+    @Mock private biz.craftline.server.feature.audit.domain.service.AuditEventService auditEventService;
     @Mock private ProceedingJoinPoint joinPoint;
     @Mock private RequirePermission requirePermission;
 

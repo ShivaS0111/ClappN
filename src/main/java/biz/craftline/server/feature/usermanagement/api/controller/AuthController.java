@@ -5,6 +5,7 @@ import biz.craftline.server.config.security.AccountSessionService;
 import biz.craftline.server.config.security.RequirePermission;
 import biz.craftline.server.config.security.UserScopeContext;
 import biz.craftline.server.config.security.UserScopeContextHolder;
+import biz.craftline.server.feature.audit.domain.service.AuditEventService;
 import biz.craftline.server.feature.usermanagement.api.dto.*;
 import biz.craftline.server.feature.usermanagement.domain.model.TokenInfo;
 import biz.craftline.server.feature.usermanagement.domain.model.User;
@@ -42,6 +43,7 @@ public class AuthController {
     private final RBACService rbacService;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final MailService mailService;
+    private final AuditEventService auditEventService;
 
     @Value("${app.frontend.reset-password-url:http://localhost:5173/reset-password}")
     private String resetPasswordUrl;
@@ -67,6 +69,8 @@ public class AuthController {
             User savedUser = userService.createUserWithHashedPassword(newUser);
 
             log.info("New user registered: {}", savedUser.getEmail());
+            auditEventService.recordAuth("AUTH_REGISTER", AuditEventService.OUTCOME_SUCCESS,
+                    savedUser.getEmail(), savedUser.getId(), "User registered");
 
             RegisterResponse response = new RegisterResponse(
                     savedUser.getId(),
@@ -86,12 +90,20 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<APIResponse<LoginResponse>> authenticateUser(@Valid @RequestBody LoginRequest loginRequest) {
         try {
-            return APIResponse.success(authenticationSessions.login(loginRequest));
+            var response = authenticationSessions.login(loginRequest);
+            Long userId = response.getUser() != null ? response.getUser().getId() : null;
+            auditEventService.recordAuth("AUTH_LOGIN", AuditEventService.OUTCOME_SUCCESS,
+                    loginRequest.getUsername(), userId, "Login succeeded");
+            return APIResponse.success(response);
         } catch (AuthenticationException e) {
             log.warn("Authentication failed for user: {}", loginRequest.getUsername(), e);
+            auditEventService.recordAuth("AUTH_LOGIN", AuditEventService.OUTCOME_FAILURE,
+                    loginRequest.getUsername(), null, "Invalid username or password");
             return APIResponse.error("Invalid username or password", HttpStatus.UNAUTHORIZED);
         } catch (AccountException e) {
             log.warn("Account issue for user {}: {}", loginRequest.getUsername(), e.getMessage());
+            auditEventService.recordAuth("AUTH_LOGIN", AuditEventService.OUTCOME_DENIED,
+                    loginRequest.getUsername(), null, e.getMessage());
             return APIResponse.error(e.getMessage(), HttpStatus.FORBIDDEN);
         } catch (Throwable t) {
             log.error("Unexpected error during authentication for user: {}", loginRequest.getUsername(), t);
@@ -114,7 +126,9 @@ public class AuthController {
     @PostMapping("/logout")
     public ResponseEntity<APIResponse<String>> logout(@Valid @RequestBody LogoutRequest logoutRequest) {
         try {
-            authenticationSessions.logout(logoutRequest.getRefreshToken());
+            String email = authenticationSessions.logout(logoutRequest.getRefreshToken());
+            auditEventService.recordAuth("AUTH_LOGOUT", AuditEventService.OUTCOME_SUCCESS,
+                    email, null, "Logout succeeded");
             return APIResponse.success("Logged out successfully");
         } catch (Exception e) {
             log.error("Logout failed", e);
@@ -152,6 +166,8 @@ public class AuthController {
                 }
             }
 
+            auditEventService.recordAuth("AUTH_PASSWORD_RESET_REQUEST", AuditEventService.OUTCOME_SUCCESS,
+                    forgotRequest.getEmail(), null, "Password reset requested");
             return APIResponse.success("If email exists, password reset instructions have been sent");
         } catch (Exception e) {
             log.error("Forgot password failed", e);
@@ -182,6 +198,8 @@ public class AuthController {
             passwordResetTokenRepository.invalidateAllForEmail(resetInfo.getEmail());
 
             log.info("Password reset successfully for user: {}", resetInfo.getEmail());
+            auditEventService.recordAuth("AUTH_PASSWORD_RESET", AuditEventService.OUTCOME_SUCCESS,
+                    resetInfo.getEmail(), null, "Password reset");
             return APIResponse.success("Password reset successfully");
 
         } catch (Exception e) {
@@ -197,6 +215,8 @@ public class AuthController {
             userService.changePassword(scope.getEmail(), request.getCurrentPassword(), request.getNewPassword());
 
             log.info("Password changed for user: {}", scope.getEmail());
+            auditEventService.recordAuth("AUTH_PASSWORD_CHANGE", AuditEventService.OUTCOME_SUCCESS,
+                    scope.getEmail(), scope.getUserId(), "Password changed");
             return APIResponse.success("Password changed successfully. Please login again.");
         } catch (AuthenticationException e) {
             return APIResponse.error(e.getMessage(), HttpStatus.UNAUTHORIZED);
@@ -217,6 +237,9 @@ public class AuthController {
             accountSessions.revokeAll(username);
 
             log.info("All sessions revoked for user: {} by admin", username);
+            auditEventService.record("AUTH_REVOKE_SESSIONS", AuditEventService.OUTCOME_SUCCESS,
+                    "USER", username, "POST", "/api/auth/revoke-all-refresh-tokens/" + username, 200,
+                    "All sessions revoked");
             return APIResponse.success("Revoked all sessions for user: " + username);
         } catch (Exception e) {
             log.error("Failed to revoke sessions for user: {}", username, e);

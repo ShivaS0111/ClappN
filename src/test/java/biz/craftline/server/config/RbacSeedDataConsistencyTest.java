@@ -53,16 +53,45 @@ class RbacSeedDataConsistencyTest {
     void operationalRolesCoverCorePosPermissions() {
         var map = RbacSeedData.rolePermissionMap();
         assertTrue(map.get("CASHIER").containsAll(List.of(
-                "order.create", "order.read", "order.complete", "payment.create", "payment.read", "payment.refund",
-                "invoice.create", "invoice.read", "customer.read")));
+                "order.create", "order.read", "order.complete", "payment.create", "payment.read",
+                "invoice.read", "customer.read", "store_product.read", "store_service.read", "inventory.read")));
         assertTrue(map.get("STORE_MANAGER").containsAll(List.of(
-                "order.update", "inventory.read", "user.read", "store.metrics", "payment.refund")));
+                "order.update", "inventory.read", "user.read", "store.metrics",
+                "product.create", "store_product.create", "pricing.create")));
         assertTrue(map.get("INVENTORY_STAFF").containsAll(List.of(
                 "inventory.read", "inventory.create", "inventory.update", "inventory.adjust")));
+        assertTrue(map.get("BUSINESS_OWNER").containsAll(List.of("coupon.read", "coupon.create", "coupon.update")));
+        assertTrue(map.get("BUSINESS_ADMIN").containsAll(List.of(
+                "inventory.create", "pricing.create", "store_product.create", "store_service.create")));
+        assertTrue(map.get("BUSINESS_MANAGER").containsAll(List.of("payment.create", "invoice.create")));
+        assertTrue(map.get("SALES_ASSOCIATE").contains("order.complete"));
+        assertTrue(map.get("INVENTORY_MANAGER").contains("store.read"));
+        assertTrue(map.containsKey("STORE_ADMIN"));
         assertFalse(map.get("CASHIER").contains("user.delete"));
         assertFalse(map.get("CASHIER").contains("order.update"));
         assertFalse(map.get("CASHIER").contains("user.permissions"));
+        assertFalse(map.get("CASHIER").contains("payment.refund"));
+        assertFalse(map.get("CASHIER").contains("invoice.create"));
+        assertFalse(map.get("CASHIER").contains("finance.view"));
+        assertFalse(map.get("STORE_MANAGER").contains("payment.refund"));
+        assertFalse(map.get("STORE_OWNER").contains("store.delete"));
+        assertFalse(map.get("STORE_OWNER").contains("product.delete"));
+        assertFalse(map.get("STORE_OWNER").contains("coupon.create"));
+        assertFalse(map.get("STORE_OWNER").contains("user.permissions"));
         assertFalse(map.get("INVENTORY_STAFF").contains("payment.refund"));
+        assertFalse(map.containsKey("HR"));
+    }
+
+    @Test
+    void businessOwnerCanDelegateCashFirstStaffRoles() {
+        var map = RbacSeedData.rolePermissionMap();
+        var owner = Set.copyOf(map.get("BUSINESS_OWNER"));
+        for (String role : List.of(
+                "BUSINESS_ADMIN", "BUSINESS_MANAGER", "STORE_OWNER", "STORE_ADMIN", "STORE_MANAGER", "CASHIER")) {
+            assertTrue(owner.containsAll(map.get(role)),
+                    () -> role + " has grants outside BUSINESS_OWNER: "
+                            + map.get(role).stream().filter(permission -> !owner.contains(permission)).toList());
+        }
     }
 
     @Test

@@ -1,5 +1,6 @@
 package biz.craftline.server.config.security;
 
+import biz.craftline.server.feature.audit.domain.service.AuditEventService;
 import biz.craftline.server.feature.usermanagement.domain.service.RBACService;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.junit.jupiter.api.AfterEach;
@@ -23,6 +24,8 @@ import static org.mockito.Mockito.*;
 class RequirePermissionAspectTest {
 
     @Mock private RBACService rbacService;
+    @Mock private OperationalAccess operations;
+    @Mock private AuditEventService auditEventService;
     @Mock private ProceedingJoinPoint joinPoint;
     @Mock private RequirePermission requirePermission;
 

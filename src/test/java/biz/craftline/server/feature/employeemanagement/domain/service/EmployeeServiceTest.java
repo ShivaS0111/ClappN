@@ -106,7 +106,7 @@ class EmployeeServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"STORE_MANAGER", "CASHIER"})
+    @ValueSource(strings = {"STORE_MANAGER", "STORE_ADMIN", "CASHIER"})
     void updateEmployee_rejectsEmptyStoreAssignmentForStoreBasedRoles(String roleName) {
         UserScopeContextHolder.set(UserScopeContext.builder()
                 .accessibleBusinessIds(List.of(3L))

@@ -1,6 +1,7 @@
 package biz.craftline.server.feature.usermanagement.api.controller;
 
 import biz.craftline.server.config.mail.MailService;
+import biz.craftline.server.feature.audit.domain.service.AuditEventService;
 import biz.craftline.server.config.security.AccountSessionService;
 import biz.craftline.server.feature.usermanagement.domain.service.AuthenticationSessionService;
 import biz.craftline.server.config.security.UserScopeContext;
@@ -51,6 +52,7 @@ class AuthControllerTest {
     @Mock private RBACService rbacService;
     @Mock private PasswordResetTokenRepository passwordResetTokenRepository;
     @Mock private MailService mailService;
+    @Mock private AuditEventService auditEventService;
 
     @InjectMocks
     private AuthController authController;

@@ -88,14 +88,15 @@ public class AuthenticationSessionService {
     }
 
     @Transactional
-    public void logout(String token) {
+    public String logout(String token) {
         Optional<UserEntity> owner = refreshTokens.findUsernameByToken(token).flatMap(users::findByEmailForUpdate);
-        if (owner.isEmpty()) return;
+        if (owner.isEmpty()) return null;
         UserEntity account = owner.get();
         refreshTokens.findByTokenForUpdate(token)
                 .filter(row -> belongsToCurrentSession(row, account))
                 .filter(row -> row.getExpiresAt().isAfter(LocalDateTime.now()))
                 .ifPresent(row -> accountSessions.revokeLocked(account));
+        return account.getEmail();
     }
 
     private boolean belongsToCurrentSession(RefreshTokenEntity token, UserEntity account) {

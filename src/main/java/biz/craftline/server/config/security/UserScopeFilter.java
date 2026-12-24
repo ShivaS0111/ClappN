@@ -5,6 +5,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import biz.craftline.server.feature.audit.domain.service.AuditEventService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
@@ -46,6 +47,7 @@ public class UserScopeFilter extends OncePerRequestFilter {
     );
 
     private final UserScopeResolver userScopeResolver;
+    private final AuditEventService auditEventService;
 
     @Override
     protected boolean shouldNotFilter(@Nonnull HttpServletRequest request) {
@@ -112,6 +114,10 @@ public class UserScopeFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
         } catch (org.springframework.security.access.AccessDeniedException ex) {
             log.warn("[4-UserScopeFilter] DENIED: Scope access denied: {}", ex.getMessage());
+            auditEventService.record("SCOPE_DENIED", AuditEventService.OUTCOME_DENIED,
+                    "SCOPE", null, request.getMethod(), request.getRequestURI(), 403, ex.getMessage(),
+                    parseLongHeaderOrNull(request.getHeader(HEADER_BUSINESS_ID)),
+                    parseLongHeaderOrNull(request.getHeader(HEADER_STORE_ID)));
             response.setStatus(HttpStatus.FORBIDDEN.value());
             response.setContentType("application/json");
             response.getWriter().write("{\"success\":false,\"message\":\"" + sanitize(ex.getMessage()) + "\",\"status\":403}");
@@ -134,6 +140,17 @@ public class UserScopeFilter extends OncePerRequestFilter {
             return Long.parseLong(value.trim());
         } catch (NumberFormatException e) {
             throw new org.springframework.security.access.AccessDeniedException("Invalid scope header value: " + value);
+        }
+    }
+
+    private Long parseLongHeaderOrNull(String value) {
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 

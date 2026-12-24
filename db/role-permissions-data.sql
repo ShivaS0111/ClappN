@@ -12,6 +12,7 @@ INSERT INTO `role` (`name`) VALUES
 ('BUSINESS_ADMIN'),
 ('BUSINESS_MANAGER'),
 ('STORE_OWNER'),
+('STORE_ADMIN'),
 ('STORE_MANAGER'),
 ('ASSISTANT_MANAGER'),
 ('SHIFT_SUPERVISOR'),
@@ -352,21 +353,22 @@ INSERT INTO `role_permission` (`role_id`, `permission_id`)
 SELECT (SELECT `id` FROM `role` WHERE `name` = 'BUSINESS_OWNER'), `id` FROM `permission`
 WHERE `name` IN (
   'business.read', 'business.update',
-  'store.read', 'store.create', 'store.update', 'store.metrics',
+  'store.read', 'store.create', 'store.update', 'store.metrics', 'store.settings',
   'product.read', 'product.create', 'product.update', 'product.inventory',
   'service.read', 'service.create', 'service.update',
   'category.read', 'brand.read', 'brand.create',
   'address.read', 'address.create', 'address.update',
   'file.upload',
   'user.read', 'user.create', 'user.update', 'user.permissions',
-  'order.read', 'order.create', 'order.update', 'order.discount',
+  'order.read', 'order.create', 'order.update', 'order.complete', 'order.discount',
   'booking.read', 'booking.create', 'booking.update',
   'invoice.read', 'invoice.create',
   'payment.read', 'payment.create',
   'pricing.read', 'pricing.create', 'pricing.update',
   'store_product.create', 'store_product.read', 'store_product.update', 'store_product.delete',
   'store_service.create', 'store_service.read', 'store_service.update', 'store_service.delete',
-  'inventory.read', 'inventory.create', 'inventory.update', 'inventory.adjust', 'inventory.alerts',
+  'coupon.create', 'coupon.read', 'coupon.update',
+  'inventory.read', 'inventory.create', 'inventory.update', 'inventory.adjust', 'inventory.alerts', 'inventory.audit',
   'customer.read', 'customer.create', 'customer.update',
   'finance.view', 'finance.pricing', 'finance.reports',
   'reports.sales', 'reports.inventory',
@@ -392,10 +394,10 @@ WHERE `name` IN (
   'booking.read', 'booking.create', 'booking.update',
   'invoice.read', 'invoice.create',
   'payment.read', 'payment.create',
-  'pricing.read', 'pricing.update',
-  'store_product.read', 'store_product.update',
-  'store_service.read', 'store_service.update',
-  'inventory.read', 'inventory.update', 'inventory.adjust',
+  'pricing.read', 'pricing.create', 'pricing.update',
+  'store_product.create', 'store_product.read', 'store_product.update',
+  'store_service.create', 'store_service.read', 'store_service.update',
+  'inventory.read', 'inventory.create', 'inventory.update', 'inventory.adjust',
   'customer.read', 'customer.create', 'customer.update',
   'finance.view',
   'reports.sales',
@@ -416,8 +418,8 @@ WHERE `name` IN (
   'user.read',
   'order.read', 'order.create', 'order.update',
   'booking.read', 'booking.create',
-  'invoice.read',
-  'payment.read',
+  'invoice.read', 'invoice.create',
+  'payment.read', 'payment.create',
   'pricing.read',
   'store_product.read', 'store_service.read',
   'inventory.read',
@@ -430,37 +432,57 @@ WHERE `name` IN (
 -- STORE-SPECIFIC ROLES AND PERMISSIONS
 -- =====================================================
 
--- STORE_OWNER - Full Store Control
+-- STORE_OWNER - Store-scoped owner
 INSERT INTO `role_permission` (`role_id`, `permission_id`)
 SELECT (SELECT `id` FROM `role` WHERE `name` = 'STORE_OWNER'), `id` FROM `permission`
 WHERE `name` IN (
-  'store.read', 'store.update', 'store.delete', 'store.metrics', 'store.settings',
-  'product.read', 'product.create', 'product.update', 'product.delete', 'product.inventory',
-  'service.read', 'service.create', 'service.update', 'service.delete',
+  'store.read', 'store.update', 'store.metrics', 'store.settings',
+  'product.read', 'product.create', 'product.update', 'product.inventory',
+  'service.read', 'service.create', 'service.update',
   'category.read', 'brand.read', 'brand.create',
-  'address.read', 'address.create', 'address.update', 'address.delete',
-  'file.upload', 'file.delete',
-  'order.read', 'order.create', 'order.update', 'order.cancel', 'order.refund', 'order.delete',
-  'booking.read', 'booking.create', 'booking.update', 'booking.delete',
+  'address.read', 'address.create', 'address.update',
+  'file.upload',
+  'order.read', 'order.create', 'order.update', 'order.complete',
+  'booking.read', 'booking.create', 'booking.update',
   'invoice.read', 'invoice.create',
   'payment.read', 'payment.create',
   'pricing.read', 'pricing.create', 'pricing.update',
-  'finance.view', 'finance.pricing', 'finance.reports',
-  'user.read', 'user.create', 'user.update', 'user.delete', 'user.permissions',
-  'reports.sales', 'reports.inventory', 'reports.user',
-  'analytics.dashboard', 'analytics.sales', 'analytics.inventory',
-  'inventory.create', 'inventory.read', 'inventory.update', 'inventory.delete',
-  'inventory.adjust', 'inventory.audit', 'inventory.forecast', 'inventory.alerts',
-  'marketing.campaigns',
-  'coupon.create', 'coupon.read', 'coupon.update',
+  'finance.view',
+  'user.read', 'user.create', 'user.update',
+  'reports.sales', 'reports.inventory',
+  'analytics.dashboard', 'analytics.sales',
+  'inventory.create', 'inventory.read', 'inventory.update',
+  'inventory.adjust', 'inventory.alerts',
   'store_product.create', 'store_product.read', 'store_product.update', 'store_product.delete',
   'store_service.create', 'store_service.read', 'store_service.update', 'store_service.delete',
-  'customer.create', 'customer.read', 'customer.update', 'customer.delete',
-  'bulk.import', 'bulk.export', 'bulk.update',
-  'warehouse.read', 'warehouse.operations',
-  'approval.discount', 'approval.refund',
-  'returns.read', 'returns.approve',
-  'payout.view'
+  'package.create', 'package.read', 'package.update', 'package.delete',
+  'customer.create', 'customer.read', 'customer.update'
+);
+
+-- STORE_ADMIN - Store administration
+INSERT INTO `role_permission` (`role_id`, `permission_id`)
+SELECT (SELECT `id` FROM `role` WHERE `name` = 'STORE_ADMIN'), `id` FROM `permission`
+WHERE `name` IN (
+  'store.read', 'store.update', 'store.metrics', 'store.settings',
+  'product.read', 'product.create', 'product.update', 'product.inventory',
+  'service.read', 'service.create', 'service.update',
+  'category.read', 'brand.read',
+  'address.read', 'address.create', 'address.update',
+  'file.upload',
+  'order.read', 'order.create', 'order.update', 'order.complete',
+  'booking.read', 'booking.create', 'booking.update',
+  'invoice.read', 'invoice.create',
+  'payment.read', 'payment.create',
+  'pricing.read', 'pricing.create', 'pricing.update',
+  'user.read', 'user.create', 'user.update',
+  'reports.sales', 'reports.inventory',
+  'analytics.dashboard', 'analytics.sales',
+  'inventory.create', 'inventory.read', 'inventory.update',
+  'inventory.adjust', 'inventory.alerts',
+  'store_product.create', 'store_product.read', 'store_product.update',
+  'store_service.create', 'store_service.read', 'store_service.update',
+  'package.read', 'package.update',
+  'customer.create', 'customer.read', 'customer.update'
 );
 
 -- STORE_MANAGER - Day-to-Day Operations
@@ -468,29 +490,28 @@ INSERT INTO `role_permission` (`role_id`, `permission_id`)
 SELECT (SELECT `id` FROM `role` WHERE `name` = 'STORE_MANAGER'), `id` FROM `permission`
 WHERE `name` IN (
   'store.read', 'store.update', 'store.metrics',
-  'product.read', 'product.update', 'product.inventory',
+  'product.read', 'product.create', 'product.update', 'product.inventory',
   'service.read', 'service.update',
   'category.read', 'brand.read',
   'address.read', 'address.create', 'address.update',
   'file.upload',
-  'order.read', 'order.create', 'order.update', 'order.cancel',
+  'order.read', 'order.create', 'order.update', 'order.complete',
   'booking.read', 'booking.create', 'booking.update',
   'invoice.read', 'invoice.create',
   'payment.read', 'payment.create',
-  'pricing.read', 'pricing.update',
+  'pricing.read', 'pricing.create', 'pricing.update',
   'finance.view',
   'user.read', 'user.create', 'user.update',
   'reports.sales', 'reports.inventory',
   'analytics.dashboard', 'analytics.sales',
   'inventory.create', 'inventory.read', 'inventory.update',
   'inventory.adjust', 'inventory.alerts', 'inventory.audit',
-  'store_product.read', 'store_product.update',
-  'store_service.read', 'store_service.update',
+  'store_product.create', 'store_product.read', 'store_product.update',
+  'store_service.create', 'store_service.read', 'store_service.update',
+  'package.create', 'package.read', 'package.update', 'package.delete',
   'customer.create', 'customer.read', 'customer.update',
   'marketing.campaigns',
-  'bulk.import', 'bulk.export',
-  'warehouse.read', 'warehouse.operations',
-  'returns.read', 'returns.approve'
+  'bulk.import', 'bulk.export'
 );
 
 -- ASSISTANT_MANAGER - Manager Support
@@ -529,10 +550,11 @@ SELECT (SELECT `id` FROM `role` WHERE `name` = 'SALES_ASSOCIATE'), `id` FROM `pe
 WHERE `name` IN (
   'store.read',
   'product.read',
-  'order.create', 'order.read',
+  'order.create', 'order.read', 'order.complete',
   'booking.read', 'booking.create',
   'customer.read', 'customer.create',
-  'store_product.read',
+  'store_product.read', 'store_service.read',
+  'inventory.read',
   'payment.create', 'payment.read'
 );
 
@@ -541,12 +563,12 @@ INSERT INTO `role_permission` (`role_id`, `permission_id`)
 SELECT (SELECT `id` FROM `role` WHERE `name` = 'CASHIER'), `id` FROM `permission`
 WHERE `name` IN (
   'store.read',
-  'order.create', 'order.read',
+  'order.create', 'order.read', 'order.complete',
   'product.read',
-  'finance.view',
-  'store_product.read',
+  'store_product.read', 'store_service.read',
+  'inventory.read',
   'payment.create', 'payment.read',
-  'invoice.read', 'invoice.create',
+  'invoice.read',
   'customer.read', 'customer.create',
   'pricing.read'
 );
@@ -627,6 +649,7 @@ WHERE `name` IN (
 INSERT INTO `role_permission` (`role_id`, `permission_id`)
 SELECT (SELECT `id` FROM `role` WHERE `name` = 'INVENTORY_MANAGER'), `id` FROM `permission`
 WHERE `name` IN (
+  'store.read',
   'product.read', 'product.update', 'product.inventory',
   'inventory.create', 'inventory.read', 'inventory.update', 'inventory.delete',
   'inventory.adjust', 'inventory.audit', 'inventory.forecast', 'inventory.alerts', 'inventory.reorder',

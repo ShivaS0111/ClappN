@@ -710,9 +710,10 @@ class OrderServiceImplTest {
         when(allocatedLotRepository.findByOrderItemIdIn(List.of(10L))).thenReturn(List.of(alloc));
         doNothing().when(securityContextService).validateStoreAccess(1L);
         when(securityContextService.hasPermission("order.update")).thenReturn(true);
+        when(securityContextService.getCurrentUserId()).thenReturn(42L);
 
         orderService.completeOrder(1L);
-        verify(productLotService, atLeastOnce()).recordTransaction(eq(5L), any(), eq(3), anyString(), anyString(), eq(0L));
+        verify(productLotService, atLeastOnce()).recordTransaction(eq(5L), any(), eq(3), anyString(), anyString(), eq(42L));
     }
 
     @Test

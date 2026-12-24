@@ -23,6 +23,7 @@ import static org.mockito.Mockito.*;
 class UserScopeFilterTest {
 
     @Mock private UserScopeResolver userScopeResolver;
+    @Mock private biz.craftline.server.feature.audit.domain.service.AuditEventService auditEventService;
     @InjectMocks private UserScopeFilter filter;
 
     @AfterEach
@@ -88,6 +89,9 @@ class UserScopeFilterTest {
 
         assertEquals(403, response.getStatus());
         verify(chain, never()).doFilter(any(), any());
+        verify(auditEventService).record(eq("SCOPE_DENIED"), eq("DENIED"),
+                eq("SCOPE"), isNull(), eq("GET"), eq("/api/orders"), eq(403), eq("nope"),
+                isNull(), isNull());
     }
 
     @Test

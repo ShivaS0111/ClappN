@@ -1,5 +1,6 @@
 package biz.craftline.server.config.security;
 
+import biz.craftline.server.feature.audit.domain.service.AuditEventService;
 import biz.craftline.server.feature.usermanagement.domain.service.RBACService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +25,7 @@ import static org.mockito.Mockito.*;
 class RequirePermissionInterceptorTest {
 
     @Mock private RBACService rbacService;
+    @Mock private AuditEventService auditEventService;
     @InjectMocks private RequirePermissionInterceptor interceptor;
 
     static class SecuredController {
