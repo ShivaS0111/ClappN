@@ -29,6 +29,7 @@ public class OrderItem {
 
     // Item details & pricing
     private String itemName;
+    private java.util.List<PackageContent> packageContents;
     private Double gstPercentage;
     private String gstMode;
     private Double gstAmount;

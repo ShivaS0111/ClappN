@@ -12,6 +12,7 @@ public class InvoiceItem {
     private Long productId;
     private Long itemType;
     private String itemName;
+    private java.util.List<biz.craftline.server.feature.ordermanagement.domain.model.PackageContent> packageContents;
     private int quantity;
     private BigDecimal unitPrice;
     private String gstMode;

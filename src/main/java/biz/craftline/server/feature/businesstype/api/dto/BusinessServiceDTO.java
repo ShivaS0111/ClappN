@@ -35,6 +35,9 @@ public class BusinessServiceDTO {
     /** Optional maximum retail price. */
     private Float mrp;
 
+    /** Minimum service cost used as the package analog of product purchase cost. */
+    private Float minCost;
+
     private GstDefaults gstDefaults;
     private String sacCode;
     private String taxClassification;

@@ -116,6 +116,7 @@ public class InvoicePdfService {
             case 1 -> "Product";
             case 2 -> "Virtual product";
             case 3 -> "Service";
+            case 4 -> "Package";
             default -> "Item";
         };
         String label = kind + " #" + item.getProductId();
@@ -124,6 +125,16 @@ public class InvoicePdfService {
         }
         if (item.getHsnSac() != null && !item.getHsnSac().isBlank()) {
             label += "\nHSN/SAC " + item.getHsnSac();
+        }
+        if (item.getPackageContents() != null) {
+            for (var content : item.getPackageContents()) {
+                String contentKind = "SERVICE".equals(content.getItemType()) ? "Service" : "Product";
+                int qty = content.getQuantity() == null ? 1 : content.getQuantity();
+                String name = content.getName() == null || content.getName().isBlank()
+                        ? contentKind + " #" + content.getItemId()
+                        : content.getName();
+                label += "\n  " + qty + " × " + name + " (" + contentKind + ")";
+            }
         }
         return label;
     }

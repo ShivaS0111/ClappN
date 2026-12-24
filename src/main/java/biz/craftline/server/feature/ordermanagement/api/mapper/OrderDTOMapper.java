@@ -84,6 +84,7 @@ public class OrderDTOMapper {
         dto.setPrice(item.getPrice());
         // Item details & pricing
         dto.setItemName(item.getItemName());
+        dto.setPackageContents(item.getPackageContents());
         dto.setGstMode(item.getGstMode());
         dto.setGstPercentage(item.getGstPercentage());
         dto.setGstAmount(item.getGstAmount());

@@ -1,14 +1,17 @@
 package biz.craftline.server.feature.ordermanagement.application.service;
 
 import biz.craftline.server.enums.Item;
+import biz.craftline.server.feature.businessstore.application.service.PackagePricingService;
 import biz.craftline.server.feature.businessstore.application.service.ProductSellingPriceResolver;
 import biz.craftline.server.feature.businessstore.domain.model.StoreItemPrice;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreItemPriceEntity;
+import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedPackageEntity;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedProductEntity;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedServiceEntity;
 import biz.craftline.server.feature.businessstore.infra.repository.ProductsOfferedByStoreRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.ServicesOfferedByStoreRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreItemPriceHandleRepository;
+import biz.craftline.server.feature.businessstore.infra.repository.StoreOfferedPackageRepository;
 import biz.craftline.server.feature.businesstype.infra.entity.BusinessServiceEntity;
 import biz.craftline.server.feature.businesstype.infra.repository.BusinessServicesJpaRepository;
 import biz.craftline.server.feature.ordermanagement.domain.model.OrderItem;
@@ -16,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,8 +27,9 @@ import java.util.Optional;
  * Resolves sell price for an order line:
  * Products use the next available FEFO lot selling price, then the business catalog amount.
  * Services use the configured store price, then the business catalog amount.
+ * Packages use the current package price after a live component refresh.
  * <p>
- * Order itemType convention (FE/orderService): 1 = PRODUCT, 2 = VIRTUAL, 3 = SERVICE.
+ * Order itemType convention (FE/orderService): 1 = PRODUCT, 2 = VIRTUAL, 3 = SERVICE, 4 = PACKAGE.
  * Returns empty when no price can be resolved.
  */
 @Component
@@ -34,12 +39,15 @@ public class OrderCatalogPriceResolver {
     /** Matches existing placeOrder allocation: itemType 1 = physical product. */
     private static final long ORDER_TYPE_PRODUCT = 1L;
     private static final long ORDER_TYPE_SERVICE = 3L;
+    private static final long ORDER_TYPE_PACKAGE = 4L;
 
     private final ProductsOfferedByStoreRepository productsOfferedByStoreRepository;
     private final ServicesOfferedByStoreRepository servicesOfferedByStoreRepository;
     private final BusinessServicesJpaRepository businessServicesJpaRepository;
     private final StoreItemPriceHandleRepository storeItemPriceHandleRepository;
     private final ProductSellingPriceResolver productSellingPriceResolver;
+    private final StoreOfferedPackageRepository storeOfferedPackageRepository;
+    private final PackagePricingService packagePricingService;
 
     public Optional<Double> resolveUnitPrice(Long storeId, OrderItem item) {
         return resolveUnitPrice(storeId, item, true);
@@ -60,7 +68,36 @@ public class OrderCatalogPriceResolver {
         if (type == ORDER_TYPE_SERVICE) {
             return resolveService(storeId, item.getItemIId());
         }
+        if (type == ORDER_TYPE_PACKAGE) {
+            return resolvePackage(storeId, item.getItemIId());
+        }
         return Optional.empty();
+    }
+
+    public Optional<StoreOfferedPackageEntity> findSellablePackage(Long storeId, Long packageId) {
+        if (storeId == null || packageId == null) {
+            return Optional.empty();
+        }
+        return storeOfferedPackageRepository.findById(packageId)
+                .filter(pkg -> storeId.equals(pkg.getStoreId()))
+                .filter(this::isSellablePackage);
+    }
+
+    private Optional<Double> resolvePackage(Long storeId, Long packageId) {
+        return findSellablePackage(storeId, packageId).map(pkg -> {
+            packagePricingService.refreshPackage(pkg);
+            return pkg.getPrice();
+        }).filter(price -> price != null);
+    }
+
+    private boolean isSellablePackage(StoreOfferedPackageEntity pkg) {
+        if (pkg.getStatus() != null && pkg.getStatus() == 0) {
+            return false;
+        }
+        if (Boolean.FALSE.equals(pkg.getAvailable())) {
+            return false;
+        }
+        return pkg.getExpiresAt() == null || !pkg.getExpiresAt().isBefore(LocalDate.now());
     }
 
     private Optional<Double> resolveProduct(Long storeId, Long catalogOrOfferingId, boolean checkout) {

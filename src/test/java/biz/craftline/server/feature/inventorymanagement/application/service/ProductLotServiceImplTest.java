@@ -37,6 +37,7 @@ class ProductLotServiceImplTest {
     @Mock private SecurityContextService securityContextService;
     @Mock private ProductLotTransactionEntityMapper productLotTransactionEntityMapper;
     @Mock private ProductLotEntityMapper productLotEntityMapper;
+    @Mock private biz.craftline.server.feature.businessstore.application.service.PackagePricingService packagePricingService;
 
     @InjectMocks
     private ProductLotServiceImpl service;

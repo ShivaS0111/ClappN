@@ -25,7 +25,10 @@ import static org.mockito.Mockito.*;
 class PackagesOfferedByStoreServiceImplTest {
 
     @Mock private StoreOfferedPackageRepository repository;
+    @Mock private biz.craftline.server.feature.businessstore.infra.repository.ProductsOfferedByStoreRepository products;
+    @Mock private biz.craftline.server.feature.businessstore.infra.repository.ServicesOfferedByStoreRepository services;
     @Mock private SecurityContextService securityContextService;
+    @Mock private PackagePricingService packagePricingService;
 
     @InjectMocks
     private PackagesOfferedByStoreServiceImpl service;
@@ -39,8 +42,27 @@ class PackagesOfferedByStoreServiceImplTest {
     @Test
     void findPackagesByStoreId() {
         StoreOfferedPackageEntity entity = StoreOfferedPackageEntity.builder()
-                .id(1L).storeId(1L).name("Combo").productIds(Set.of(10L)).serviceIds(Set.of(20L)).build();
+                .id(1L).storeId(1L).name("Combo")
+                .items(List.of(
+                        biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedPackageItemEntity.builder()
+                                .itemType("PRODUCT").itemId(10L).quantity(2).build(),
+                        biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedPackageItemEntity.builder()
+                                .itemType("SERVICE").itemId(20L).quantity(1).build()))
+                .build();
         when(repository.findByStoreId(1L)).thenReturn(List.of(entity));
+        doAnswer(invocation -> {
+            StoreOfferedPackage domain = invocation.getArgument(1);
+            StoreOfferedPackage.PackageItem product = new StoreOfferedPackage.PackageItem();
+            product.setItemType("PRODUCT");
+            product.setItemId(10L);
+            product.setQuantity(2);
+            StoreOfferedPackage.PackageItem serviceItem = new StoreOfferedPackage.PackageItem();
+            serviceItem.setItemType("SERVICE");
+            serviceItem.setItemId(20L);
+            serviceItem.setQuantity(1);
+            domain.setItems(List.of(product, serviceItem));
+            return null;
+        }).when(packagePricingService).applyLivePrices(any(), any());
 
         Optional<List<StoreOfferedPackage>> result = service.findPackagesByStoreId(1L);
         assertTrue(result.isPresent());
@@ -79,11 +101,28 @@ class PackagesOfferedByStoreServiceImplTest {
         pkg.setProducts(Set.of(product));
         pkg.setServices(Set.of(svc));
 
+        when(products.findById(10L)).thenReturn(Optional.of(
+                biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedProductEntity.builder().id(10L).storeId(1L).build()));
+        when(services.findById(20L)).thenReturn(Optional.of(
+                biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedServiceEntity.builder().id(20L).storeId(1L).build()));
         when(repository.save(any(StoreOfferedPackageEntity.class))).thenAnswer(inv -> {
             StoreOfferedPackageEntity e = inv.getArgument(0);
             e.setId(5L);
             return e;
         });
+
+        doAnswer(invocation -> {
+            StoreOfferedPackage domain = invocation.getArgument(1);
+            StoreOfferedPackage.PackageItem productItem = new StoreOfferedPackage.PackageItem();
+            productItem.setItemType("PRODUCT");
+            productItem.setItemId(10L);
+            StoreOfferedPackage.PackageItem serviceItem = new StoreOfferedPackage.PackageItem();
+            serviceItem.setItemType("SERVICE");
+            serviceItem.setItemId(20L);
+            domain.setItems(List.of(productItem, serviceItem));
+            domain.setSuggestedPrice(0d);
+            return null;
+        }).when(packagePricingService).applyLivePrices(any(), any());
 
         StoreOfferedPackage saved = service.save(pkg);
         assertEquals(5L, saved.getId());
@@ -92,9 +131,14 @@ class PackagesOfferedByStoreServiceImplTest {
 
     @Test
     void save_list() {
+        StoreOfferedProduct product = new StoreOfferedProduct();
+        product.setId(10L);
         StoreOfferedPackage pkg = new StoreOfferedPackage();
         pkg.setStoreId(1L);
         pkg.setName("Pkg");
+        pkg.setProducts(Set.of(product));
+        when(products.findById(10L)).thenReturn(Optional.of(
+                biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedProductEntity.builder().id(10L).storeId(1L).build()));
         when(repository.save(any())).thenAnswer(inv -> {
             StoreOfferedPackageEntity e = inv.getArgument(0);
             e.setId(1L);

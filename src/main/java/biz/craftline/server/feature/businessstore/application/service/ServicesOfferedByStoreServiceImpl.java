@@ -285,6 +285,9 @@ public class ServicesOfferedByStoreServiceImpl implements ServicesOfferedByStore
             if (master.getMrp() != null) {
                 s.setMrp(master.getMrp().doubleValue());
             }
+            if (master.getMinCost() != null) {
+                s.setMinCost(master.getMinCost().doubleValue());
+            }
         }
         if (s.getPrice() != null || master.getAmount() == null) {
             return;

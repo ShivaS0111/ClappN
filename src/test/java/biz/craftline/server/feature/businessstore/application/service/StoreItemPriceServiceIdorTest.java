@@ -37,6 +37,7 @@ class StoreItemPriceServiceIdorTest {
     @Mock private StoreItemPriceEntityMapper mapper;
     @Mock private StoreItemPriceHandleRepository repository;
     @Mock private SecurityContextService securityContextService;
+    @Mock private PackagePricingService packagePricingService;
 
     @InjectMocks
     private StoreItemPriceServiceImpl service;

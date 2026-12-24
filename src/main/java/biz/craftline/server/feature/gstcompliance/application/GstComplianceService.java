@@ -9,6 +9,7 @@ import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedServi
 import biz.craftline.server.feature.businessstore.infra.repository.BusinessEntityJpaRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.ProductsOfferedByStoreRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.ServicesOfferedByStoreRepository;
+import biz.craftline.server.feature.businessstore.infra.repository.StoreOfferedPackageRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
 import biz.craftline.server.feature.businesstype.infra.entity.BusinessProductEntity;
 import biz.craftline.server.feature.businesstype.infra.entity.BusinessServiceEntity;
@@ -37,12 +38,14 @@ import java.util.List;
 public class GstComplianceService {
     private static final long ORDER_TYPE_PRODUCT = 1L;
     private static final long ORDER_TYPE_SERVICE = 3L;
+    private static final long ORDER_TYPE_PACKAGE = 4L;
 
     private final PlatformGstConfigRepository platformRepository;
     private final BusinessEntityJpaRepository businessRepository;
     private final StoreRepository storeRepository;
     private final ProductsOfferedByStoreRepository productsOfferedByStoreRepository;
     private final ServicesOfferedByStoreRepository servicesOfferedByStoreRepository;
+    private final StoreOfferedPackageRepository storeOfferedPackageRepository;
     private final BusinessProductJpaRepository businessProductJpaRepository;
     private final BusinessServicesJpaRepository businessServicesJpaRepository;
     private final SecurityContextService securityContextService;
@@ -199,7 +202,7 @@ public class GstComplianceService {
                     ? GstRules.taxableValue(net, gst.lineAmounts().get(i), item.getGstMode())
                     : BigDecimal.ZERO;
             taxable = taxable.add(lineTaxable);
-            boolean goods = item.getItemType() == null || item.getItemType() == ORDER_TYPE_PRODUCT;
+            boolean goods = isGoodsLine(item);
             if (GstRules.tcsApplies(seller.platform().isTcsEnabled(), seller.platform().isCollectsConsideration(),
                     seller.business().getTaxpayerType(), item.getTaxClassification(), goods, seller.supplyType())) {
                 tcsBase = tcsBase.add(lineTaxable);
@@ -255,6 +258,20 @@ public class GstComplianceService {
             return new LineTax(service.getSacCode(), GstRules.normalizeClassification(service.getTaxClassification()));
         }
         return new LineTax(null, GstRules.TAXABLE);
+    }
+
+    private boolean isGoodsLine(OrderItem item) {
+        Long itemType = item.getItemType();
+        if (itemType == null || itemType == ORDER_TYPE_PRODUCT) {
+            return true;
+        }
+        if (itemType != ORDER_TYPE_PACKAGE || item.getItemIId() == null) {
+            return false;
+        }
+        return storeOfferedPackageRepository.findById(item.getItemIId())
+                .map(pkg -> pkg.getItems() != null && pkg.getItems().stream()
+                        .anyMatch(component -> "PRODUCT".equals(component.getItemType())))
+                .orElse(false);
     }
 
     private PlatformGstConfigEntity loadPlatform() {

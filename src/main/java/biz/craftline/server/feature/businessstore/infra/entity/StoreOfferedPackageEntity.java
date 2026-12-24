@@ -9,8 +9,9 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.sql.Timestamp;
-import java.util.HashSet;
-import java.util.Set;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "store_offered_package")
@@ -38,17 +39,44 @@ public class StoreOfferedPackageEntity {
 
     private Boolean available;
 
-    @ElementCollection
-    @CollectionTable(name = "store_offered_package_products", joinColumns = @JoinColumn(name = "package_id"))
-    @Column(name = "store_product_id")
-    @Builder.Default
-    private Set<Long> productIds = new HashSet<>();
+    @Column(name = "expires_at")
+    private LocalDate expiresAt;
 
-    @ElementCollection
-    @CollectionTable(name = "store_offered_package_services", joinColumns = @JoinColumn(name = "package_id"))
-    @Column(name = "store_service_id")
+    @Column(name = "suggested_price")
+    private Double suggestedPrice;
+
+    @Column(name = "purchase_cost")
+    private Double purchaseCost;
+
+    @Column(name = "total_mrp")
+    private Double totalMrp;
+
+    @Column(name = "total_selling_price")
+    private Double totalSellingPrice;
+
+    @Column(name = "price_review_required", nullable = false)
     @Builder.Default
-    private Set<Long> serviceIds = new HashSet<>();
+    private boolean priceReviewRequired = false;
+
+    @Column(name = "price_notice", length = 500)
+    private String priceNotice;
+
+    @Column(name = "show_as_product", nullable = false)
+    @Builder.Default
+    private boolean showAsProduct = false;
+
+    @Column(name = "show_as_service", nullable = false)
+    @Builder.Default
+    private boolean showAsService = false;
+
+    @Column(name = "show_as_package", nullable = false)
+    @Builder.Default
+    private boolean showAsPackage = true;
+
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @JoinColumn(name = "package_id", nullable = false)
+    @Builder.Default
+    private List<StoreOfferedPackageItemEntity> items = new ArrayList<>();
 
     @CreationTimestamp
     @Column(updatable = false, name = "created_at")

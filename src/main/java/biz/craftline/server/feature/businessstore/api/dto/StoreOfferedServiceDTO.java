@@ -29,6 +29,7 @@ public class StoreOfferedServiceDTO {
     private Long businessServiceId;
     private GstDefaults gstDefaults;
     private Double mrp;
+    private Double minCost;
 
     private Long createdBy;
 

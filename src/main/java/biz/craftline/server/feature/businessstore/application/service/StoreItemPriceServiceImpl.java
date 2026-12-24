@@ -38,6 +38,7 @@ public class StoreItemPriceServiceImpl implements StoreItemPriceService {
     private final StoreItemPriceEntityMapper mapper;
     private final StoreItemPriceHandleRepository repository;
     private final SecurityContextService securityContextService;
+    private final PackagePricingService packagePricingService;
 
     @Override
     public StoreItemPrice save(StoreItemPrice entity) {
@@ -90,7 +91,10 @@ public class StoreItemPriceServiceImpl implements StoreItemPriceService {
         }
         securityContextService.requireOperationalStore(assertCanAccessStoreService(itemPrice.getItemId()));
         itemPrice.setItemType(Item.SERVICE.getType());
-        return updatePrice(itemPrice, Item.SERVICE.getType());
+        Optional<StoreItemPrice> saved = updatePrice(itemPrice, Item.SERVICE.getType());
+        servicesOfferedByStoreRepository.findById(itemPrice.getItemId())
+                .ifPresent(service -> packagePricingService.refreshService(service.getStoreId(), service.getId()));
+        return saved;
     }
 
     @Transactional
@@ -103,7 +107,9 @@ public class StoreItemPriceServiceImpl implements StoreItemPriceService {
             throw new IllegalStateException("A current lot price already exists");
         }
         itemPrice.setItemType(Item.ProductLot.getType());
-        return Optional.of(mapper.toDomain(repository.save(mapper.toEntity(itemPrice))));
+        StoreItemPrice saved = mapper.toDomain(repository.save(mapper.toEntity(itemPrice)));
+        packagePricingService.refreshLot(itemPrice.getItemId());
+        return Optional.of(saved);
     }
 
     @Transactional
@@ -120,7 +126,9 @@ public class StoreItemPriceServiceImpl implements StoreItemPriceService {
         itemPrice.setItemType(Item.ProductLot.getType());
         existing.setValidTo(LocalDateTime.now());
         repository.save(existing);
-        return Optional.of(mapper.toDomain(repository.save(mapper.toEntity(itemPrice))));
+        StoreItemPrice saved = mapper.toDomain(repository.save(mapper.toEntity(itemPrice)));
+        packagePricingService.refreshLot(itemPrice.getItemId());
+        return Optional.of(saved);
     }
 
     @Override

@@ -25,6 +25,8 @@ public class InvoiceItemEntity {
     private Long productId;
     private Long itemType;
     private String itemName;
+    @Column(name = "package_contents", columnDefinition = "TEXT")
+    private String packageContents;
 
     private int quantity;
 

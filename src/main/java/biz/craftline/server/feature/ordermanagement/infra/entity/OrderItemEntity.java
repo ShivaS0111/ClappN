@@ -27,6 +27,8 @@ public class OrderItemEntity {
     // Item details & pricing
     @Column(name = "item_name")
     private String itemName;
+    @Column(name = "package_contents", columnDefinition = "TEXT")
+    private String packageContents;
     @Column(name = "gst_percentage")
     private Double gstPercentage;
     private String gstMode;

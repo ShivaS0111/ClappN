@@ -1,11 +1,14 @@
 package biz.craftline.server.feature.ordermanagement.application.service;
 
+import biz.craftline.server.feature.businessstore.application.service.PackagePricingService;
 import biz.craftline.server.feature.businessstore.application.service.ProductSellingPriceResolver;
 import biz.craftline.server.feature.businessstore.domain.model.StoreItemPrice;
+import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedPackageEntity;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedProductEntity;
 import biz.craftline.server.feature.businessstore.infra.repository.ProductsOfferedByStoreRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.ServicesOfferedByStoreRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreItemPriceHandleRepository;
+import biz.craftline.server.feature.businessstore.infra.repository.StoreOfferedPackageRepository;
 import biz.craftline.server.feature.businesstype.infra.repository.BusinessServicesJpaRepository;
 import biz.craftline.server.feature.ordermanagement.domain.model.OrderItem;
 import org.junit.jupiter.api.Test;
@@ -27,6 +30,8 @@ class OrderCatalogPriceResolverTest {
     @Mock BusinessServicesJpaRepository businessServicesJpaRepository;
     @Mock StoreItemPriceHandleRepository storeItemPriceHandleRepository;
     @Mock ProductSellingPriceResolver productSellingPriceResolver;
+    @Mock StoreOfferedPackageRepository storeOfferedPackageRepository;
+    @Mock PackagePricingService packagePricingService;
 
     @InjectMocks OrderCatalogPriceResolver resolver;
 
@@ -70,5 +75,19 @@ class OrderCatalogPriceResolverTest {
 
         OrderItem item = OrderItem.builder().itemType(1L).itemIId(10L).build();
         assertTrue(resolver.resolveUnitPrice(1L, item).isEmpty());
+    }
+
+    @Test
+    void resolvesActivePackagePriceForTheStore() {
+        StoreOfferedPackageEntity pkg = new StoreOfferedPackageEntity();
+        pkg.setId(9L);
+        pkg.setStoreId(1L);
+        pkg.setStatus(1);
+        pkg.setAvailable(true);
+        pkg.setPrice(210.0);
+        when(storeOfferedPackageRepository.findById(9L)).thenReturn(Optional.of(pkg));
+
+        OrderItem item = OrderItem.builder().itemType(4L).itemIId(9L).build();
+        assertEquals(Optional.of(210.0), resolver.resolveUnitPrice(1L, item));
     }
 }

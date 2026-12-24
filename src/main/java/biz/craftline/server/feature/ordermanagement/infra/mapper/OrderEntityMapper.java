@@ -109,6 +109,7 @@ public class OrderEntityMapper {
                         .quantity(it.getQuantity())
                         .price(it.getPrice())
                         .itemName(it.getItemName())
+                        .packageContents(biz.craftline.server.feature.ordermanagement.application.service.PackageContentsJson.read(it.getPackageContents()))
                         .gstMode(it.getGstMode())
                         .gstPercentage(it.getGstPercentage())
                         .gstAmount(it.getGstAmount())

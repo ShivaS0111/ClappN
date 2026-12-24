@@ -354,7 +354,7 @@ public final class RbacSeedData {
                 "order.create", "order.read", "order.complete",
                 "booking.read", "booking.create",
                 "customer.read", "customer.create",
-                "store_product.read", "store_service.read",
+                "store_product.read", "store_service.read", "package.read",
                 "inventory.read",
                 "payment.create", "payment.read"
         ));
@@ -363,7 +363,7 @@ public final class RbacSeedData {
                 "store.read",
                 "order.create", "order.read", "order.complete",
                 "product.read",
-                "store_product.read", "store_service.read",
+                "store_product.read", "store_service.read", "package.read",
                 "inventory.read",
                 "payment.create", "payment.read",
                 "invoice.read",

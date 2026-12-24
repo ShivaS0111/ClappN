@@ -38,6 +38,9 @@ public class AddNewBusinessServiceRequest {
     /** Optional maximum retail price; omit if unset. */
     private Float mrp;
 
+    /** Minimum service cost; omit if unset. */
+    private Float minCost;
+
     private GstDefaults gstDefaults;
     private String sacCode;
     private String taxClassification;

@@ -77,6 +77,11 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
                 catalogOwnership.resolveBusinessIdForCreate(businessService.getBusinessId()));
         assertUniqueServiceName(businessService.getBusinessId(), businessService.getServiceName(), null);
         CatalogMrp.validate(businessService.getMrp(), businessService.getAmount());
+        if (businessService.getMinCost() != null && businessService.getMinCost() < 0)
+            throw new IllegalArgumentException("Minimum cost cannot be negative");
+        if (businessService.getMinCost() != null && businessService.getAmount() != null
+                && businessService.getAmount() < businessService.getMinCost())
+            throw new IllegalArgumentException("Selling price cannot be below minimum cost");
         BusinessServiceEntity entity = getBusinessServiceEntity(businessService);
         return mapper.toDomain(repository.save(entity));
     }
@@ -192,7 +197,13 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
             service.setAmount(businessService.getAmount());
         if (businessService.getMrp() != null)
             service.setMrp(businessService.getMrp());
+        if (businessService.getMinCost() != null)
+            service.setMinCost(businessService.getMinCost());
         CatalogMrp.validate(service.getMrp(), service.getAmount());
+        if (service.getMinCost() != null && service.getMinCost() < 0)
+            throw new IllegalArgumentException("Minimum cost cannot be negative");
+        if (service.getMinCost() != null && service.getAmount() != null && service.getAmount() < service.getMinCost())
+            throw new IllegalArgumentException("Selling price cannot be below minimum cost");
         if (businessService.getGstDefaults() != null)
             service.setGstDefaults(businessService.getGstDefaults());
         if (businessService.getSacCode() != null)

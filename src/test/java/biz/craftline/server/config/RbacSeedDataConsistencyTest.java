@@ -54,7 +54,7 @@ class RbacSeedDataConsistencyTest {
         var map = RbacSeedData.rolePermissionMap();
         assertTrue(map.get("CASHIER").containsAll(List.of(
                 "order.create", "order.read", "order.complete", "payment.create", "payment.read",
-                "invoice.read", "customer.read", "store_product.read", "store_service.read", "inventory.read")));
+                "invoice.read", "customer.read", "store_product.read", "store_service.read", "package.read", "inventory.read")));
         assertTrue(map.get("STORE_MANAGER").containsAll(List.of(
                 "order.update", "inventory.read", "user.read", "store.metrics",
                 "product.create", "store_product.create", "pricing.create")));

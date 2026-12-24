@@ -4,6 +4,7 @@ import biz.craftline.server.config.RbacSeedData;
 import biz.craftline.server.feature.businessstore.infra.entity.BusinessEntity;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreEntity;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedPackageEntity;
+import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedPackageItemEntity;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedProductEntity;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedServiceEntity;
 import biz.craftline.server.feature.businessstore.infra.repository.BusinessEntityJpaRepository;
@@ -259,10 +260,6 @@ public class ThoroughFeatureSeedService {
                         && "Thorough Starter Pack".equalsIgnoreCase(p.getName()))
                 .findFirst()
                 .orElseGet(() -> {
-                    Set<Long> products = new HashSet<>();
-                    products.add(storeProduct.getId());
-                    Set<Long> services = new HashSet<>();
-                    services.add(storeService.getId());
                     return packageRepository.save(StoreOfferedPackageEntity.builder()
                             .name("Thorough Starter Pack")
                             .description("Seeded package")
@@ -270,8 +267,9 @@ public class ThoroughFeatureSeedService {
                             .status(1)
                             .price(699.0)
                             .available(true)
-                            .productIds(products)
-                            .serviceIds(services)
+                            .items(List.of(
+                                    StoreOfferedPackageItemEntity.builder().itemType("PRODUCT").itemId(storeProduct.getId()).quantity(1).build(),
+                                    StoreOfferedPackageItemEntity.builder().itemType("SERVICE").itemId(storeService.getId()).quantity(1).build()))
                             .build());
                 });
 

@@ -118,6 +118,7 @@ public class InvoiceServiceImpl implements InvoiceDomainService {
                     .productId(oi.getItemId() != null ? oi.getItemId() : 0L)
                     .itemType(oi.getItemType())
                     .itemName(oi.getItemName())
+                    .packageContents(oi.getPackageContents())
                     .quantity(oi.getQuantity())
                     .unitPrice(BigDecimal.valueOf(oi.getPrice()))
                     .gstMode(oi.getGstMode())

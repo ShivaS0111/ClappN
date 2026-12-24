@@ -30,6 +30,7 @@ class StoreServicePriceHandleServiceImplTest {
     @Mock private ProductsOfferedByStoreRepository productsOfferedByStoreRepository;
     @Mock private ProductLotRepository productLotRepository;
     @Mock private SecurityContextService securityContextService;
+    @Mock private PackagePricingService packagePricingService;
     @InjectMocks private StoreItemPriceServiceImpl service;
 
     @BeforeEach

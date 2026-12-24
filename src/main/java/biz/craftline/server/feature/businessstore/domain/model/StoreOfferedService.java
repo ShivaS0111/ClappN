@@ -30,6 +30,7 @@ public class StoreOfferedService {
     private Long businessServiceId;
     private GstDefaults gstDefaults;
     private Double mrp;
+    private Double minCost;
 
     private Long createdBy;
 

@@ -40,6 +40,7 @@ public class StoreOfferedServiceDTOMapper {
         dto.setBusinessServiceId(service.getBusinessServiceId());
         dto.setGstDefaults(service.getGstDefaults());
         dto.setMrp(service.getMrp());
+        dto.setMinCost(service.getMinCost());
         dto.setCreatedBy(service.getCreatedBy());
         dto.setCreatedAt(service.getCreatedAt());
         dto.setUpdatedAt(service.getUpdatedAt());

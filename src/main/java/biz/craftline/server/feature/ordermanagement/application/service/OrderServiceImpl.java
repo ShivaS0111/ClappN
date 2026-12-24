@@ -5,6 +5,7 @@ import biz.craftline.server.feature.ordermanagement.domain.model.BillingCustomer
 import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreEntity;
+import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedPackageItemEntity;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
 import biz.craftline.server.feature.couponmanagement.application.service.PromotionApplyResult;
 import biz.craftline.server.feature.couponmanagement.application.service.PromotionOrderContext;
@@ -54,6 +55,7 @@ public class OrderServiceImpl implements OrderService {
     private final ProductLotService productLotService;
     private final SecurityContextService securityContextService;
     private final OrderCatalogPriceResolver orderCatalogPriceResolver;
+    private final biz.craftline.server.feature.businessstore.application.service.PackagePricingService packagePricingService;
     private final PromotionService promotionService;
     private final StoreRepository storeRepository;
     private final BusinessActionAuthorization businessAuthorization;
@@ -345,6 +347,15 @@ public class OrderServiceImpl implements OrderService {
             if (itemEnt.getStatus() == null) {
                 itemEnt.setStatus(OrderItemStatus.PENDING);
             }
+            itemEnt.setPackageContents(null);
+            if (it.getItemType() != null && it.getItemType() == 4) {
+                var pkg = orderCatalogPriceResolver.findSellablePackage(request.getStoreId(), it.getItemIId())
+                        .orElseThrow(() -> new IllegalArgumentException("Package is not available at this store"));
+                if (itemEnt.getItemName() == null || itemEnt.getItemName().isBlank()) {
+                    itemEnt.setItemName(pkg.getName());
+                }
+                itemEnt.setPackageContents(PackageContentsJson.write(packagePricingService.snapshotContents(pkg)));
+            }
             var savedItem = orderItemRepository.save(itemEnt);
 
             // Allocate inventory for physical products (itemType 1 = PRODUCT)
@@ -352,6 +363,21 @@ public class OrderServiceImpl implements OrderService {
                 Long offeringId = orderCatalogPriceResolver.resolveProductOfferingId(request.getStoreId(), it.getItemIId())
                         .orElseThrow(() -> new IllegalArgumentException("Product is not offered by this store"));
                 allocationService.allocate(request.getStoreId(), offeringId, it.getQuantity(), savedItem.getId());
+            }
+            if (it.getItemType() != null && it.getItemType() == 4) {
+                var pkg = orderCatalogPriceResolver.findSellablePackage(request.getStoreId(), it.getItemIId())
+                        .orElseThrow(() -> new IllegalArgumentException("Package is not available at this store"));
+                if (pkg.getItems() != null) {
+                    for (StoreOfferedPackageItemEntity component : pkg.getItems()) {
+                        if (!"PRODUCT".equals(component.getItemType())) {
+                            continue;
+                        }
+                        int componentQty = Math.max(1, component.getQuantity()) * it.getQuantity();
+                        Long offeringId = orderCatalogPriceResolver.resolveProductOfferingId(request.getStoreId(), component.getItemId())
+                                .orElseThrow(() -> new IllegalArgumentException("Package product is not offered by this store"));
+                        allocationService.allocate(request.getStoreId(), offeringId, componentQty, savedItem.getId());
+                    }
+                }
             }
         }
 

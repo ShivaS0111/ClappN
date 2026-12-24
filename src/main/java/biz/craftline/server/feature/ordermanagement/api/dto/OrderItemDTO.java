@@ -28,6 +28,7 @@ public class OrderItemDTO {
 
     // Item details & pricing
     private String itemName;
+    private java.util.List<biz.craftline.server.feature.ordermanagement.domain.model.PackageContent> packageContents;
     private Double gstPercentage;
     private String gstMode;
     private Double gstAmount;

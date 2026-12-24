@@ -80,4 +80,32 @@ class InvoicePdfServiceTest {
             reader.close();
         }
     }
+
+    @Test
+    void generatePdf_listsPackageProductsServicesAndQuantities() throws Exception {
+        Invoice invoice = Invoice.builder()
+                .id(3L).orderId(11L).storeId(1L)
+                .status(InvoiceStatus.GENERATED)
+                .totalAmount(new BigDecimal("210.00"))
+                .items(List.of(InvoiceItem.builder()
+                        .productId(1L).itemType(4L).itemName("Hair Care Combo")
+                        .quantity(1).unitPrice(new BigDecimal("210.00"))
+                        .packageContents(List.of(
+                                biz.craftline.server.feature.ordermanagement.domain.model.PackageContent.builder()
+                                        .itemType("PRODUCT").itemId(2L).name("Tic-Tac Hair Clips").quantity(2).build(),
+                                biz.craftline.server.feature.ordermanagement.domain.model.PackageContent.builder()
+                                        .itemType("SERVICE").itemId(6L).name("Alterations").quantity(1).build()))
+                        .build()))
+                .build();
+
+        PdfReader reader = new PdfReader(pdfService.generatePdf(invoice));
+        try {
+            String text = new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " ");
+            assertTrue(text.contains("Package #1 Hair Care Combo"), text);
+            assertTrue(text.contains("2 × Tic-Tac Hair Clips (Product)"), text);
+            assertTrue(text.contains("1 × Alterations (Service)"), text);
+        } finally {
+            reader.close();
+        }
+    }
 }

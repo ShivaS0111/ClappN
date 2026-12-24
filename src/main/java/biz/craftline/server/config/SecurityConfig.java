@@ -111,7 +111,7 @@ public class SecurityConfig {
                 .filter(StringUtils::hasText)
                 .collect(Collectors.toList());
         if (origins.isEmpty()) {
-            origins = List.of("http://localhost:5173");
+            origins = List.of("http://localhost:5173","http://192.168.1.2:5173");
         }
         configuration.setAllowedOrigins(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));

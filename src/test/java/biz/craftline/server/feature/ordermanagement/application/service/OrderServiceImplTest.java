@@ -54,6 +54,7 @@ class OrderServiceImplTest {
     @Mock private BusinessActionAuthorization businessAuthorization;
     @Mock private biz.craftline.server.feature.customermanagement.domain.service.CustomerService customerService;
     @Mock private biz.craftline.server.feature.gstcompliance.application.GstComplianceService gstComplianceService;
+    @Mock private biz.craftline.server.feature.businessstore.application.service.PackagePricingService packagePricingService;
 
     @InjectMocks
     private OrderServiceImpl orderService;

@@ -62,6 +62,10 @@ public class BusinessServiceEntity {
     /** Optional maximum retail price used with the selling price to show a discount percent. */
     private Float mrp;
 
+    /** Minimum service cost. Package purchase totals treat this like a product purchase cost. */
+    @Column(name = "min_cost")
+    private Float minCost;
+
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
     @Column(name = "gst_defaults", columnDefinition = "json")
     private GstDefaults gstDefaults;

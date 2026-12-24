@@ -36,6 +36,7 @@ public class ProductLotServiceImpl implements ProductLotService {
     private final ProductLotTransactionRepository transactionRepository;
     private final StoreInventoryService storeInventoryService;
     private final SecurityContextService securityContextService;
+    private final biz.craftline.server.feature.businessstore.application.service.PackagePricingService packagePricingService;
 
     private final ProductLotTransactionEntityMapper productLotTransactionEntityMapper;
     private final ProductLotEntityMapper productLotEntityMapper;
@@ -58,6 +59,7 @@ public class ProductLotServiceImpl implements ProductLotService {
                 "PURCHASE",
                 String.valueOf(savedLotEntity.getId()),
                 "Lot created");
+        packagePricingService.refreshProduct(savedLotEntity.getStoreId(), savedLotEntity.getProductId());
         return productLotEntityMapper.toDomain( savedLotEntity );
     }
 
@@ -146,6 +148,7 @@ public class ProductLotServiceImpl implements ProductLotService {
                     delta, "LOT_UPDATE", String.valueOf(existing.getId()), "Lot quantity updated");
         }
         ProductLotEntity savedLotEntity = lotRepository.save(lotEntity);
+        packagePricingService.refreshProduct(savedLotEntity.getStoreId(), savedLotEntity.getProductId());
         return productLotEntityMapper.toDomain(savedLotEntity);
     }
 
@@ -163,6 +166,7 @@ public class ProductLotServiceImpl implements ProductLotService {
                         -entity.getQuantity(), "LOT_DELETE", String.valueOf(id), "Lot deleted");
             }
             lotRepository.deleteById(id);
+            packagePricingService.refreshProduct(entity.getStoreId(), entity.getProductId());
             return true;
         }).orElse(false);
     }

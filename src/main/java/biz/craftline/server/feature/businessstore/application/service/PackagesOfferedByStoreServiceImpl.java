@@ -6,13 +6,19 @@ import biz.craftline.server.feature.businessstore.domain.model.StoreOfferedProdu
 import biz.craftline.server.feature.businessstore.domain.model.StoreOfferedService;
 import biz.craftline.server.feature.businessstore.domain.service.StoreOfferedPackageService;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedPackageEntity;
+import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedPackageItemEntity;
+import biz.craftline.server.feature.businessstore.infra.repository.ProductsOfferedByStoreRepository;
+import biz.craftline.server.feature.businessstore.infra.repository.ServicesOfferedByStoreRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreOfferedPackageRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -22,7 +28,10 @@ import java.util.stream.Collectors;
 public class PackagesOfferedByStoreServiceImpl implements StoreOfferedPackageService {
 
     private final StoreOfferedPackageRepository repository;
+    private final ProductsOfferedByStoreRepository products;
+    private final ServicesOfferedByStoreRepository services;
     private final SecurityContextService securityContextService;
+    private final PackagePricingService packagePricingService;
 
     @Override
     @Transactional
@@ -35,10 +44,14 @@ public class PackagesOfferedByStoreServiceImpl implements StoreOfferedPackageSer
     }
 
     @Override
+    @Transactional
     public Optional<List<StoreOfferedPackage>> findPackagesByStoreId(Long storeId) {
         securityContextService.validateStoreAccess(storeId);
         List<StoreOfferedPackage> list = repository.findByStoreId(storeId).stream()
-                .map(this::toDomain)
+                .map(entity -> {
+                    packagePricingService.refreshPackage(entity);
+                    return toDomain(entity);
+                })
                 .collect(Collectors.toList());
         return Optional.of(list);
     }
@@ -53,7 +66,25 @@ public class PackagesOfferedByStoreServiceImpl implements StoreOfferedPackageSer
                     .orElseThrow(() -> new IllegalArgumentException("Package not found"));
             securityContextService.requireOperationalStore(existing.getStoreId());
         }
-        StoreOfferedPackageEntity saved = repository.save(toEntity(entity));
+        if ((entity.getItems() == null || entity.getItems().isEmpty())
+                && (entity.getProducts() == null || entity.getProducts().isEmpty())
+                && (entity.getServices() == null || entity.getServices().isEmpty())) {
+            throw new IllegalArgumentException("A package needs at least one product or service");
+        }
+        if (entity.getItems() == null || entity.getItems().isEmpty()) {
+            entity.setItems(legacyItems(entity));
+        }
+        StoreOfferedPackageEntity toSave = toEntity(entity);
+        validateItemsBelongToStore(toSave);
+        StoreOfferedPackage priced = new StoreOfferedPackage();
+        priced.setPrice(entity.getPrice());
+        packagePricingService.applyLivePrices(toSave, priced);
+        if (toSave.getPrice() == null) {
+            toSave.setPrice(priced.getSuggestedPrice());
+        }
+        toSave.setPriceReviewRequired(false);
+        toSave.setPriceNotice(null);
+        StoreOfferedPackageEntity saved = repository.save(toSave);
         return toDomain(saved);
     }
 
@@ -64,11 +95,53 @@ public class PackagesOfferedByStoreServiceImpl implements StoreOfferedPackageSer
     }
 
     @Override
+    @Transactional
     public StoreOfferedPackage findById(Long id) {
         StoreOfferedPackageEntity entity = repository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Package not found: " + id));
         securityContextService.validateStoreAccess(entity.getStoreId());
+        packagePricingService.refreshPackage(entity);
         return toDomain(entity);
+    }
+
+    private void validateItemsBelongToStore(StoreOfferedPackageEntity pkg) {
+        if (pkg.getItems() == null) return;
+        for (StoreOfferedPackageItemEntity item : pkg.getItems()) {
+            if ("SERVICE".equals(item.getItemType())) {
+                services.findById(item.getItemId())
+                        .filter(service -> pkg.getStoreId().equals(service.getStoreId()))
+                        .orElseThrow(() -> new IllegalArgumentException("Service " + item.getItemId() + " is not offered by this store"));
+            } else {
+                products.findById(item.getItemId())
+                        .filter(product -> pkg.getStoreId().equals(product.getStoreId()))
+                        .orElseThrow(() -> new IllegalArgumentException("Product " + item.getItemId() + " is not offered by this store"));
+            }
+        }
+    }
+
+    private List<StoreOfferedPackage.PackageItem> legacyItems(StoreOfferedPackage pkg) {
+        List<StoreOfferedPackage.PackageItem> items = new ArrayList<>();
+        if (pkg.getProducts() != null) {
+            pkg.getProducts().forEach(product -> {
+                if (product.getId() == null) return;
+                StoreOfferedPackage.PackageItem item = new StoreOfferedPackage.PackageItem();
+                item.setItemType("PRODUCT");
+                item.setItemId(product.getId());
+                item.setQuantity(1);
+                items.add(item);
+            });
+        }
+        if (pkg.getServices() != null) {
+            pkg.getServices().forEach(service -> {
+                if (service.getId() == null) return;
+                StoreOfferedPackage.PackageItem item = new StoreOfferedPackage.PackageItem();
+                item.setItemType("SERVICE");
+                item.setItemId(service.getId());
+                item.setQuantity(1);
+                items.add(item);
+            });
+        }
+        return items;
     }
 
     private StoreOfferedPackage toDomain(StoreOfferedPackageEntity e) {
@@ -80,29 +153,37 @@ public class PackagesOfferedByStoreServiceImpl implements StoreOfferedPackageSer
         pkg.setStatus(e.getStatus());
         pkg.setPrice(e.getPrice());
         pkg.setAvailable(e.getAvailable());
+        pkg.setExpiresAt(e.getExpiresAt());
+        pkg.setPriceReviewRequired(e.isPriceReviewRequired());
+        pkg.setPriceNotice(e.getPriceNotice());
+        pkg.setShowAsProduct(e.isShowAsProduct());
+        pkg.setShowAsService(e.isShowAsService());
+        pkg.setShowAsPackage(e.isShowAsPackage());
+        packagePricingService.applyLivePrices(e, pkg);
         Set<StoreOfferedProduct> products = new HashSet<>();
-        if (e.getProductIds() != null) {
-            for (Long pid : e.getProductIds()) {
-                StoreOfferedProduct p = new StoreOfferedProduct();
-                p.setId(pid);
-                products.add(p);
+        Set<StoreOfferedService> services = new HashSet<>();
+        if (pkg.getItems() != null) {
+            for (StoreOfferedPackage.PackageItem item : pkg.getItems()) {
+                if ("SERVICE".equals(item.getItemType())) {
+                    StoreOfferedService service = new StoreOfferedService();
+                    service.setId(item.getItemId());
+                    services.add(service);
+                } else {
+                    StoreOfferedProduct product = new StoreOfferedProduct();
+                    product.setId(item.getItemId());
+                    products.add(product);
+                }
             }
         }
         pkg.setProducts(products);
-        Set<StoreOfferedService> services = new HashSet<>();
-        if (e.getServiceIds() != null) {
-            for (Long sid : e.getServiceIds()) {
-                StoreOfferedService s = new StoreOfferedService();
-                s.setId(sid);
-                services.add(s);
-            }
-        }
         pkg.setServices(services);
         return pkg;
     }
 
     private StoreOfferedPackageEntity toEntity(StoreOfferedPackage pkg) {
-        StoreOfferedPackageEntity e = new StoreOfferedPackageEntity();
+        StoreOfferedPackageEntity e = pkg.getId() == null
+                ? new StoreOfferedPackageEntity()
+                : repository.findById(pkg.getId()).orElseGet(StoreOfferedPackageEntity::new);
         e.setId(pkg.getId());
         e.setName(pkg.getName());
         e.setDescription(pkg.getDescription());
@@ -110,20 +191,40 @@ public class PackagesOfferedByStoreServiceImpl implements StoreOfferedPackageSer
         e.setStatus(pkg.getStatus() != null ? pkg.getStatus() : 1);
         e.setPrice(pkg.getPrice());
         e.setAvailable(pkg.getAvailable() != null ? pkg.getAvailable() : Boolean.TRUE);
-        Set<Long> productIds = new HashSet<>();
-        if (pkg.getProducts() != null) {
-            pkg.getProducts().forEach(p -> {
-                if (p.getId() != null) productIds.add(p.getId());
-            });
+        e.setExpiresAt(pkg.getExpiresAt());
+        boolean hasProduct = pkg.getItems() != null && pkg.getItems().stream().anyMatch(item -> !"SERVICE".equalsIgnoreCase(item.getItemType()));
+        boolean hasService = pkg.getItems() != null && pkg.getItems().stream().anyMatch(item -> "SERVICE".equalsIgnoreCase(item.getItemType()));
+        e.setShowAsProduct(pkg.getShowAsProduct() != null ? pkg.getShowAsProduct() : hasProduct);
+        e.setShowAsService(pkg.getShowAsService() != null ? pkg.getShowAsService() : hasService);
+        e.setShowAsPackage(pkg.getShowAsPackage() == null || pkg.getShowAsPackage());
+        if (e.getItems() == null) {
+            e.setItems(new ArrayList<>());
         }
-        e.setProductIds(productIds);
-        Set<Long> serviceIds = new HashSet<>();
-        if (pkg.getServices() != null) {
-            pkg.getServices().forEach(s -> {
-                if (s.getId() != null) serviceIds.add(s.getId());
-            });
+        Map<String, StoreOfferedPackageItemEntity> existing = new LinkedHashMap<>();
+        for (StoreOfferedPackageItemEntity item : e.getItems()) {
+            existing.put(item.getItemType() + ":" + item.getItemId(), item);
         }
-        e.setServiceIds(serviceIds);
+        Set<String> keep = new HashSet<>();
+        if (pkg.getItems() != null) {
+            for (StoreOfferedPackage.PackageItem item : pkg.getItems()) {
+                if (item.getItemId() == null) continue;
+                String type = "SERVICE".equalsIgnoreCase(item.getItemType()) ? "SERVICE" : "PRODUCT";
+                String key = type + ":" + item.getItemId();
+                keep.add(key);
+                int quantity = item.getQuantity() == null || item.getQuantity() < 1 ? 1 : item.getQuantity();
+                StoreOfferedPackageItemEntity current = existing.get(key);
+                if (current != null) {
+                    current.setQuantity(quantity);
+                } else {
+                    e.getItems().add(StoreOfferedPackageItemEntity.builder()
+                            .itemType(type)
+                            .itemId(item.getItemId())
+                            .quantity(quantity)
+                            .build());
+                }
+            }
+        }
+        e.getItems().removeIf(item -> !keep.contains(item.getItemType() + ":" + item.getItemId()));
         return e;
     }
 }

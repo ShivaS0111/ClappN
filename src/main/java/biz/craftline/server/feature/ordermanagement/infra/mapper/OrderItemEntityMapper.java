@@ -14,6 +14,7 @@ public class OrderItemEntityMapper {
         entity.setPrice(model.getPrice());
         // Item details & pricing
         entity.setItemName(model.getItemName());
+        entity.setPackageContents(biz.craftline.server.feature.ordermanagement.application.service.PackageContentsJson.write(model.getPackageContents()));
         entity.setGstMode(model.getGstMode());
         entity.setGstPercentage(model.getGstPercentage());
         entity.setGstAmount(model.getGstAmount());
@@ -40,6 +41,7 @@ public class OrderItemEntityMapper {
         model.setPrice(entity.getPrice());
         // Item details & pricing
         model.setItemName(entity.getItemName());
+        model.setPackageContents(biz.craftline.server.feature.ordermanagement.application.service.PackageContentsJson.read(entity.getPackageContents()));
         model.setGstMode(entity.getGstMode());
         model.setGstPercentage(entity.getGstPercentage());
         model.setGstAmount(entity.getGstAmount());
