@@ -58,6 +58,7 @@ public class OrderServiceImpl implements OrderService {
     private final StoreRepository storeRepository;
     private final BusinessActionAuthorization businessAuthorization;
     private final CustomerService customerService;
+    private final biz.craftline.server.feature.gstcompliance.application.GstComplianceService gstComplianceService;
 
     /**
      * Global fallback when place-order / store / business do not configure the flag.
@@ -149,11 +150,11 @@ public class OrderServiceImpl implements OrderService {
             throw new IllegalArgumentException("Order must have items");
         }
         PaymentInfoEntity tender = pendingTender(request);
-        if (tender != null && tender.isCash() && request.getStoreId() == null) {
-            throw new IllegalArgumentException("Cash orders require a store");
+        if (tender != null && request.getStoreId() == null) {
+            throw new IllegalArgumentException("Cash and gateway orders require a store");
         }
         BillingCustomer billing = BillingCustomer.legacy(request.getCustomerId());
-        if (tender != null && tender.isCash() && request.getCustomerId() != null) {
+        if (tender != null && request.getCustomerId() != null) {
             if (!securityContextService.hasPermission("customer.read")) {
                 throw new AccessDeniedException("Customer access required");
             }
@@ -274,6 +275,7 @@ public class OrderServiceImpl implements OrderService {
         request.setBillDiscountType(resolved.billDiscountType);
         request.setTotalDiscount(resolved.totalDiscount.doubleValue());
         request.setCouponCode(resolved.couponCode);
+        gstComplianceService.normalizeOrderItems(request.getStoreId(), request.getItems());
         var gstLines = request.getItems().stream().map(item -> new CheckoutGst.Line(
                 BigDecimal.valueOf(item.getPrice()).multiply(BigDecimal.valueOf(item.getQuantity())),
                 item.getGstPercentage(), item.getGstMode(), item.getCgstPercentage(), item.getSgstPercentage())).toList();
@@ -299,9 +301,12 @@ public class OrderServiceImpl implements OrderService {
             throw new IllegalStateException("Checkout total changed. Refresh the preview before placing the order.");
         }
         request.setTotalAmount(payable.doubleValue());
+        var settlement = gstComplianceService.settle(request.getStoreId(), request.getItems(), gst,
+                manual == null ? resolved.lineDiscounts : manual.gstDiscounts(), payable);
 
         // persist order entity (without items first to avoid cascade issues)
         var entity = OrderEntityMapper.toEntity(request);
+        gstComplianceService.applySettlement(entity, settlement);
         entity.setBillingCustomer(billing);
         entity.setId(null);
         entity.setPaymentInfo(tender);
@@ -331,6 +336,12 @@ public class OrderServiceImpl implements OrderService {
             itemEnt.setBillDiscountShare(manual == null ? gst.billShares().get(i)
                     : manual.gstDiscounts().get(i).subtract(manual.lineDiscounts().get(i)));
             itemEnt.setDiscountType(it.getDiscountType());
+            itemEnt.setHsnSac(it.getHsnSac());
+            itemEnt.setTaxClassification(it.getTaxClassification());
+            itemEnt.setGstMode(it.getGstMode());
+            itemEnt.setGstPercentage(it.getGstPercentage());
+            itemEnt.setCgstPercentage(it.getCgstPercentage());
+            itemEnt.setSgstPercentage(it.getSgstPercentage());
             if (itemEnt.getStatus() == null) {
                 itemEnt.setStatus(OrderItemStatus.PENDING);
             }
@@ -366,7 +377,11 @@ public class OrderServiceImpl implements OrderService {
             return null;
         }
         PaymentInfoEntity tender = new PaymentInfoEntity();
-        tender.setPaymentMethod(order.getPaymentInfo().getPaymentMethod().trim());
+        String method = order.getPaymentInfo().getPaymentMethod().trim().toUpperCase(java.util.Locale.ROOT);
+        if (!java.util.Set.of("CASH", "ONLINE", "CARD", "RAZORPAY", "STRIPE").contains(method)) {
+            throw new IllegalArgumentException("Payment method must be cash or a supported gateway");
+        }
+        tender.setPaymentMethod(method);
         tender.setStatus("PENDING");
         return tender;
     }
@@ -512,10 +527,12 @@ public class OrderServiceImpl implements OrderService {
         securityContextService.validateStoreAccess(entity.getStoreId());
         requireActiveStore(entity.getStoreId());
         String status = entity.getStatus() != null ? entity.getStatus() : "";
-        if (isCashOrder(entity)) {
+        if (isCashOrder(entity) || isGatewayOrder(entity)) {
             businessAuthorization.requireAny(requireOrderBusiness(entity.getStoreId()), "order.complete", "order.update");
             if (!entity.getPaymentInfo().isPaidInFull(entity.getTotalAmount())) {
-                throw new IllegalStateException("Record the full cash payment before completing this order");
+                throw new IllegalStateException(isCashOrder(entity)
+                        ? "Record the full cash payment before completing this order"
+                        : "Confirm the gateway payment before completing this order");
             }
             if (OrderStatus.COMPLETED.name().equals(status)) {
                 return;
@@ -568,6 +585,14 @@ public class OrderServiceImpl implements OrderService {
         return order.getPaymentInfo() != null && order.getPaymentInfo().isCash();
     }
 
+    private boolean isGatewayOrder(OrderEntity order) {
+        if (order.getPaymentInfo() == null || order.getPaymentInfo().getPaymentMethod() == null) {
+            return false;
+        }
+        String method = order.getPaymentInfo().getPaymentMethod().toUpperCase(java.util.Locale.ROOT);
+        return java.util.Set.of("ONLINE", "CARD", "RAZORPAY", "STRIPE").contains(method);
+    }
+
     private Long requireOrderBusiness(Long storeId) {
         if (storeId == null) {
             throw new IllegalStateException("A cash order requires a store");
@@ -579,8 +604,9 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private void rejectPaidCashReversal(OrderEntity order) {
-        if (isCashOrder(order) && "PAID".equalsIgnoreCase(order.getPaymentInfo().getStatus())) {
-            throw new IllegalStateException("Cannot cancel or delete a cash order after recording payment");
+        if ((isCashOrder(order) || isGatewayOrder(order))
+                && "PAID".equalsIgnoreCase(order.getPaymentInfo().getStatus())) {
+            throw new IllegalStateException("Cannot cancel or delete a paid order");
         }
     }
 

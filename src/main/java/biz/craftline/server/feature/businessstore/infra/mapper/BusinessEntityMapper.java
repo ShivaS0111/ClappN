@@ -49,6 +49,11 @@ public class BusinessEntityMapper {
                 .bannerUrl(entity.getBannerUrl())
                 .galleryUrls(entity.getGalleryUrls())
                 .acceptLowerClientDiscount(entity.getAcceptLowerClientDiscount())
+                .gstin(entity.getGstin())
+                .taxpayerType(entity.getTaxpayerType())
+                .gstStateCode(entity.getGstStateCode())
+                .enrolmentNumber(entity.getEnrolmentNumber())
+                .pan(entity.getPan())
                 //.stores(new HashSet<>(stores))
                 .createdBy(entity.getCreatedBy())
                 .createdAt(entity.getCreatedAt() != null ? entity.getCreatedAt().toLocalDateTime() : null)
@@ -76,6 +81,11 @@ public class BusinessEntityMapper {
                 .bannerUrl(business.getBannerUrl())
                 .galleryUrls(business.getGalleryUrls()!=null  && !business.getGalleryUrls().trim().isEmpty() ? business.getGalleryUrls() : "[]")
                 .acceptLowerClientDiscount(business.getAcceptLowerClientDiscount())
+                .gstin(business.getGstin())
+                .taxpayerType(business.getTaxpayerType())
+                .gstStateCode(business.getGstStateCode())
+                .enrolmentNumber(business.getEnrolmentNumber())
+                .pan(business.getPan())
                 .createdBy(business.getCreatedBy())
                 .build();
     }

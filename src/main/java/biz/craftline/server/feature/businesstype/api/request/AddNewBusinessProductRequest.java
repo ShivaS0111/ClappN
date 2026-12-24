@@ -41,6 +41,8 @@ public class AddNewBusinessProductRequest {
     private Float mrp;
 
     private GstDefaults gstDefaults;
+    private String hsnCode;
+    private String taxClassification;
 
     private Long currency;
 

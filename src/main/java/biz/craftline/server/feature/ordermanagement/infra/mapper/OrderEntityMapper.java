@@ -27,6 +27,15 @@ public class OrderEntityMapper {
         entity.setBillDiscountType(model.getBillDiscountType());
         entity.setCouponCode(model.getCouponCode());
         entity.setNotes(model.getNotes());
+        entity.setSellerGstin(model.getSellerGstin());
+        entity.setSellerTaxpayerType(model.getSellerTaxpayerType());
+        entity.setSellerStateCode(model.getSellerStateCode());
+        entity.setPlaceOfSupplyState(model.getPlaceOfSupplyState());
+        entity.setSupplyType(model.getSupplyType());
+        entity.setInvoiceKind(model.getInvoiceKind());
+        entity.setTaxableValue(model.getTaxableValue() != null ? java.math.BigDecimal.valueOf(model.getTaxableValue()) : null);
+        entity.setTcsAmount(model.getTcsAmount() != null ? java.math.BigDecimal.valueOf(model.getTcsAmount()) : null);
+        entity.setSellerSettlement(model.getSellerSettlement() != null ? java.math.BigDecimal.valueOf(model.getSellerSettlement()) : null);
         entity.setItems(model.getItems() != null ? model.getItems().stream().map(OrderItemEntityMapper::toEntity).collect(Collectors.toList()) : null);
         entity.setDeliveryInfo(DeliveryInfoEntityMapper.toEntity(model.getDeliveryInfo()));
         entity.setPaymentInfo(PaymentInfoEntityMapper.toEntity(model.getPaymentInfo()));
@@ -51,6 +60,15 @@ public class OrderEntityMapper {
         model.setBillDiscountType(entity.getBillDiscountType());
         model.setCouponCode(entity.getCouponCode());
         model.setNotes(entity.getNotes());
+        model.setSellerGstin(entity.getSellerGstin());
+        model.setSellerTaxpayerType(entity.getSellerTaxpayerType());
+        model.setSellerStateCode(entity.getSellerStateCode());
+        model.setPlaceOfSupplyState(entity.getPlaceOfSupplyState());
+        model.setSupplyType(entity.getSupplyType());
+        model.setInvoiceKind(entity.getInvoiceKind());
+        model.setTaxableValue(entity.getTaxableValue() != null ? entity.getTaxableValue().doubleValue() : null);
+        model.setTcsAmount(entity.getTcsAmount() != null ? entity.getTcsAmount().doubleValue() : null);
+        model.setSellerSettlement(entity.getSellerSettlement() != null ? entity.getSellerSettlement().doubleValue() : null);
         model.setItems(entity.getItems() != null ? entity.getItems().stream().map(OrderItemEntityMapper::toModel).collect(Collectors.toList()) : null);
         model.setDeliveryInfo(DeliveryInfoEntityMapper.toModel(entity.getDeliveryInfo()));
         model.setPaymentInfo(PaymentInfoEntityMapper.toModel(entity.getPaymentInfo()));
@@ -74,6 +92,15 @@ public class OrderEntityMapper {
                 .billDiscountType(e.getBillDiscountType())
                 .couponCode(e.getCouponCode())
                 .notes(e.getNotes())
+                .sellerGstin(e.getSellerGstin())
+                .sellerTaxpayerType(e.getSellerTaxpayerType())
+                .sellerStateCode(e.getSellerStateCode())
+                .placeOfSupplyState(e.getPlaceOfSupplyState())
+                .supplyType(e.getSupplyType())
+                .invoiceKind(e.getInvoiceKind())
+                .taxableValue(e.getTaxableValue() != null ? e.getTaxableValue().doubleValue() : null)
+                .tcsAmount(e.getTcsAmount() != null ? e.getTcsAmount().doubleValue() : null)
+                .sellerSettlement(e.getSellerSettlement() != null ? e.getSellerSettlement().doubleValue() : null)
                 .paymentInfo(PaymentInfoEntityMapper.toModel(e.getPaymentInfo()))
                 .items(items.stream().map(it -> OrderItem.builder()
                         .id(it.getId())
@@ -88,6 +115,8 @@ public class OrderEntityMapper {
                         .sgstPercentage(it.getSgstPercentage())
                         .cgstPercentage(it.getCgstPercentage())
                         .discountAmount(it.getDiscountAmount())
+                        .hsnSac(it.getHsnSac())
+                        .taxClassification(it.getTaxClassification())
                         .billDiscountShare(it.getBillDiscountShare())
                         .discountType(it.getDiscountType())
                         .build()).collect(Collectors.toList()))

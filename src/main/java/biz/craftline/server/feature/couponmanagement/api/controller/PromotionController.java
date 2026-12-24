@@ -34,6 +34,7 @@ public class PromotionController {
     private final PromotionService promotionService;
     private final BusinessActionAuthorization businessAuthorization;
     private final SecurityContextService securityContextService;
+    private final biz.craftline.server.feature.gstcompliance.application.GstComplianceService gstComplianceService;
 
     @GetMapping("/business/{businessId}")
     @RequirePermission("coupon.read")
@@ -155,6 +156,7 @@ public class PromotionController {
                         line.getUnitPrice().multiply(BigDecimal.valueOf(line.getQuantity()))).toList();
                 manual = ManualCheckoutDiscounts.calculate(gross, result, manualLineClaims, manualBillClaim);
             }
+            gstComplianceService.normalizePreview(request.getStoreId(), request.getItems());
             return APIResponse.ok(toPreviewResponse(result, lines, request.getItems(), manual, manualBillClaim));
         } catch (IllegalArgumentException e) {
             return APIResponse.badRequest(e.getMessage());

@@ -89,6 +89,7 @@ public class StoreItemPriceServiceImpl implements StoreItemPriceService {
             throw new IllegalArgumentException("itemId is required");
         }
         securityContextService.requireOperationalStore(assertCanAccessStoreService(itemPrice.getItemId()));
+        itemPrice.setItemType(Item.SERVICE.getType());
         return updatePrice(itemPrice, Item.SERVICE.getType());
     }
 

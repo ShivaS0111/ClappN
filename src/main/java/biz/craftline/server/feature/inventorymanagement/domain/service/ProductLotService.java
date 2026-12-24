@@ -15,6 +15,7 @@ public interface ProductLotService {
 
     List<ProductLot> getAllActiveLots(Long storeProductId);
     List<ProductLot> getAllLots(Long storeProductId);
+    List<ProductLot> listLotsForStore(Long storeId);
 
     ProductLot updateLot(ProductLot lot);
 

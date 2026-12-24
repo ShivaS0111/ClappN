@@ -85,6 +85,8 @@ public class InvoiceServiceImpl implements InvoiceDomainService {
         BigDecimal gstExtra = hasGst ? orderItems.stream().filter(item -> "EXTRA".equals(item.getGstMode()))
                 .map(item -> decimal(item.getGstAmount())).filter(java.util.Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add) : null;
+        var store = storeRepository.findById(storeId).orElse(null);
+        var business = store == null ? null : store.getBusiness();
         InvoiceEntity entity = InvoiceEntity.builder()
                 .orderId(orderId)
                 .billingCustomer(order.getBillingCustomer() != null ? order.getBillingCustomer() : BillingCustomer.legacy(order.getCustomerId()))
@@ -94,6 +96,17 @@ public class InvoiceServiceImpl implements InvoiceDomainService {
                 .discountAmount(order.getTotalDiscount())
                 .gstAmount(hasGst ? order.getTotalGst() : null)
                 .gstExtra(gstExtra)
+                .sellerName(business == null ? null : business.getBusinessName())
+                .sellerGstin(order.getSellerGstin() != null ? order.getSellerGstin() : (business == null ? null : business.getGstin()))
+                .sellerAddress(store == null ? null : store.getAddress())
+                .sellerStateCode(order.getSellerStateCode())
+                .sellerTaxpayerType(order.getSellerTaxpayerType())
+                .placeOfSupplyState(order.getPlaceOfSupplyState())
+                .supplyType(order.getSupplyType())
+                .invoiceKind(order.getInvoiceKind())
+                .taxableValue(order.getTaxableValue())
+                .tcsAmount(order.getTcsAmount())
+                .sellerSettlement(order.getSellerSettlement())
                 .status(InvoiceStatus.GENERATED)
                 .build();
 
@@ -113,6 +126,7 @@ public class InvoiceServiceImpl implements InvoiceDomainService {
                     .sgstRate(oi.getGstMode() == null ? null : decimal(oi.getSgstPercentage()))
                     .gstAmount(oi.getGstMode() == null ? null : decimal(oi.getGstAmount()))
                     .discountAmount(decimal(oi.getDiscountAmount()))
+                    .hsnSac(oi.getHsnSac())
                     .billDiscountShare(oi.getBillDiscountShare())
                     .build());
         }

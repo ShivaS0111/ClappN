@@ -31,6 +31,8 @@ public class BusinessProductEntityMapper {
         entity.setAmount(domain.getAmount());
         entity.setMrp(domain.getMrp());
         entity.setGstDefaults(domain.getGstDefaults());
+        entity.setHsnCode(domain.getHsnCode());
+        entity.setTaxClassification(domain.getTaxClassification());
         entity.setCategories(domain.getCategories() != null
                 ? domain.getCategories().stream().map(mapper::toEntity).toList()
                 : List.of());
@@ -56,6 +58,8 @@ public class BusinessProductEntityMapper {
                 .amount(entity.getAmount())
                 .mrp(entity.getMrp())
                 .gstDefaults(entity.getGstDefaults())
+                .hsnCode(entity.getHsnCode())
+                .taxClassification(entity.getTaxClassification())
                 .currency(entity.getCurrency())
                 .brand(entity.getBrand() != null ? BrandEntityMapper.toDomain(entity.getBrand()) : null)
                 .brands(mapBrands(entity))

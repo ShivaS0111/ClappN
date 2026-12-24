@@ -76,6 +76,9 @@ public class StoreEntity {
     @Column(name = "accept_lower_client_discount")
     private Boolean acceptLowerClientDiscount;
 
+    @Column(name = "gst_state_code", length = 2)
+    private String gstStateCode;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "store_services",
             joinColumns = @JoinColumn(name = "store_id"),

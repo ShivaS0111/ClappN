@@ -52,6 +52,8 @@ class OrderServiceImplTest {
     @Mock private PromotionService promotionService;
     @Mock private StoreRepository storeRepository;
     @Mock private BusinessActionAuthorization businessAuthorization;
+    @Mock private biz.craftline.server.feature.customermanagement.domain.service.CustomerService customerService;
+    @Mock private biz.craftline.server.feature.gstcompliance.application.GstComplianceService gstComplianceService;
 
     @InjectMocks
     private OrderServiceImpl orderService;
@@ -95,6 +97,14 @@ class OrderServiceImplTest {
                     .lineDiscounts(zeros)
                     .build();
         }).when(promotionService).evaluateForOrder(any());
+        var seller = new biz.craftline.server.feature.gstcompliance.application.GstComplianceService.SellerContext(
+                new BusinessEntity(), new StoreEntity(), "36", "36", "INTRA",
+                new biz.craftline.server.feature.gstcompliance.infra.entity.PlatformGstConfigEntity());
+        var tcs = new biz.craftline.server.feature.gstcompliance.domain.GstRules.TcsSplit(
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+        lenient().when(gstComplianceService.settle(any(), any(), any(), any(), any()))
+                .thenReturn(new biz.craftline.server.feature.gstcompliance.application.GstComplianceService.Settlement(
+                        seller, BigDecimal.ZERO, tcs, BigDecimal.ZERO));
     }
 
     @Test
@@ -668,6 +678,29 @@ class OrderServiceImplTest {
 
         assertThrows(AccessDeniedException.class, () -> orderService.completeOrder(1L));
         verifyNoInteractions(orderItemRepository);
+    }
+
+    @Test
+    void cashierCanCompletePaidGatewayOrderAndCannotCompleteAnUnpaidOne() {
+        OrderEntity order = entity(1L, 1L);
+        order.setStatus("BLOCKED");
+        PaymentInfoEntity tender = new PaymentInfoEntity();
+        tender.setPaymentMethod("ONLINE");
+        tender.setStatus("PENDING");
+        order.setPaymentInfo(tender);
+        order.setTotalAmount(new BigDecimal("12.45"));
+        StoreEntity store = StoreEntity.builder().id(1L).business(BusinessEntity.builder().id(10L).build()).build();
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
+        when(storeRepository.findById(1L)).thenReturn(Optional.of(store));
+        allowCashierCompletion();
+
+        assertThrows(IllegalStateException.class, () -> orderService.completeOrder(1L));
+        tender.setStatus("PAID");
+        tender.setAmount(12.45);
+        when(orderItemRepository.findByOrder_Id(1L)).thenReturn(List.of());
+
+        orderService.completeOrder(1L);
+        assertEquals("COMPLETED", order.getStatus());
     }
 
     @Test

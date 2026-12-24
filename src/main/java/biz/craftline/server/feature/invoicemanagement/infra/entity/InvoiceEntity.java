@@ -37,6 +37,17 @@ public class InvoiceEntity {
     private BigDecimal discountAmount;
     private BigDecimal gstAmount;
     private BigDecimal gstExtra;
+    private String sellerName;
+    private String sellerGstin;
+    private String sellerAddress;
+    private String sellerStateCode;
+    private String sellerTaxpayerType;
+    private String placeOfSupplyState;
+    private String supplyType;
+    private String invoiceKind;
+    private BigDecimal taxableValue;
+    private BigDecimal tcsAmount;
+    private BigDecimal sellerSettlement;
 
     @CreationTimestamp
     private LocalDateTime invoiceDate;

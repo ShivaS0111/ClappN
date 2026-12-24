@@ -24,6 +24,8 @@ public class BusinessService {
     private Float mrp;
 
     private GstDefaults gstDefaults;
+    private String sacCode;
+    private String taxClassification;
     private Long currency;
     private List<Category> categories;
     private Long duration;//in minutes

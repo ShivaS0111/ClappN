@@ -2,8 +2,10 @@ package biz.craftline.server.feature.inventorymanagement.api.controller;
 
 import biz.craftline.server.config.security.RequirePermission;
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.feature.inventorymanagement.api.dto.LotSalesSummaryDTO;
 import biz.craftline.server.feature.inventorymanagement.api.dto.ProductLotDTO;
 import biz.craftline.server.feature.inventorymanagement.api.dto.ProductLotTransactionDTO;
+import biz.craftline.server.feature.inventorymanagement.application.service.LotSalesQuery;
 import biz.craftline.server.feature.inventorymanagement.api.mapper.ProductLotDTOMapper;
 import biz.craftline.server.feature.inventorymanagement.api.mapper.ProductLotTransactionDTOMapper;
 import biz.craftline.server.feature.inventorymanagement.api.request.AddProductLotRequest;
@@ -30,6 +32,7 @@ import java.util.List;
 public class ProductLotController {
 
     private final ProductLotService lotService;
+    private final LotSalesQuery lotSalesQuery;
     private final StoreItemPriceService priceService;
     private final SecurityContextService securityContextService;
 
@@ -51,6 +54,12 @@ public class ProductLotController {
                     .orElseThrow(() -> new IllegalStateException("Unable to save the lot selling price"));
         }
         return APIResponse.ok(productLotDTOMapper.toDTO(productLot));
+    }
+
+    @GetMapping
+    @RequirePermission("inventory.read")
+    public ResponseEntity<APIResponse<List<ProductLotDTO>>> listLots(@RequestParam Long storeId) {
+        return APIResponse.ok(lotService.listLotsForStore(storeId).stream().map(productLotDTOMapper::toDTO).toList());
     }
 
     @GetMapping("/{id}")
@@ -113,6 +122,12 @@ public class ProductLotController {
         ProductLotTransaction tx = lotService.recordTransaction(lotId, type, quantity,
                 reason, referenceId, by);
         return APIResponse.ok(lotTransactionDTOMapper.toDTO(tx));
+    }
+
+    @GetMapping("/{lotId}/sales")
+    @RequirePermission("inventory.read")
+    public ResponseEntity<APIResponse<LotSalesSummaryDTO>> getLotSales(@PathVariable Long lotId) {
+        return APIResponse.ok(lotSalesQuery.summarize(lotId));
     }
 
     @GetMapping("/{lotId}/transactions")

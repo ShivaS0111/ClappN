@@ -38,6 +38,7 @@ public class InvoiceItemEntity {
     private BigDecimal sgstRate;
     private BigDecimal gstAmount;
     private BigDecimal discountAmount;
+    private String hsnSac;
 
     @jakarta.persistence.Column(name = "bill_discount_share", precision = 19, scale = 2)
     private java.math.BigDecimal billDiscountShare;

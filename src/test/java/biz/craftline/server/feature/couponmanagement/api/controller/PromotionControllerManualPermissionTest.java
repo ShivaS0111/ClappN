@@ -23,6 +23,7 @@ class PromotionControllerManualPermissionTest {
     @Mock private PromotionService promotionService;
     @Mock private BusinessActionAuthorization businessAuthorization;
     @Mock private SecurityContextService securityContextService;
+    @Mock private biz.craftline.server.feature.gstcompliance.application.GstComplianceService gstComplianceService;
     @InjectMocks private PromotionController controller;
 
     @Test

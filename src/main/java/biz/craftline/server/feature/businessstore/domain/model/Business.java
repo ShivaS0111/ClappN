@@ -35,6 +35,12 @@ public class Business {
     /** Null = not configured at business level. */
     private Boolean acceptLowerClientDiscount;
 
+    private String gstin;
+    private String taxpayerType;
+    private String gstStateCode;
+    private String enrolmentNumber;
+    private String pan;
+
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 

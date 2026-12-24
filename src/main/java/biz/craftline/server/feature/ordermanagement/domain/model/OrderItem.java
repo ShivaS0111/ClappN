@@ -35,6 +35,8 @@ public class OrderItem {
     private Double sgstPercentage;
     private Double cgstPercentage;
     private Double discountAmount;
+    private String hsnSac;
+    private String taxClassification;
 
     private java.math.BigDecimal billDiscountShare;
     private String discountType;

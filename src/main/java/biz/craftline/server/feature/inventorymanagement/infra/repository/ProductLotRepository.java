@@ -23,6 +23,8 @@ public interface ProductLotRepository extends JpaRepository<ProductLotEntity, Lo
     boolean existsByProductId(Long productId);
     List<ProductLotEntity> findByStoreIdAndProductId(Long storeId, Long productId);
 
+    List<ProductLotEntity> findByStoreId(Long storeId);
+
     /** active is an int flag (1 = active), not boolean */
     List<ProductLotEntity> findByActive(int active);
 

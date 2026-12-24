@@ -42,6 +42,15 @@ public class Order {
     private String manualBillDiscountType;
     private Double manualBillDiscountValue;
     private String couponCode;
+    private String sellerGstin;
+    private String sellerTaxpayerType;
+    private String sellerStateCode;
+    private String placeOfSupplyState;
+    private String supplyType;
+    private String invoiceKind;
+    private Double taxableValue;
+    private Double tcsAmount;
+    private Double sellerSettlement;
     /** APPLY_SERVER_FULL | APPLY_CLIENT_CLAIMED — confirms how to resolve a discount mismatch. */
     private String discountResolution;
     /**

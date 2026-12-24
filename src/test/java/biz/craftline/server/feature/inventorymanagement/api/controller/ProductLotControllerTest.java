@@ -1,8 +1,10 @@
 package biz.craftline.server.feature.inventorymanagement.api.controller;
 
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.feature.inventorymanagement.api.dto.LotSalesSummaryDTO;
 import biz.craftline.server.feature.inventorymanagement.api.dto.ProductLotDTO;
 import biz.craftline.server.feature.inventorymanagement.api.dto.ProductLotTransactionDTO;
+import biz.craftline.server.feature.inventorymanagement.application.service.LotSalesQuery;
 import biz.craftline.server.feature.inventorymanagement.api.mapper.ProductLotDTOMapper;
 import biz.craftline.server.feature.inventorymanagement.api.mapper.ProductLotTransactionDTOMapper;
 import biz.craftline.server.feature.inventorymanagement.api.request.AddProductLotRequest;
@@ -28,6 +30,7 @@ import static org.mockito.Mockito.*;
 class ProductLotControllerTest {
 
     @Mock private ProductLotService lotService;
+    @Mock private LotSalesQuery lotSalesQuery;
     @Mock private SecurityContextService securityContextService;
     @Mock private ProductLotDTOMapper productLotDTOMapper;
     @Mock private ProductLotTransactionDTOMapper lotTransactionDTOMapper;
@@ -63,6 +66,8 @@ class ProductLotControllerTest {
 
         assertNotNull(controller.getLot(1L).getBody().getData());
         assertEquals(1, controller.getAllActiveLots(10L).getBody().getData().size());
+        when(lotService.listLotsForStore(3L)).thenReturn(List.of(lot));
+        assertEquals(1, controller.listLots(3L).getBody().getData().size());
     }
 
     @Test
@@ -92,5 +97,13 @@ class ProductLotControllerTest {
 
         assertNotNull(controller.recordTransaction(1L, TransactionType.BLOCK, 2, "r", "ref", 8L).getBody().getData());
         assertEquals(1, controller.getTransactionsForLot(1L).getBody().getData().size());
+    }
+
+    @Test
+    void getLotSales() {
+        LotSalesSummaryDTO summary = LotSalesSummaryDTO.builder().total(50).build();
+        when(lotSalesQuery.summarize(1L)).thenReturn(summary);
+
+        assertEquals(50.0, controller.getLotSales(1L).getBody().getData().getTotal());
     }
 }

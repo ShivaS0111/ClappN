@@ -51,6 +51,9 @@ public class StripePaymentProvider implements PaymentProvider {
     @Override
     public InitiatePaymentResponse initiatePayment(InitiatePaymentRequest request) throws Exception {
         try {
+            if (!StringUtils.hasText(stripeSecret) || stripeSecret.contains("YOUR_")) {
+                throw new IllegalStateException("Stripe keys not configured. Set STRIPE_SECRET and STRIPE_PUBLISHABLE.");
+            }
             long amountMinor = request.getAmount() != null ? request.getAmount() : 0L;
             if (amountMinor <= 0) {
                 throw new IllegalArgumentException("Amount must be positive minor units");
@@ -106,6 +109,13 @@ public class StripePaymentProvider implements PaymentProvider {
             log.error("Stripe API error: code={}, message={}", e.getCode(), e.getMessage());
             throw new RuntimeException("Stripe error: " + e.getMessage(), e);
         }
+    }
+
+    public Session retrieveSession(String sessionId) throws StripeException {
+        if (!StringUtils.hasText(sessionId)) {
+            throw new IllegalArgumentException("Stripe session id is required");
+        }
+        return Session.retrieve(sessionId);
     }
 
     @Override

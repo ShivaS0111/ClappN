@@ -66,6 +66,12 @@ public class BusinessServiceEntity {
     @Column(name = "gst_defaults", columnDefinition = "json")
     private GstDefaults gstDefaults;
 
+    @Column(name = "sac_code", length = 8)
+    private String sacCode;
+
+    @Column(name = "tax_classification", length = 16)
+    private String taxClassification;
+
     private Long currency;
     private Long duration;//in minutes
 

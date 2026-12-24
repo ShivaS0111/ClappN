@@ -36,6 +36,8 @@ public class BusinessServiceDTO {
     private Float mrp;
 
     private GstDefaults gstDefaults;
+    private String sacCode;
+    private String taxClassification;
 
     private Long currency;
 

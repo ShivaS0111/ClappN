@@ -77,6 +77,12 @@ public class BusinessProductEntity {
     @Column(name = "gst_defaults", columnDefinition = "json")
     private GstDefaults gstDefaults;
 
+    @Column(name = "hsn_code", length = 8)
+    private String hsnCode;
+
+    @Column(name = "tax_classification", length = 16)
+    private String taxClassification;
+
     private Long currency;
 
     private Long createdBy;

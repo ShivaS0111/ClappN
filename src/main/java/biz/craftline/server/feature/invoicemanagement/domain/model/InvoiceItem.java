@@ -20,6 +20,7 @@ public class InvoiceItem {
     private BigDecimal sgstRate;
     private BigDecimal gstAmount;
     private BigDecimal discountAmount;
+    private String hsnSac;
 
     private java.math.BigDecimal billDiscountShare;
 }

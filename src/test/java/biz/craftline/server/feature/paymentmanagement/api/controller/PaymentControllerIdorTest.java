@@ -1,6 +1,7 @@
 package biz.craftline.server.feature.paymentmanagement.api.controller;
 
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderEntity;
 import biz.craftline.server.feature.ordermanagement.infra.repository.OrderRepository;
 import biz.craftline.server.feature.paymentmanagement.api.request.InitiatePaymentRequest;
@@ -29,6 +30,7 @@ class PaymentControllerIdorTest {
     @Mock private PaymentTransactionRepository txRepo;
     @Mock private OrderRepository orderRepository;
     @Mock private SecurityContextService securityContextService;
+    @Mock private StoreRepository storeRepository;
 
     @InjectMocks
     private PaymentController controller;

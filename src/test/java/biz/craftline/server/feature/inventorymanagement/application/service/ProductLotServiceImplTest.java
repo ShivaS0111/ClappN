@@ -95,6 +95,24 @@ class ProductLotServiceImplTest {
     }
 
     @Test
+    void listLotsForStore_returnsStoreLots() {
+        ProductLotEntity entity = ProductLotEntity.builder().id(1L).storeId(1L).productId(2L).build();
+        ProductLot domain = ProductLot.builder().id(1L).storeId(1L).productId(2L).build();
+        when(lotRepository.findByStoreId(1L)).thenReturn(List.of(entity));
+        when(productLotEntityMapper.toDomain(entity)).thenReturn(domain);
+
+        assertEquals(List.of(domain), service.listLotsForStore(1L));
+        verify(securityContextService).validateStoreAccess(1L);
+    }
+
+    @Test
+    void listLotsForStore_deniesOutsideWorkspace() {
+        when(securityContextService.getAccessibleStoreIds()).thenReturn(List.of(2L));
+        assertThrows(AccessDeniedException.class, () -> service.listLotsForStore(1L));
+        verify(lotRepository, never()).findByStoreId(any());
+    }
+
+    @Test
     void getAllActiveLots_deniesOutsideWorkspace() {
         when(securityContextService.getAccessibleStoreIds()).thenReturn(List.of(2L));
         when(offerings.findById(10L)).thenReturn(Optional.of(StoreOfferedProductEntity.builder().id(10L).storeId(1L).build()));

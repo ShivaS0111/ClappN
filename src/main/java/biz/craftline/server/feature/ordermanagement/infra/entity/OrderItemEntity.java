@@ -43,6 +43,10 @@ public class OrderItemEntity {
     private java.math.BigDecimal billDiscountShare;
     @Column(name = "discount_type")
     private String discountType;
+    @Column(name = "hsn_sac", length = 8)
+    private String hsnSac;
+    @Column(name = "tax_classification", length = 16)
+    private String taxClassification;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

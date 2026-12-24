@@ -52,6 +52,31 @@ public class OrderEntity {
     @Column(columnDefinition = "TEXT")
     private String notes;
 
+    @Column(name = "seller_gstin", length = 15)
+    private String sellerGstin;
+    @Column(name = "seller_taxpayer_type", length = 20)
+    private String sellerTaxpayerType;
+    @Column(name = "seller_state_code", length = 2)
+    private String sellerStateCode;
+    @Column(name = "place_of_supply_state", length = 2)
+    private String placeOfSupplyState;
+    @Column(name = "supply_type", length = 8)
+    private String supplyType;
+    @Column(name = "invoice_kind", length = 20)
+    private String invoiceKind;
+    @Column(name = "taxable_value")
+    private BigDecimal taxableValue;
+    @Column(name = "tcs_amount")
+    private BigDecimal tcsAmount;
+    @Column(name = "tcs_cgst")
+    private BigDecimal tcsCgst;
+    @Column(name = "tcs_sgst")
+    private BigDecimal tcsSgst;
+    @Column(name = "tcs_igst")
+    private BigDecimal tcsIgst;
+    @Column(name = "seller_settlement")
+    private BigDecimal sellerSettlement;
+
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<OrderItemEntity> items;
 

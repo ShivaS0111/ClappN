@@ -195,6 +195,10 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
         CatalogMrp.validate(service.getMrp(), service.getAmount());
         if (businessService.getGstDefaults() != null)
             service.setGstDefaults(businessService.getGstDefaults());
+        if (businessService.getSacCode() != null)
+            service.setSacCode(biz.craftline.server.feature.gstcompliance.domain.GstRules.normalizeHsn(businessService.getSacCode()));
+        if (businessService.getTaxClassification() != null)
+            service.setTaxClassification(biz.craftline.server.feature.gstcompliance.domain.GstRules.normalizeClassification(businessService.getTaxClassification()));
 
         if (businessService.getCurrency() != null)
             service.setCurrency(businessService.getCurrency());

@@ -57,6 +57,12 @@ public class PaymentController {
             if (order.getPaymentInfo() != null && order.getPaymentInfo().isCash()) {
                 return ResponseEntity.badRequest().body("Cash orders use the cash receipt endpoint");
             }
+            if ("CANCELLED".equalsIgnoreCase(order.getStatus()) || "COMPLETED".equalsIgnoreCase(order.getStatus())) {
+                return ResponseEntity.badRequest().body("This order cannot accept a gateway payment");
+            }
+            if (order.getPaymentInfo() != null && order.getPaymentInfo().isPaidInFull(order.getTotalAmount())) {
+                return ResponseEntity.badRequest().body("This order is already paid");
+            }
             if (order.getStoreId() != null && !storeRepository.existsByIdAndStatus(order.getStoreId(), 1)) {
                 return ResponseEntity.badRequest().body("Store is inactive. Payment cannot be initiated.");
             }
@@ -78,7 +84,7 @@ public class PaymentController {
                     req.getOrderId(), req.getAmount(), req.getCurrency(), req.getGateway());
 
             InitiatePaymentResponse response = paymentService.initiate(req);
-            return ResponseEntity.ok(response);
+            return biz.craftline.server.util.APIResponse.success(response);
         } catch (AccessDeniedException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(e.getMessage());
         } catch (IllegalArgumentException e) {
@@ -134,6 +140,47 @@ public class PaymentController {
         }
     }
 
+    @PostMapping("/razorpay/verify")
+    @RequirePermission("payment.create")
+    public ResponseEntity<?> verifyRazorpay(@RequestBody RazorpayVerifyRequest request) {
+        try {
+            OrderEntity order = gatewayOrder(request.orderId());
+            PaymentTransaction settled = paymentService.settleRazorpay(
+                    order.getId(), request.razorpayOrderId(), request.razorpayPaymentId(), request.razorpaySignature());
+            return biz.craftline.server.util.APIResponse.success(settled, "Razorpay payment verified");
+        } catch (AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(e.getMessage());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (Exception e) {
+            log.error("Razorpay verification failed", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Razorpay verification failed: " + e.getMessage());
+        }
+    }
+
+    @PostMapping("/stripe/session")
+    @RequirePermission("payment.create")
+    public ResponseEntity<?> verifyStripe(@RequestBody StripeSessionRequest request) {
+        try {
+            OrderEntity order = gatewayOrder(request.orderId());
+            PaymentTransaction settled = paymentService.settleStripeSession(order.getId(), request.sessionId());
+            return biz.craftline.server.util.APIResponse.success(settled, "Stripe payment verified");
+        } catch (AccessDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(e.getMessage());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (Exception e) {
+            log.error("Stripe verification failed", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Stripe verification failed: " + e.getMessage());
+        }
+    }
+
     @PostMapping("/{providerPaymentId}/confirm")
     @RequirePermission("payment.create")
     public ResponseEntity<?> confirm(@PathVariable String providerPaymentId) {
@@ -180,6 +227,23 @@ public class PaymentController {
                     .body("Payment refund failed: " + e.getMessage());
         }
     }
+
+    private OrderEntity gatewayOrder(Long orderId) {
+        if (orderId == null || orderId <= 0) {
+            throw new IllegalArgumentException("Invalid orderId");
+        }
+        OrderEntity order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
+        securityContextService.validateStoreAccess(order.getStoreId());
+        if (order.getPaymentInfo() != null && order.getPaymentInfo().isCash()) {
+            throw new IllegalArgumentException("Cash orders use the cash receipt endpoint");
+        }
+        return order;
+    }
+
+    public record RazorpayVerifyRequest(Long orderId, String razorpayOrderId, String razorpayPaymentId, String razorpaySignature) {}
+
+    public record StripeSessionRequest(Long orderId, String sessionId) {}
 
     private void assertCanAccessPayment(PaymentTransaction payment) {
         if (securityContextService.isSystemAdmin()) {

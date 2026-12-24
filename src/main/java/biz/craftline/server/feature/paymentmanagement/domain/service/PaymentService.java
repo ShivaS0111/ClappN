@@ -9,5 +9,9 @@ public interface PaymentService {
 
     PaymentTransaction confirm(String providerPaymentId);
 
+    PaymentTransaction settleRazorpay(Long orderId, String razorpayOrderId, String paymentId, String signature);
+
+    PaymentTransaction settleStripeSession(Long orderId, String sessionId);
+
     PaymentTransaction refund(String providerPaymentId, Long amountMinorUnits);
 }

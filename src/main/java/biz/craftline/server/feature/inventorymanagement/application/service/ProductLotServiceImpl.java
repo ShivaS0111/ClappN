@@ -83,6 +83,24 @@ public class ProductLotServiceImpl implements ProductLotService {
                 .stream().map(productLotEntityMapper::toDomain).toList();
     }
 
+    @Override
+    public List<ProductLot> listLotsForStore(Long storeId) {
+        if (storeId == null) throw new IllegalArgumentException("Store is required");
+        securityContextService.validateStoreAccess(storeId);
+        var allowed = securityContextService.getAccessibleStoreIds();
+        if (allowed != null && !allowed.contains(storeId)) {
+            throw new AccessDeniedException("Store is outside the selected workspace");
+        }
+        if (UserScopeContextHolder.isPresent()) {
+            var scope = UserScopeContextHolder.require();
+            if (scope.getActiveStoreId() != null && !scope.getActiveStoreId().equals(storeId)) {
+                throw new AccessDeniedException("Store is outside the selected workspace");
+            }
+        }
+        return lotRepository.findByStoreId(storeId)
+                .stream().map(productLotEntityMapper::toDomain).toList();
+    }
+
     private StoreOfferedProductEntity requireOffering(Long offeringId, boolean forWrite) {
         if (offeringId == null) throw new IllegalArgumentException("Store offering is required");
         var offering = (forWrite ? offerings.findByIdForUpdate(offeringId) : offerings.findById(offeringId))

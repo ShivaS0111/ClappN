@@ -31,8 +31,14 @@ public class InvoicePdfService {
             Font normal = FontFactory.getFont(FontFactory.HELVETICA, 11);
             Font headerFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11);
 
-            document.add(new Paragraph("Invoice #" + invoice.getId(), titleFont));
+            document.add(new Paragraph(("BILL_OF_SUPPLY".equals(invoice.getInvoiceKind()) ? "Bill of Supply #" : "Tax Invoice #") + invoice.getId(), titleFont));
             document.add(new Paragraph(" ", normal));
+            if (invoice.getSellerName() != null) document.add(new Paragraph("Seller: " + invoice.getSellerName(), normal));
+            if (invoice.getSellerGstin() != null) document.add(new Paragraph("Seller GSTIN: " + invoice.getSellerGstin(), normal));
+            if (invoice.getSellerAddress() != null) document.add(new Paragraph("Seller address: " + invoice.getSellerAddress(), normal));
+            if (invoice.getSellerStateCode() != null) document.add(new Paragraph("Seller state: " + invoice.getSellerStateCode(), normal));
+            if (invoice.getPlaceOfSupplyState() != null) document.add(new Paragraph("Place of supply: " + invoice.getPlaceOfSupplyState(), normal));
+            if (invoice.getSupplyType() != null) document.add(new Paragraph("Supply type: " + invoice.getSupplyType(), normal));
             document.add(new Paragraph("Order ID: " + invoice.getOrderId(), normal));
             document.add(new Paragraph("Store ID: " + invoice.getStoreId(), normal));
             var billing = invoice.getBillingCustomer();
@@ -90,6 +96,9 @@ public class InvoicePdfService {
                 document.add(new Paragraph("GST included: " + invoice.getGstAmount().subtract(invoice.getGstExtra()).toPlainString(), normal));
                 document.add(new Paragraph("GST extra: " + invoice.getGstExtra().toPlainString(), normal));
             }
+            if (invoice.getTaxableValue() != null) document.add(new Paragraph("Taxable value: " + invoice.getTaxableValue().toPlainString(), normal));
+            if (invoice.getTcsAmount() != null) document.add(new Paragraph("TCS: " + invoice.getTcsAmount().toPlainString(), normal));
+            if (invoice.getSellerSettlement() != null) document.add(new Paragraph("Seller settlement: " + invoice.getSellerSettlement().toPlainString(), normal));
             document.add(new Paragraph("Total: " + total.toPlainString(), headerFont));
 
             document.close();
@@ -112,6 +121,9 @@ public class InvoicePdfService {
         String label = kind + " #" + item.getProductId();
         if (item.getItemName() != null && !item.getItemName().isBlank()) {
             label += "\n" + item.getItemName();
+        }
+        if (item.getHsnSac() != null && !item.getHsnSac().isBlank()) {
+            label += "\nHSN/SAC " + item.getHsnSac();
         }
         return label;
     }

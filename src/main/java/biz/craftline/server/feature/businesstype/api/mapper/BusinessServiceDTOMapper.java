@@ -42,6 +42,8 @@ public class BusinessServiceDTOMapper {
                 .amount(domain.getAmount())
                 .mrp(domain.getMrp())
                 .gstDefaults(domain.getGstDefaults())
+                .sacCode(domain.getSacCode())
+                .taxClassification(domain.getTaxClassification())
                 .currency(domain.getCurrency())
                 .categories(domain.getCategories() != null ? domain.getCategories()
                         .stream().map(c -> {
@@ -70,6 +72,8 @@ public class BusinessServiceDTOMapper {
                 .amount(dto.getAmount())
                 .mrp(dto.getMrp())
                 .gstDefaults(dto.getGstDefaults())
+                .sacCode(dto.getSacCode())
+                .taxClassification(dto.getTaxClassification())
                 .currency(dto.getCurrency())
                 .categories(dto.getCategories() != null ? dto.getCategories()
                         .stream().map(c -> {
@@ -106,6 +110,8 @@ public class BusinessServiceDTOMapper {
                 .amount(dto.getAmount())
                 .mrp(dto.getMrp())
                 .gstDefaults(dto.getGstDefaults())
+                .sacCode(dto.getSacCode())
+                .taxClassification(dto.getTaxClassification())
                 .businessType(BusinessType.builder().id(businessTypeIds.get(0)).build())
                 .businessTypes(businessTypeIds.stream()
                         .map(id -> BusinessType.builder().id(id).build()).toList())

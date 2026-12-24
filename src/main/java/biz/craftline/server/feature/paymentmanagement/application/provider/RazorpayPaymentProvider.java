@@ -103,6 +103,50 @@ public class RazorpayPaymentProvider implements PaymentProvider {
                 .build();
     }
 
+    public boolean matchesCheckoutSignature(String razorpayOrderId, String paymentId, String signature) {
+        if (!StringUtils.hasText(razorpayOrderId) || !StringUtils.hasText(paymentId) || !StringUtils.hasText(signature)
+                || !StringUtils.hasText(keySecret) || keySecret.contains("YOUR_")) {
+            return false;
+        }
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(keySecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            String expected = HexFormat.of().formatHex(
+                    mac.doFinal((razorpayOrderId + "|" + paymentId).getBytes(StandardCharsets.UTF_8)));
+            return MessageDigest.isEqual(
+                    expected.getBytes(StandardCharsets.UTF_8),
+                    signature.trim().getBytes(StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            log.error("Razorpay checkout signature verification error", e);
+            return false;
+        }
+    }
+
+    public CapturedPayment fetchPayment(String paymentId) throws Exception {
+        if (!StringUtils.hasText(paymentId) || !paymentId.startsWith("pay_")) {
+            throw new IllegalArgumentException("Razorpay payment id is required");
+        }
+        HttpRequest httpReq = HttpRequest.newBuilder()
+                .uri(URI.create(API_BASE + "/payments/" + paymentId))
+                .timeout(Duration.ofSeconds(30))
+                .header("Authorization", basicAuth())
+                .GET()
+                .build();
+        HttpResponse<String> httpResp = httpClient.send(httpReq, HttpResponse.BodyHandlers.ofString());
+        if (httpResp.statusCode() < 200 || httpResp.statusCode() >= 300) {
+            log.error("Razorpay payment lookup failed: status={} body={}", httpResp.statusCode(), httpResp.body());
+            throw new RuntimeException("Razorpay payment lookup failed: HTTP " + httpResp.statusCode());
+        }
+        JsonNode payment = objectMapper.readTree(httpResp.body());
+        return new CapturedPayment(
+                payment.path("id").asText(),
+                payment.path("order_id").asText(),
+                payment.path("status").asText(),
+                payment.path("amount").asLong());
+    }
+
+    public record CapturedPayment(String paymentId, String orderId, String status, long amount) {}
+
     @Override
     public boolean verifyWebhook(String payload, String signatureHeader, Map<String, String> headers) {
         if (isPlaceholderSecret(webhookSecret)) {

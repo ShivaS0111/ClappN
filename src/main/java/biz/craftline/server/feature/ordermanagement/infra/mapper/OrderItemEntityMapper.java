@@ -21,6 +21,8 @@ public class OrderItemEntityMapper {
         entity.setCgstPercentage(model.getCgstPercentage());
         entity.setDiscountAmount(model.getDiscountAmount());
         entity.setDiscountType(model.getDiscountType());
+        entity.setHsnSac(model.getHsnSac());
+        entity.setTaxClassification(model.getTaxClassification());
         entity.setVirtualProductDetails(VirtualProductDetailsEntityMapper.toEntity(model.getVirtualProductDetails()));
         entity.setBookingDetails(BookingDetailsEntityMapper.toEntity(model.getBookingDetails()));
         entity.setDeliveryInfo(DeliveryInfoEntityMapper.toEntity(model.getDeliveryInfo()));
@@ -44,6 +46,8 @@ public class OrderItemEntityMapper {
         model.setSgstPercentage(entity.getSgstPercentage());
         model.setCgstPercentage(entity.getCgstPercentage());
         model.setDiscountAmount(entity.getDiscountAmount());
+        model.setHsnSac(entity.getHsnSac());
+        model.setTaxClassification(entity.getTaxClassification());
         model.setBillDiscountShare(entity.getBillDiscountShare());
         model.setDiscountType(entity.getDiscountType());
         model.setVirtualProductDetails(VirtualProductDetailsEntityMapper.toModel(entity.getVirtualProductDetails()));

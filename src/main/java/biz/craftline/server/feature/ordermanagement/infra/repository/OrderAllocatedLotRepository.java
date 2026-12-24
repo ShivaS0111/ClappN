@@ -12,4 +12,6 @@ public interface OrderAllocatedLotRepository extends JpaRepository<OrderAllocate
     List<OrderAllocatedLotEntity> findByOrderItemId(Long orderItemId);
 
     List<OrderAllocatedLotEntity> findByOrderItemIdIn(List<Long> orderItemIds);
+
+    List<OrderAllocatedLotEntity> findByProductLotId(Long productLotId);
 }

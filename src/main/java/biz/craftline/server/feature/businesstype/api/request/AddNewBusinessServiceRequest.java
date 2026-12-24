@@ -39,6 +39,8 @@ public class AddNewBusinessServiceRequest {
     private Float mrp;
 
     private GstDefaults gstDefaults;
+    private String sacCode;
+    private String taxClassification;
 
     private Long currency;
     private Long duration;//in minutes

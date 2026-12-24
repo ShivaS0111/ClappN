@@ -83,6 +83,10 @@ public class BusinessProductServiceImpl implements BusinessProductsService {
         product.setBusinessId(catalogOwnership.resolveBusinessIdForCreate(product.getBusinessId()));
         assertUniqueProductName(product.getBusinessId(), product.getName(), null);
         CatalogMrp.validate(product.getMrp(), product.getAmount());
+        if (product.getHsnCode() != null)
+            product.setHsnCode(biz.craftline.server.feature.gstcompliance.domain.GstRules.normalizeHsn(product.getHsnCode()));
+        if (product.getTaxClassification() != null)
+            product.setTaxClassification(biz.craftline.server.feature.gstcompliance.domain.GstRules.normalizeClassification(product.getTaxClassification()));
         BusinessProductEntity entity = getBusinessEntity(product);
         return mapper.toDomain(repository.save(entity));
     }
@@ -114,6 +118,10 @@ public class BusinessProductServiceImpl implements BusinessProductsService {
         CatalogMrp.validate(product.getMrp(), product.getAmount());
         if (businessProduct.getGstDefaults() != null)
             product.setGstDefaults(businessProduct.getGstDefaults());
+        if (businessProduct.getHsnCode() != null)
+            product.setHsnCode(biz.craftline.server.feature.gstcompliance.domain.GstRules.normalizeHsn(businessProduct.getHsnCode()));
+        if (businessProduct.getTaxClassification() != null)
+            product.setTaxClassification(biz.craftline.server.feature.gstcompliance.domain.GstRules.normalizeClassification(businessProduct.getTaxClassification()));
 
         if (businessProduct.getCurrency() != null)
             product.setCurrency(businessProduct.getCurrency());

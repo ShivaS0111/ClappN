@@ -376,6 +376,7 @@ WHERE `name` IN (
   'analytics.dashboard', 'analytics.sales', 'analytics.vendor',
   'vendor.read', 'vendor.commission.view',
   'payout.view',
+  'tax.manage', 'tax.reports',
   'bulk.import', 'bulk.export'
 );
 

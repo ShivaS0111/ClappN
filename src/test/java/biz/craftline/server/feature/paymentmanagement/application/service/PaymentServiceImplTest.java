@@ -2,6 +2,8 @@ package biz.craftline.server.feature.paymentmanagement.application.service;
 
 import biz.craftline.server.feature.paymentmanagement.api.request.InitiatePaymentRequest;
 import biz.craftline.server.feature.paymentmanagement.api.response.InitiatePaymentResponse;
+import biz.craftline.server.feature.paymentmanagement.application.provider.RazorpayPaymentProvider;
+import biz.craftline.server.feature.paymentmanagement.application.provider.StripePaymentProvider;
 import biz.craftline.server.feature.paymentmanagement.domain.PaymentProviderFactory;
 import biz.craftline.server.feature.paymentmanagement.domain.provider.PaymentProvider;
 import biz.craftline.server.feature.paymentmanagement.infra.entity.PaymentTransaction;
@@ -12,6 +14,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.stripe.model.checkout.Session;
+
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,6 +29,8 @@ class PaymentServiceImplTest {
     @Mock private PaymentProviderFactory factory;
     @Mock private PaymentTransactionRepository txRepo;
     @Mock private PaymentOrderSyncService orderSyncService;
+    @Mock private RazorpayPaymentProvider razorpayPaymentProvider;
+    @Mock private StripePaymentProvider stripePaymentProvider;
     @Mock private PaymentProvider provider;
 
     @InjectMocks
@@ -160,6 +167,67 @@ class PaymentServiceImplTest {
                 .providerPaymentId("pi_1").status("COMPLETED").amount(100L).build();
         when(txRepo.findByProviderPaymentId("pi_1")).thenReturn(Optional.of(tx));
         assertThrows(IllegalArgumentException.class, () -> paymentService.refund("pi_1", 200L));
+    }
+
+    @Test
+    void settleRazorpay_rejectsInvalidSignature() {
+        when(razorpayPaymentProvider.matchesCheckoutSignature("order_1", "pay_1", "bad")).thenReturn(false);
+        assertThrows(IllegalArgumentException.class,
+                () -> paymentService.settleRazorpay(10L, "order_1", "pay_1", "bad"));
+        verify(txRepo, never()).save(any());
+        verifyNoInteractions(orderSyncService);
+    }
+
+    @Test
+    void settleRazorpay_marksPaidAfterCapturedPayment() throws Exception {
+        PaymentTransaction tx = PaymentTransaction.builder()
+                .id(1L).orderId("10").gateway("RAZORPAY").providerOrderId("order_1")
+                .amount(1245L).status("PENDING").build();
+        when(razorpayPaymentProvider.matchesCheckoutSignature("order_1", "pay_1", "sig")).thenReturn(true);
+        when(txRepo.findByProviderOrderId("order_1")).thenReturn(Optional.of(tx));
+        when(razorpayPaymentProvider.fetchPayment("pay_1"))
+                .thenReturn(new RazorpayPaymentProvider.CapturedPayment("pay_1", "order_1", "captured", 1245L));
+        when(txRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        PaymentTransaction result = paymentService.settleRazorpay(10L, "order_1", "pay_1", "sig");
+        assertEquals("COMPLETED", result.getStatus());
+        assertEquals("pay_1", result.getProviderPaymentId());
+        verify(orderSyncService).syncFromTransaction(any(), eq("PAID"));
+    }
+
+    @Test
+    void settleStripeSession_requiresPaidSession() throws Exception {
+        PaymentTransaction tx = PaymentTransaction.builder()
+                .id(1L).orderId("10").gateway("STRIPE").providerOrderId("cs_1")
+                .amount(1245L).status("PENDING").build();
+        Session session = mock(Session.class);
+        when(txRepo.findByProviderOrderId("cs_1")).thenReturn(Optional.of(tx));
+        when(stripePaymentProvider.retrieveSession("cs_1")).thenReturn(session);
+        when(session.getMetadata()).thenReturn(Map.of("orderId", "10"));
+        when(session.getPaymentStatus()).thenReturn("unpaid");
+
+        assertThrows(IllegalStateException.class, () -> paymentService.settleStripeSession(10L, "cs_1"));
+        verify(txRepo, never()).save(any());
+    }
+
+    @Test
+    void settleStripeSession_marksPaidSession() throws Exception {
+        PaymentTransaction tx = PaymentTransaction.builder()
+                .id(1L).orderId("10").gateway("STRIPE").providerOrderId("cs_1")
+                .amount(1245L).status("PENDING").build();
+        Session session = mock(Session.class);
+        when(txRepo.findByProviderOrderId("cs_1")).thenReturn(Optional.of(tx));
+        when(stripePaymentProvider.retrieveSession("cs_1")).thenReturn(session);
+        when(session.getMetadata()).thenReturn(Map.of("orderId", "10"));
+        when(session.getPaymentStatus()).thenReturn("paid");
+        when(session.getAmountTotal()).thenReturn(1245L);
+        when(session.getPaymentIntent()).thenReturn("pi_1");
+        when(txRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        PaymentTransaction result = paymentService.settleStripeSession(10L, "cs_1");
+        assertEquals("COMPLETED", result.getStatus());
+        assertEquals("pi_1", result.getProviderPaymentId());
+        verify(orderSyncService).syncFromTransaction(any(), eq("PAID"));
     }
 
     @Test
