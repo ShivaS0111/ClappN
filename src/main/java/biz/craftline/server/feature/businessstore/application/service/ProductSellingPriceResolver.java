@@ -25,7 +25,7 @@ public class ProductSellingPriceResolver {
 
     /**
      * The first available priced FEFO lot sets the displayed and order-line selling price.
-     * If no available lot is priced, fall back to the business catalog amount.
+     * Without a priced lot, use the store offering price before the business catalog amount.
      */
     public Optional<StoreItemPrice> resolve(Long storeId, Long offeringId, Long businessProductId) {
         return resolve(lotRepository.findAvailableLotsInFefoOrder(storeId, offeringId, Pageable.unpaged()), offeringId, businessProductId);
@@ -43,6 +43,9 @@ public class ProductSellingPriceResolver {
                 return price;
             }
         }
+        var storePrice = priceRepository.findActivePrices(Item.PRODUCT.getType(), offeringId, PageRequest.of(0, 1))
+                .stream().findFirst().map(priceMapper::toDomain);
+        if (storePrice.isPresent()) return storePrice;
         if (businessProductId == null) {
             return Optional.empty();
         }

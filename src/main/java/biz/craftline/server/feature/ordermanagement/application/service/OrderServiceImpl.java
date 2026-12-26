@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.ordermanagement.application.service;
 
+import biz.craftline.server.feature.businessstore.domain.model.StoreCurrency;
 import biz.craftline.server.feature.ordermanagement.domain.model.BillingCustomer;
 
 import biz.craftline.server.config.security.BusinessActionAuthorization;
@@ -125,6 +126,11 @@ public class OrderServiceImpl implements OrderService {
         return storeRepository.existsByIdAndStatus(storeId, 1);
     }
 
+    private String currencyFor(Long storeId) {
+        return StoreCurrency.code(storeId == null ? null :
+                storeRepository.findById(storeId).map(StoreEntity::getCountryCode).orElse(null));
+    }
+
     private void requireActiveStore(Long storeId) {
         if (storeId != null && !Integer.valueOf(1).equals(storeRepository.lockSalesStatus(storeId))) {
             throw new IllegalStateException("Store is inactive. Select an active store to process sales.");
@@ -136,6 +142,7 @@ public class OrderServiceImpl implements OrderService {
         securityContextService.validateStoreAccess(order.getStoreId());
         requireActiveStore(order.getStoreId());
         OrderEntity entity = OrderEntityMapper.toEntity(order);
+        entity.setCurrencyCode(currencyFor(order.getStoreId()));
         entity.setId(null);
         entity.setPaymentInfo(pendingTender(order));
         OrderEntity saved = repository.save(entity);
@@ -308,6 +315,7 @@ public class OrderServiceImpl implements OrderService {
 
         // persist order entity (without items first to avoid cascade issues)
         var entity = OrderEntityMapper.toEntity(request);
+        entity.setCurrencyCode(currencyFor(request.getStoreId()));
         gstComplianceService.applySettlement(entity, settlement);
         entity.setBillingCustomer(billing);
         entity.setId(null);
@@ -494,6 +502,7 @@ public class OrderServiceImpl implements OrderService {
         }
         OrderEntity entity = OrderEntityMapper.toEntity(order);
         entity.setId(id);
+        entity.setCurrencyCode(existing.getCurrencyCode());
         entity.setPaymentInfo(existing.getPaymentInfo());
         if (entity.getStoreId() == null) {
             entity.setStoreId(existing.getStoreId());

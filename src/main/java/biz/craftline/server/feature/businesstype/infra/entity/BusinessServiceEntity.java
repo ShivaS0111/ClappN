@@ -49,6 +49,12 @@ public class BusinessServiceEntity {
     private List<BusinessTypeEntity> businessTypes = new ArrayList<>();
 
     @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "business_service_brands",
+            joinColumns = @JoinColumn(name = "service_id"),
+            inverseJoinColumns = @JoinColumn(name = "brand_id"))
+    private List<BrandEntity> brands = new ArrayList<>();
+
+    @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
             name = "business_service_categories",
             joinColumns = @JoinColumn(name = "service_id"),

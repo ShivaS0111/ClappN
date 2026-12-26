@@ -15,6 +15,9 @@ import java.util.Optional;
 @Service
 public interface StoreItemPriceService {
 
+    void setProductPrice(Long offeringId, double price, long userId);
+    boolean hasProductPrice(Long offeringId);
+
     StoreItemPrice save(StoreItemPrice entity);
 
 

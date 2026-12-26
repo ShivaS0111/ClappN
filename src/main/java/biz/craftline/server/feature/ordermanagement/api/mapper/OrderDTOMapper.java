@@ -23,6 +23,7 @@ public class OrderDTOMapper {
         OrderDTO dto = new OrderDTO();
         dto.setId(order.getId());
         dto.setStoreId(order.getStoreId());
+        dto.setCurrencyCode(order.getCurrencyCode());
         dto.setCustomerId(order.getCustomerId());
         dto.setTotalAmount(order.getTotalAmount());
         dto.setOrderDate(order.getOrderDate());

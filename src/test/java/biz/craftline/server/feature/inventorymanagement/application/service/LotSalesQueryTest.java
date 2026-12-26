@@ -39,6 +39,19 @@ class LotSalesQueryTest {
     }
 
     @Test
+    void separatesEqualPricesInDifferentCurrencies() {
+        when(allocatedLotRepository.findByProductLotId(1L)).thenReturn(List.of(allocation(11L, 2), allocation(12L, 1)));
+        var gbp = item(25, 2, OrderItemStatus.DELIVERED, OrderStatus.COMPLETED);
+        gbp.getOrder().setCurrencyCode("GBP");
+        when(orderItemRepository.findById(11L)).thenReturn(Optional.of(gbp));
+        when(orderItemRepository.findById(12L)).thenReturn(Optional.of(item(25, 1, OrderItemStatus.DELIVERED, OrderStatus.COMPLETED)));
+        var summary = lotSalesQuery.summarize(1L);
+        assertEquals(java.util.Map.of("GBP", 50.0, "INR", 25.0), summary.getTotalsByCurrency());
+        assertEquals(2, summary.getLines().size());
+        org.junit.jupiter.api.Assertions.assertNull(summary.getTotal());
+    }
+
+    @Test
     void groupsCompletedSalesByUnitPrice() {
         when(allocatedLotRepository.findByProductLotId(1L)).thenReturn(List.of(
                 allocation(11L, 10),

@@ -17,6 +17,7 @@ public class Invoice {
     private Long id;
     private Long orderId;
     private Long storeId;
+    private String currencyCode;
 
     private BillingCustomer billingCustomer;
     private BigDecimal totalAmount;

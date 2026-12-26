@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.businesstype.api.dto;
 
+import biz.craftline.server.feature.businesstype.domain.model.Brand;
 import biz.craftline.server.feature.businesstype.domain.model.GstDefaults;
 
 import lombok.AllArgsConstructor;
@@ -28,6 +29,7 @@ public class BusinessServiceDTO {
     private BusinessTypeDTO businessType;
 
     private List<BusinessTypeDTO> businessTypes;
+    private List<Brand> brands;
 
     /** Optional business default price; omit/null if unset. Store may override. */
     private Float amount;

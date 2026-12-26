@@ -49,7 +49,7 @@ public class InvoicePdfService {
                 if (billing.getAddress() != null && !billing.getAddress().isBlank())
                     document.add(new Paragraph("Address: " + billing.getAddress(), normal));
             }
-            document.add(new Paragraph("Currency: INR", normal));
+            document.add(new Paragraph("Currency: " + (invoice.getCurrencyCode() == null ? "INR" : invoice.getCurrencyCode()), normal));
             if (invoice.getInvoiceDate() != null) {
                 document.add(new Paragraph(
                         "Date: " + invoice.getInvoiceDate().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME), normal));

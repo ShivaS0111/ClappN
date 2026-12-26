@@ -20,6 +20,7 @@ public class BusinessService {
     private Long businessId;
     private BusinessType businessType;
     private List<BusinessType> businessTypes;
+    private List<Brand> brands;
     private Float amount;
     private Float mrp;
     private Float minCost;

@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.businessstore.api.controller;
 
+import biz.craftline.server.feature.businessstore.domain.model.StoreCurrency;
 import biz.craftline.server.config.security.RequirePermission;
 import biz.craftline.server.feature.businessstore.api.dto.StoreDTO;
 import biz.craftline.server.feature.businessstore.api.dto.StoreDetailsResponse;
@@ -34,8 +35,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
+import java.math.BigDecimal;
+import java.util.TreeMap;
+import biz.craftline.server.feature.businessstore.api.dto.StoreMetricsDTO.Revenue;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +87,12 @@ public class StoreController {
     /**
      * List all stores.
      */
+    @GetMapping("/countries")
+    @RequirePermission("store.read")
+    public ResponseEntity<APIResponse<List<StoreCurrency.Country>>> countries() {
+        return APIResponse.success(StoreCurrency.options());
+    }
+
     @Operation(summary = "List all stores", description = "Returns all stores.")
     @ApiResponse(responseCode = "200", description = "List of stores returned successfully.")
     @GetMapping
@@ -316,24 +324,28 @@ public class StoreController {
                         || "CONFIRMED".equals(o.getStatus()))
                 .count();
 
-        LocalDateTime startOfDay = LocalDate.now().atStartOfDay();
-        LocalDateTime endOfDay = LocalDate.now().atTime(LocalTime.MAX);
-        List<Order> todayOrdersList = orders.stream()
-                .filter(o -> o.getOrderDate() != null
-                        && !o.getOrderDate().isBefore(startOfDay)
-                        && !o.getOrderDate().isAfter(endOfDay))
-                .toList();
-        double todayRevenue = todayOrdersList.stream()
-                .filter(o -> "COMPLETED".equals(o.getStatus()) || "DELIVERED".equals(o.getStatus()))
-                .mapToDouble(o -> o.getTotalAmount() != null ? o.getTotalAmount() : 0.0)
-                .sum();
-
-        LocalDateTime startOfMonth = LocalDate.now().withDayOfMonth(1).atStartOfDay();
-        double monthlyRevenue = orders.stream()
-                .filter(o -> o.getOrderDate() != null && !o.getOrderDate().isBefore(startOfMonth))
-                .filter(o -> "COMPLETED".equals(o.getStatus()) || "DELIVERED".equals(o.getStatus()))
-                .mapToDouble(o -> o.getTotalAmount() != null ? o.getTotalAmount() : 0.0)
-                .sum();
+        LocalDate today = LocalDate.now();
+        LocalDate weekStart = today.minusDays(6);
+        LocalDate monthStart = today.withDayOfMonth(1);
+        int todayOrders = 0;
+        Map<String, Revenue> daily = new TreeMap<>();
+        Map<String, Revenue> weekly = new TreeMap<>();
+        Map<String, Revenue> monthly = new TreeMap<>();
+        for (Order order : orders) {
+            if (order.getOrderDate() == null) continue;
+            LocalDate date = order.getOrderDate().toLocalDate();
+            if (date.isAfter(today)) continue;
+            if (date.equals(today)) todayOrders++;
+            if (!"COMPLETED".equals(order.getStatus()) && !"DELIVERED".equals(order.getStatus())) continue;
+            if (order.getTotalAmount() == null) continue;
+            String code = order.getCurrencyCode() == null ? "INR" : order.getCurrencyCode();
+            Revenue sale = new Revenue(BigDecimal.valueOf(order.getTotalAmount()), 1);
+            if (date.equals(today)) daily.merge(code, sale, Revenue::combine);
+            if (!date.isBefore(weekStart)) weekly.merge(code, sale, Revenue::combine);
+            if (!date.isBefore(monthStart)) monthly.merge(code, sale, Revenue::combine);
+        }
+        String current = StoreCurrency.code(store.getCountryCode());
+        Revenue empty = new Revenue(BigDecimal.ZERO, 0);
 
         int totalProducts = productsOfferedByStoreService.findProductsByStoreId(storeId)
                 .orElse(List.of()).size();
@@ -341,13 +353,17 @@ public class StoreController {
         long lowStockItems = storeInventoryService.countLowStockByStoreId(storeId, lowStockThreshold);
 
         StoreMetricsDTO metrics = StoreMetricsDTO.builder()
-                .todayRevenue(todayRevenue)
-                .todayOrders(todayOrdersList.size())
+                .currencyCode(current)
+                .todayByCurrency(daily)
+                .lastSevenDaysByCurrency(weekly)
+                .monthByCurrency(monthly)
+                .todayRevenue(daily.getOrDefault(current, empty).total().doubleValue())
+                .todayOrders(todayOrders)
                 .activeCustomers(activeCustomers)
                 .totalProducts(totalProducts)
                 .lowStockItems((int) lowStockItems)
                 .pendingOrders(pendingOrders)
-                .monthlyRevenue(monthlyRevenue)
+                .monthlyRevenue(monthly.getOrDefault(current, empty).total().doubleValue())
                 .monthlyGrowth(0.0)
                 .totalEmployees(employees.size())
                 .build();

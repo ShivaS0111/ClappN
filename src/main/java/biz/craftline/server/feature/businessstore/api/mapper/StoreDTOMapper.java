@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.businessstore.api.mapper;
 
+import biz.craftline.server.feature.businessstore.domain.model.StoreCurrency;
 import biz.craftline.server.feature.businessstore.api.dto.BusinessDTO;
 import biz.craftline.server.feature.businessstore.api.dto.StoreDTO;
 import biz.craftline.server.feature.businessstore.api.request.AddNewStoreRequest;
@@ -27,6 +28,7 @@ public class StoreDTOMapper {
     public Store toDomain(AddNewStoreRequest request) {
         return Store.builder()
                 .storeName(request.getStoreName())
+                .countryCode(request.getCountryCode())
                 .description(request.getDescription())
                 .status(request.getStatus())
                 .business(Business.builder().id(request.getBusinessId()).build())
@@ -55,6 +57,7 @@ public class StoreDTOMapper {
         return Store.builder()
                 .id(dto.getId())
                 .storeName(dto.getStoreName())
+                .countryCode(dto.getCountryCode())
                 .description(dto.getDescription())
                 .status(dto.getStatus())
                 .business(business)
@@ -90,6 +93,8 @@ public class StoreDTOMapper {
         return StoreDTO.builder()
                 .id(store.getId())
                 .storeName(store.getStoreName())
+                .countryCode(store.getCountryCode())
+                .currencyCode(StoreCurrency.code(store.getCountryCode()))
                 .description(store.getDescription())
                 .status(store.getStatus())
                 .business(businessDTO)

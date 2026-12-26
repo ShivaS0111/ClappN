@@ -48,6 +48,20 @@ class ProductSellingPriceResolverTest {
     }
 
     @Test
+    void storePricePrecedesCatalogOnlyForItsOffering() {
+        var row = StoreItemPriceEntity.builder().itemId(50L).itemType(3L).price(65.0).build();
+        var local = StoreItemPrice.builder().itemId(50L).itemType(3L).price(65.0).build();
+        when(priceRepository.findActivePrices(3L, 50L, PageRequest.of(0, 1))).thenReturn(List.of(row));
+        when(priceMapper.toDomain(row)).thenReturn(local);
+        var master = new BusinessProductEntity();
+        master.setAmount(90f);
+        when(businessProductRepository.findById(10L)).thenReturn(Optional.of(master));
+        assertEquals(local, resolver.resolve(1L, 50L, 10L).orElseThrow());
+        assertEquals(local, resolver.resolveForCheckout(1L, 50L, 10L).orElseThrow());
+        assertEquals(90.0, resolver.resolve(2L, 51L, 10L).orElseThrow().getPrice());
+    }
+
+    @Test
     void allAvailableLotsUnpricedUsesBusinessDefault() {
         ProductLotEntity next = ProductLotEntity.builder().id(81L).productId(50L).storeId(1L).build();
         PageRequest first = PageRequest.of(0, 1);

@@ -22,6 +22,7 @@ public class OrderDTO {
     private Long id;
     /** Store ID */
     private Long storeId;
+    private String currencyCode;
 
     private BillingCustomer billingCustomer;
     /** Customer ID */

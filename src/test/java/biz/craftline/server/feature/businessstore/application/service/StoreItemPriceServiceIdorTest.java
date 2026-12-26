@@ -43,6 +43,27 @@ class StoreItemPriceServiceIdorTest {
     private StoreItemPriceServiceImpl service;
 
     @Test
+    void productPriceRequiresScopedCreateThenUpdatePermission() {
+        var offering = StoreOfferedProductEntity.builder().id(10L).storeId(2L).build();
+        when(productsOfferedByStoreRepository.findById(10L)).thenReturn(Optional.of(offering));
+        when(securityContextService.getAccessibleStoreIds()).thenReturn(List.of(2L));
+        assertThrows(IllegalArgumentException.class, () -> service.setProductPrice(10L, -1, 5L));
+        assertThrows(IllegalArgumentException.class, () -> service.setProductPrice(10L, 1.234, 5L));
+        assertThrows(AccessDeniedException.class, () -> service.setProductPrice(10L, 65, 5L));
+        when(securityContextService.hasPermission("pricing.create")).thenReturn(true);
+        service.setProductPrice(10L, 65, 5L);
+        verify(repository).saveAndFlush(argThat(p -> p.getItemId() == 10L && p.getItemType() == 3L
+                && p.getPrice() == 65 && p.getCreatedBy() == 5L));
+        var old = StoreItemPriceEntity.builder().price(65.0).build();
+        when(repository.findActivePrices(3L, 10L, PageRequest.of(0, 1))).thenReturn(List.of(old));
+        assertThrows(AccessDeniedException.class, () -> service.setProductPrice(10L, 70, 5L));
+        when(securityContextService.hasPermission("pricing.update")).thenReturn(true);
+        service.setProductPrice(10L, 70, 5L);
+        assertNotNull(old.getValidTo());
+        verify(packagePricingService, times(2)).refreshProduct(2L, 10L);
+    }
+
+    @Test
     void findByLotId_doesNotResolveOfferingId() {
         when(productLotRepository.findById(5L)).thenReturn(Optional.empty());
         assertThrows(EntityNotFoundException.class, () -> service.findByLotId(5L));

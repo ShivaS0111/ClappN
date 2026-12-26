@@ -18,6 +18,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import biz.craftline.server.enums.Item;
+import biz.craftline.server.feature.businessstore.domain.service.StoreItemPriceService;
+import biz.craftline.server.feature.businesstype.application.service.CatalogMrp;
 import biz.craftline.server.feature.businessstore.domain.model.StoreItemPrice;
 import biz.craftline.server.feature.inventorymanagement.infra.repository.ProductLotRepository;
 import java.util.HashMap;
@@ -38,6 +40,7 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
     private final SecurityContextService securityContextService;
     private final StoreOfferingAssignSupport assignSupport;
     private final ProductLotRepository lotRepository;
+    private final StoreItemPriceService prices;
 
     @Override
     public List<StoreOfferedProduct> findAll() {
@@ -127,14 +130,22 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
         if (!Objects.equals(existing.getStoreId(), domain.getStoreId())
                 || !Objects.equals(existing.getBusinessProductId(), domain.getBusinessProductId())) {
             assertNoLinkedLots(id);
+            if (prices.hasProductPrice(id)) {
+                throw new IllegalArgumentException("A priced offering cannot be moved to another store or product");
+            }
         }
-        prepareForAssign(domain, id);
+        BusinessProductEntity master = prepareForAssign(domain, id);
 
         long userId = getCurrentUserId();
         StoreOfferedProductEntity entity = mapper.toEntity(domain);
         entity.setId(id);
         entity.setCreatedBy(existing.getCreatedBy() != null ? existing.getCreatedBy() : userId);
-        return mapper.toDomain(productsOfferedByStoreRepository.save(entity));
+        var saved = mapper.toDomain(productsOfferedByStoreRepository.save(entity));
+        if (domain.getPrice() == null || domain.getPrice().getPrice() == null) return saved;
+        double amount = domain.getPrice().getPrice();
+        CatalogMrp.validate(master.getMrp(), amount);
+        prices.setProductPrice(id, amount, userId);
+        return findProductsLatestPrices(List.of(saved)).get(0);
     }
 
     @Override
@@ -286,7 +297,7 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
         return mrp;
     }
 
-    private void prepareForAssign(StoreOfferedProduct domain, Long existingOfferingId) {
+    private BusinessProductEntity prepareForAssign(StoreOfferedProduct domain, Long existingOfferingId) {
         if (domain.getBusinessProductId() == null) {
             throw new IllegalArgumentException("businessProductId is required");
         }
@@ -322,6 +333,7 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
                                         + " is already offered by store " + domain.getStoreId());
                     }
                 });
+        return master;
     }
 
     private Long getCurrentUserId() {

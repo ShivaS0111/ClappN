@@ -20,6 +20,8 @@ public class OrderEntity {
 
     @Column(name = "store_id")
     private Long storeId;
+    @Column(name = "currency_code", length = 3, nullable = false, updatable = false)
+    private String currencyCode;
 
     @Embedded
     private BillingCustomer billingCustomer;

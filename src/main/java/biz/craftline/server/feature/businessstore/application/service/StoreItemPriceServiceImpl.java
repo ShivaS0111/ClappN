@@ -3,6 +3,7 @@ package biz.craftline.server.feature.businessstore.application.service;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.config.security.UserScopeContextHolder;
 import biz.craftline.server.enums.Item;
+import biz.craftline.server.feature.businessstore.application.enums.PriceType;
 import biz.craftline.server.feature.businessstore.domain.model.StoreItemPrice;
 import biz.craftline.server.feature.businessstore.domain.service.StoreItemPriceService;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreItemPriceEntity;
@@ -47,6 +48,36 @@ public class StoreItemPriceServiceImpl implements StoreItemPriceService {
     }
 
     @Override
+    public boolean hasProductPrice(Long offeringId) {
+        return !repository.findActivePrices(Item.PRODUCT.getType(), offeringId, PageRequest.of(0, 1)).isEmpty();
+    }
+
+    // The enclosing offering update holds the product row lock until both writes commit.
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void setProductPrice(Long offeringId, double price, long userId) {
+        var offering = productsOfferedByStoreRepository.findById(offeringId).orElseThrow();
+        validateOfferingWorkspace(offering);
+        securityContextService.requireOperationalStore(offering.getStoreId());
+        if (!Double.isFinite(price) || price < 0 || java.math.BigDecimal.valueOf(price).stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("Enter a non-negative price with at most two decimal places");
+        }
+        var current = repository.findActivePrices(Item.PRODUCT.getType(), offeringId, PageRequest.of(0, 1));
+        String permission = current.isEmpty() ? "pricing.create" : "pricing.update";
+        if (!securityContextService.hasPermission(permission)) {
+            throw new AccessDeniedException("Product pricing permission is required");
+        }
+        if (!current.isEmpty() && Objects.equals(current.get(0).getPrice(), price)) return;
+        var now = LocalDateTime.now();
+        current.forEach(entry -> entry.setValidTo(now));
+        repository.saveAndFlush(StoreItemPriceEntity.builder()
+                .itemId(offeringId).itemType(Item.PRODUCT.getType()).price(price)
+                .overrideType(PriceType.DEFAULT).minQuantity(1).status(1)
+                .validFrom(now).createdBy(userId).build());
+        packagePricingService.refreshProduct(offering.getStoreId(), offeringId);
+    }
+
+    @Override
     public List<StoreItemPrice> findAllByLotId(Long lotId) {
         assertCanAccessLot(lotId);
         return findAllByItemIdAndType(lotId, Item.ProductLot.getType());
@@ -60,9 +91,10 @@ public class StoreItemPriceServiceImpl implements StoreItemPriceService {
         if (!securityContextService.hasPermission("store_product.read")) {
             throw new AccessDeniedException("Store product read permission is required");
         }
-        return productLotRepository.findByStoreIdAndProductId(offering.getStoreId(), productId).stream()
-                .flatMap(lot -> findAllByItemIdAndType(lot.getId(), Item.ProductLot.getType()).stream())
-                .toList();
+        var lots = productLotRepository.findByStoreIdAndProductId(offering.getStoreId(), productId).stream()
+                .flatMap(lot -> findAllByItemIdAndType(lot.getId(), Item.ProductLot.getType()).stream());
+        return java.util.stream.Stream.concat(
+                findAllByItemIdAndType(productId, Item.PRODUCT.getType()).stream(), lots).toList();
     }
 
     @Override

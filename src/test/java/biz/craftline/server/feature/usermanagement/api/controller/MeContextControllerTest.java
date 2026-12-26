@@ -34,6 +34,8 @@ class MeContextControllerTest {
                 INSERT INTO store VALUES (11,'North',1,1),(12,'North',1,0),(13,'South',1,1),
                 (14,'Unassigned',1,1),(21,'East',2,1),(31,'Closed branch',3,1)
                 """);
+        jdbc.execute("ALTER TABLE store ADD country_code VARCHAR(2)");
+        jdbc.execute("UPDATE store SET country_code='US' WHERE id=13");
         controller = new MeContextController(new NamedParameterJdbcTemplate(jdbc));
     }
 
@@ -59,7 +61,7 @@ class MeContextControllerTest {
                 .effectiveStoreIds(List.of(11L)).workspaceStoreIds(List.of(11L, 12L, 13L, 21L)).build());
         assertEquals(List.of(new WorkspaceOption(1L, "Alpha"), new WorkspaceOption(2L, "Beta")),
                 response.getWorkspaceBusinesses());
-        assertEquals(List.of(new WorkspaceOption(11L, "North"), new WorkspaceOption(13L, "South")),
+        assertEquals(List.of(new WorkspaceOption(11L, "North", "INR"), new WorkspaceOption(13L, "South", "USD")),
                 response.getActiveStoreOptions());
         assertEquals(List.of(12L), response.getInactiveStoreIds());
     }
@@ -69,14 +71,14 @@ class MeContextControllerTest {
         var response = context(employee().activeBusinessId(1L).accessibleBusinessIds(List.of(1L))
                 .accessibleStoreIds(List.of(11L, 12L)).workspaceStoreIds(List.of(11L, 12L)).build());
         assertEquals(List.of(new WorkspaceOption(1L, "Alpha")), response.getWorkspaceBusinesses());
-        assertEquals(List.of(new WorkspaceOption(11L, "North")), response.getActiveStoreOptions());
+        assertEquals(List.of(new WorkspaceOption(11L, "North", "INR")), response.getActiveStoreOptions());
     }
 
     @Test
     void storeNameRequiresReadPermission() {
         var response = context(employee().permissions(Set.of()).activeBusinessId(2L)
                 .workspaceStoreIds(List.of(21L)).build());
-        assertEquals(List.of(new WorkspaceOption(21L, null)), response.getActiveStoreOptions());
+        assertEquals(List.of(new WorkspaceOption(21L, null, "INR")), response.getActiveStoreOptions());
     }
 
     @Test
@@ -91,7 +93,7 @@ class MeContextControllerTest {
         var admin = UserScopeContext.builder().unrestricted(true);
         assertTrue(context(admin.build()).getActiveStoreOptions().isEmpty());
         assertTrue(context(admin.activeBusinessId(3L).build()).getActiveStoreOptions().isEmpty());
-        assertEquals(List.of(new WorkspaceOption(21L, "East")),
+        assertEquals(List.of(new WorkspaceOption(21L, "East", "INR")),
                 context(admin.activeBusinessId(2L).build()).getActiveStoreOptions());
     }
 }

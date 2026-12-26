@@ -47,6 +47,7 @@ public class OrderEntityMapper {
         Order model = new Order();
         model.setId(entity.getId());
         model.setStoreId(entity.getStoreId());
+        model.setCurrencyCode(entity.getCurrencyCode());
         model.setCustomerId(entity.getCustomerId());
         model.setBillingCustomer(entity.getBillingCustomer());
         model.setTotalAmount(entity.getTotalAmount() != null ? entity.getTotalAmount().doubleValue() : null);
@@ -80,6 +81,7 @@ public class OrderEntityMapper {
         return Order.builder()
                 .id(e.getId())
                 .storeId(e.getStoreId())
+                .currencyCode(e.getCurrencyCode())
                 .customerId(e.getCustomerId())
                 .billingCustomer(e.getBillingCustomer())
                 .status(e.getStatus())

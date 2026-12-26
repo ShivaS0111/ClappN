@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.usermanagement.api.controller;
 
+import biz.craftline.server.feature.businessstore.domain.model.StoreCurrency;
 import biz.craftline.server.config.security.UserScopeContext;
 import biz.craftline.server.config.security.UserScopeContextHolder;
 import biz.craftline.server.feature.usermanagement.api.dto.MeContextResponse;
@@ -42,14 +43,15 @@ public class MeContextController {
         if (business == null || (!scope.isUnrestricted() && (ids == null || ids.isEmpty()))) return List.of();
         // Include siblings of the selected store, but never assignments from another business.
         String sql = """
-                SELECT s.id, s.store_name FROM store s
+                SELECT s.id, s.store_name, s.country_code FROM store s
                 JOIN business b ON b.id = s.business_id
                 WHERE b.id = :business AND b.status = 1 AND s.status = 1
                 """ + (scope.isUnrestricted() ? "" : " AND s.id IN (:ids)") + " ORDER BY s.id";
         boolean showNames = scope.hasPermission("store.read");
         return jdbc.query(sql, scope.isUnrestricted() ? Map.of("business", business)
                         : Map.of("business", business, "ids", ids),
-                (rs, row) -> new WorkspaceOption(rs.getLong("id"), showNames ? rs.getString("store_name") : null));
+                (rs, row) -> new WorkspaceOption(rs.getLong("id"), showNames ? rs.getString("store_name") : null,
+                        StoreCurrency.code(rs.getString("country_code"))));
     }
 
     private List<Long> inactiveIds(String query, List<Long> ids, boolean unrestricted) {

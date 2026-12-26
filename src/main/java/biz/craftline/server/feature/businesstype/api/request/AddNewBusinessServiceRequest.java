@@ -29,6 +29,7 @@ public class AddNewBusinessServiceRequest {
     private Long businessTypeId;
 
     private List<Long> businessTypeIds;
+    private List<Long> brandIds;
 
     private List<Long> categoryIds;
 

@@ -28,6 +28,8 @@ public class InvoiceEntity {
 
     @Column(name = "store_id", nullable = false)
     private Long storeId;
+    @Column(name = "currency_code", length = 3, nullable = false, updatable = false)
+    private String currencyCode;
 
     @Embedded
     private BillingCustomer billingCustomer;

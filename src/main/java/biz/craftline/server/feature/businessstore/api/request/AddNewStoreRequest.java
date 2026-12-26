@@ -18,6 +18,7 @@ public class AddNewStoreRequest {
     @NotNull(message = "Store name is required")
     @Size(min = 2, max = 100, message = "Store name must be between 2 and 100 characters")
     private String storeName;
+    private String countryCode;
 
     @Size(max = 255, message = "Description must be at most 255 characters")
     private String description;

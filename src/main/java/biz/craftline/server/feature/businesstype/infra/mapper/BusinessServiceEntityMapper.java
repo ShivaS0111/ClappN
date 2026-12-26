@@ -52,6 +52,8 @@ public class BusinessServiceEntityMapper {
                 .businessId(entity.getBusinessId())
                 .businessType(mapper.toDomain(entity.getBusinessType()))
                 .businessTypes(mapBusinessTypes(entity))
+                .brands(entity.getBrands() == null ? List.of()
+                        : entity.getBrands().stream().map(BrandEntityMapper::toDomain).toList())
                 .amount(entity.getAmount())
                 .mrp(entity.getMrp())
                 .minCost(entity.getMinCost())

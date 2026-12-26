@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.businesstype.application.service;
 
+import biz.craftline.server.feature.businesstype.domain.model.Brand;
 import biz.craftline.server.enums.Status;
 import biz.craftline.server.feature.businesstype.domain.model.BusinessService;
 import biz.craftline.server.feature.businesstype.domain.model.BusinessType;
@@ -15,6 +16,8 @@ import biz.craftline.server.feature.businesstype.infra.repository.CategoryJpaRep
 import jakarta.persistence.EntityNotFoundException;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import biz.craftline.server.feature.businesstype.infra.entity.BrandEntity;
+import biz.craftline.server.feature.businesstype.infra.repository.BrandJpaRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +36,9 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
 
     @Autowired
     BusinessTypeJpaRepository businessTypeJpaRepository;
+
+    @Autowired
+    BrandJpaRepository brandRepository;
 
 
     @Autowired
@@ -104,9 +110,18 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
         entity.setCategories(categoryList != null ? categoryList : new ArrayList<>());
 
         List<BusinessTypeEntity> businessTypes = resolveBusinessTypes(service);
+        entity.setBrands(resolveBrands(service.getBrands()));
         entity.setBusinessTypes(businessTypes);
         entity.setBusinessType(businessTypes.get(0));
         return entity;
+    }
+
+    private List<BrandEntity> resolveBrands(List<Brand> brands) {
+        if (brands == null || brands.isEmpty()) return new ArrayList<>();
+        List<Long> ids = CatalogTaxonomyIds.resolve(brands.stream().map(Brand::getId).toList(), null);
+        List<BrandEntity> found = brandRepository.findAllById(ids);
+        if (found.size() != ids.size()) throw new EntityNotFoundException("Brand not valid");
+        return new ArrayList<>(found);
     }
 
     private List<BusinessTypeEntity> resolveBusinessTypes(BusinessService service) {
@@ -196,6 +211,8 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
 
         service.setStatus(businessService.getStatus());
 
+        if (businessService.getDuration() != null)
+            service.setDuration(businessService.getDuration());
         if (businessService.getAmount() != null)
             service.setAmount(businessService.getAmount());
         if (businessService.getMrp() != null)
@@ -220,6 +237,8 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
         if (businessService.getCurrency() != null)
             service.setCurrency(businessService.getCurrency());
 
+        // Legacy clients omit brandIds. An explicit empty list removes all assignments.
+        if (businessService.getBrands() != null) service.setBrands(resolveBrands(businessService.getBrands()));
         if ((businessService.getBusinessTypes() != null && !businessService.getBusinessTypes().isEmpty())
                 || (businessService.getBusinessType() != null && businessService.getBusinessType().getId() != null)) {
             List<BusinessTypeEntity> businessTypes = resolveBusinessTypes(businessService);

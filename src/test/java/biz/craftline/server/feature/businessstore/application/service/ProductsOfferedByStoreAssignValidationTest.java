@@ -6,6 +6,7 @@ import biz.craftline.server.feature.businessstore.domain.model.Business;
 import biz.craftline.server.feature.businessstore.domain.model.Store;
 import biz.craftline.server.feature.businessstore.domain.model.StoreOfferedProduct;
 import biz.craftline.server.feature.businessstore.domain.service.StoreService;
+import biz.craftline.server.feature.businessstore.domain.service.StoreItemPriceService;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedProductEntity;
 import biz.craftline.server.feature.businessstore.infra.mapper.StoreProductEntityMapper;
 import biz.craftline.server.feature.businessstore.infra.repository.ProductsOfferedByStoreRepository;
@@ -43,6 +44,7 @@ class ProductsOfferedByStoreAssignValidationTest {
     @Mock private StoreService storeService;
     @Mock private UserService userService;
     @Mock private SecurityContextService securityContextService;
+    @Mock private StoreItemPriceService prices;
     @Mock private ProductLotRepository lotRepository;
 
     private ProductsOfferedByStoreServiceImpl service;
@@ -59,7 +61,7 @@ class ProductsOfferedByStoreAssignValidationTest {
                 storeService,
                 userService,
                 securityContextService,
-                assignSupport, lotRepository);
+                assignSupport, lotRepository, prices);
 
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("owner@test.com", null, List.of()));

@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.businessstore.application.service;
 
+import biz.craftline.server.feature.businessstore.domain.model.StoreCurrency;
 import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.domain.model.Business;
@@ -136,10 +137,13 @@ public class StoreServiceImpl implements StoreService {
                 .map(User::getId)
                 .orElseThrow(() -> new RuntimeException("Authenticated user not found in database"));
 
+        StoreCurrency.code(domain.getCountryCode());
         StoreEntity entity = storeEntityMapper.toEntity(domain, owningBusiness);
         entity.setCreatedBy(loggedUserId);
         if (domain.getId() != null) {
             storeRepository.findById(domain.getId()).ifPresent(existing -> {
+                entity.setCreatedBy(existing.getCreatedBy());
+                if (domain.getCountryCode() == null) entity.setCountryCode(existing.getCountryCode());
                 entity.setGstStateCode(existing.getGstStateCode());
                 if (domain.getCustomerMayChooseEmployee() == null) {
                     entity.setCustomerMayChooseEmployee(existing.getCustomerMayChooseEmployee());

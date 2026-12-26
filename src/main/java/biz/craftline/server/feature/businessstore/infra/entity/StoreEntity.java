@@ -29,6 +29,8 @@ public class StoreEntity {
 
     @Column(name = "store_name")
     private String storeName;
+    @Column(name = "country_code", length = 2)
+    private String countryCode;
 
     @Column(name = "description")
     private String description;

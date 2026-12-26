@@ -91,6 +91,7 @@ public class InvoiceServiceImpl implements InvoiceDomainService {
                 .orderId(orderId)
                 .billingCustomer(order.getBillingCustomer() != null ? order.getBillingCustomer() : BillingCustomer.legacy(order.getCustomerId()))
                 .storeId(storeId)
+                .currencyCode(order.getCurrencyCode() == null ? "INR" : order.getCurrencyCode())
                 .totalAmount(order.getTotalAmount())
                 .subtotal(order.getSubtotal())
                 .discountAmount(order.getTotalDiscount())

@@ -67,6 +67,12 @@ public class PaymentController {
                 return ResponseEntity.badRequest().body("Store is inactive. Payment cannot be initiated.");
             }
 
+            String currency = order.getCurrencyCode() == null ? "INR" : order.getCurrencyCode();
+            if (!currency.equalsIgnoreCase(req.getCurrency())) {
+                return ResponseEntity.badRequest().body("Currency does not match the order");
+            }
+            req.setCurrency(currency);
+
             // Amount must match order total in minor units (paise/cents)
             if (order.getTotalAmount() != null) {
                 long expectedMinor = order.getTotalAmount()

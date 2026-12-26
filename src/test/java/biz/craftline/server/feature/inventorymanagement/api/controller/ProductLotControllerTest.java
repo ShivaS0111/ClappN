@@ -101,7 +101,7 @@ class ProductLotControllerTest {
 
     @Test
     void getLotSales() {
-        LotSalesSummaryDTO summary = LotSalesSummaryDTO.builder().total(50).build();
+        LotSalesSummaryDTO summary = LotSalesSummaryDTO.builder().total(50.0).build();
         when(lotSalesQuery.summarize(1L)).thenReturn(summary);
 
         assertEquals(50.0, controller.getLotSales(1L).getBody().getData().getTotal());

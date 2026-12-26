@@ -17,6 +17,8 @@ public class StoreDTO {
     private Long id;
 
     private String storeName;
+    private String countryCode;
+    private String currencyCode;
 
     private String description;
 

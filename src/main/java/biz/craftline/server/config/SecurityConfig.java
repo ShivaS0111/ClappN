@@ -71,7 +71,7 @@ public class SecurityConfig {
                             //.requestMatchers("/api/business").permitAll()
                             .requestMatchers("/api/auth/refresh").permitAll()
                             .requestMatchers("/api/payments/webhook/**").permitAll()
-                            .requestMatchers(HttpMethod.GET, "/payment/callback").permitAll()
+                            .requestMatchers(HttpMethod.GET, "/payment/callback", "/api/express-saloons/catalog").permitAll()
                             // Liveness/readiness only — metrics/prometheus require auth (or management port)
                             .requestMatchers(
                                     "/actuator/health",

@@ -22,6 +22,7 @@ public class Order {
     private Long id;
     /** Customer ID */
     private Long storeId;
+    private String currencyCode;
 
     private BillingCustomer billingCustomer;
 

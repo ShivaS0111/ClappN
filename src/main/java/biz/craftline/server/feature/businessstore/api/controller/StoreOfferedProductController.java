@@ -159,7 +159,11 @@ public class StoreOfferedProductController {
     public ResponseEntity<APIResponse<StoreOfferedProductDTO>> update(
             @PathVariable("productId") Long productId,
             @RequestBody AddNewStoreOfferedProductRequest req) {
-        StoreOfferedProduct product = storeOfferedProductService.update(productId, productMapper.toDomain(req));
+        StoreOfferedProduct changes = productMapper.toDomain(req);
+        if (req.getPrice() != null) {
+            changes.setPrice(StoreItemPrice.builder().price(req.getPrice()).build());
+        }
+        StoreOfferedProduct product = storeOfferedProductService.update(productId, changes);
         return APIResponse.success(productMapper.toDTO(product), "Store product updated successfully");
     }
 

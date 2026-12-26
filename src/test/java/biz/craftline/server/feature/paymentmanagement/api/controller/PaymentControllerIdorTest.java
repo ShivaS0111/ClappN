@@ -36,6 +36,22 @@ class PaymentControllerIdorTest {
     private PaymentController controller;
 
     @Test
+    void rejectsCurrencyDifferentFromSavedOrderBeforeCallingGateway() {
+        OrderEntity order = new OrderEntity();
+        order.setStoreId(1L);
+        order.setCurrencyCode("GBP");
+        when(orderRepository.findById(42L)).thenReturn(Optional.of(order));
+        when(storeRepository.existsByIdAndStatus(1L, 1)).thenReturn(true);
+        InitiatePaymentRequest request = InitiatePaymentRequest.builder()
+                .orderId(42L).amount(1245L).currency("INR").gateway("RAZORPAY").build();
+
+        ResponseEntity<?> response = controller.initiate(request);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals("Currency does not match the order", response.getBody());
+        verifyNoInteractions(paymentService);
+    }
+
+    @Test
     void gatewayInitiationRejectsCashOrders() {
         PaymentInfoEntity tender = new PaymentInfoEntity();
         tender.setPaymentMethod("CASH");

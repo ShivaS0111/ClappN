@@ -1,6 +1,9 @@
 package biz.craftline.server.feature.businesstype.application.service;
 
 import biz.craftline.server.enums.Status;
+import biz.craftline.server.feature.businesstype.domain.model.Brand;
+import biz.craftline.server.feature.businesstype.infra.entity.BrandEntity;
+import biz.craftline.server.feature.businesstype.infra.repository.BrandJpaRepository;
 import biz.craftline.server.feature.businesstype.domain.model.BusinessService;
 import biz.craftline.server.feature.businesstype.domain.model.BusinessType;
 import biz.craftline.server.feature.businesstype.domain.model.Category;
@@ -12,6 +15,10 @@ import biz.craftline.server.feature.businesstype.infra.repository.BusinessServic
 import biz.craftline.server.feature.businesstype.infra.repository.BusinessTypeJpaRepository;
 import biz.craftline.server.feature.businesstype.infra.repository.CategoryJpaRepository;
 import jakarta.persistence.EntityNotFoundException;
+import org.hibernate.cfg.Configuration;
+import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
+import org.springframework.test.util.ReflectionTestUtils;
+import biz.craftline.server.feature.businesstype.infra.mapper.BusinessTypeEntityMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,6 +41,7 @@ import static org.mockito.Mockito.*;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class BusinessServicesServiceImplTest {
 
+    @Mock private BrandJpaRepository brands;
     @Mock private BusinessServicesJpaRepository repository;
     @Mock private BusinessTypeJpaRepository businessTypeJpaRepository;
     @Mock private BusinessServiceEntityMapper mapper;
@@ -49,6 +57,57 @@ class BusinessServicesServiceImplTest {
         when(catalogOwnership.resolveBusinessIdForCreate(any())).thenAnswer(inv -> inv.getArgument(0));
         doNothing().when(catalogOwnership).assertCanRead(any());
         doNothing().when(catalogOwnership).assertCanMutate(any());
+    }
+
+    @Test
+    void updatePersistsDurationIncludingZeroAndPreservesItWhenOmitted() {
+        BusinessServiceEntity stored = new BusinessServiceEntity();
+        stored.setDuration(30L);
+        when(repository.findById(1L)).thenReturn(Optional.of(stored));
+        when(repository.save(stored)).thenReturn(stored);
+        when(mapper.toDomain(stored)).thenAnswer(call ->
+                BusinessService.builder().id(1L).duration(stored.getDuration()).build());
+
+        BusinessService edited = service.update(BusinessService.builder().id(1L).status(1).duration(45L).build());
+        assertEquals(45L, edited.getDuration());
+        assertEquals(45L, service.update(BusinessService.builder().id(1L).status(1).description("New").build()).getDuration());
+        assertEquals(0L, service.update(BusinessService.builder().id(1L).status(1).duration(0L).build()).getDuration());
+        verify(repository, times(3)).save(stored);
+    }
+
+    @Test
+    void durationSurvivesReloadFromDatabase() {
+        Configuration config = new Configuration()
+                .setProperty("hibernate.connection.url", "jdbc:h2:mem:duration;MODE=MySQL")
+                .setProperty("hibernate.hbm2ddl.auto", "create-drop")
+                .addAnnotatedClass(BusinessServiceEntity.class)
+                .addAnnotatedClass(BusinessTypeEntity.class)
+                .addAnnotatedClass(BrandEntity.class)
+                .addAnnotatedClass(CategoryEntity.class);
+        try (var factory = config.buildSessionFactory(); var session = factory.openSession()) {
+            var repo = new JpaRepositoryFactory(session).getRepository(BusinessServicesJpaRepository.class);
+            var entityMapper = new BusinessServiceEntityMapper();
+            ReflectionTestUtils.setField(entityMapper, "mapper", new BusinessTypeEntityMapper());
+            var services = new BusinessServicesServiceImpl(repo, businessTypeJpaRepository, brands,
+                    entityMapper, categoryJpaRepository, catalogOwnership);
+            var tx = session.beginTransaction();
+            var type = new BusinessTypeEntity();
+            type.setBusinessName("Salon");
+            session.persist(type);
+            var row = new BusinessServiceEntity();
+            row.setBusinessType(type);
+            row.setServiceName("Haircut");
+            row.setBusinessId(1L);
+            session.persist(row);
+            tx.commit();
+            session.clear();
+
+            tx = session.beginTransaction();
+            services.update(BusinessService.builder().id(row.getId()).status(1).duration(45L).build());
+            tx.commit();
+            session.clear();
+            assertEquals(45L, services.findById(row.getId()).orElseThrow().getDuration());
+        }
     }
 
     @Test
@@ -114,6 +173,26 @@ class BusinessServicesServiceImplTest {
         when(mapper.toEntity(bs)).thenReturn(new BusinessServiceEntity());
         when(businessTypeJpaRepository.findById(2L)).thenReturn(Optional.empty());
         assertThrows(EntityNotFoundException.class, () -> service.save(bs));
+    }
+
+    @Test
+    void updatesBrandsAndDistinguishesLegacyFromExplicitClear() {
+        BusinessServiceEntity existing = new BusinessServiceEntity();
+        existing.setId(1L);
+        existing.setCategories(new ArrayList<>());
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+        when(repository.save(existing)).thenReturn(existing);
+        when(brands.findAllById(List.of(3L, 4L))).thenReturn(List.of(new BrandEntity(), new BrandEntity()));
+        BusinessService request = BusinessService.builder().id(1L).serviceName("New").status(1).amount(5f)
+                .brands(List.of(Brand.builder().id(3L).build(), Brand.builder().id(4L).build())).build();
+        service.update(request);
+        assertEquals(2, existing.getBrands().size());
+        request.setBrands(null);
+        service.update(request);
+        assertEquals(2, existing.getBrands().size());
+        request.setBrands(List.of());
+        service.update(request);
+        assertTrue(existing.getBrands().isEmpty());
     }
 
     @Test

@@ -30,7 +30,7 @@ public class LotSalesQuery {
     @Transactional(readOnly = true)
     public LotSalesSummaryDTO summarize(Long lotId) {
         lotService.getLotById(lotId);
-        Map<Double, SaleBucket> salesByPrice = new LinkedHashMap<>();
+        Map<SalePrice, SaleBucket> salesByPrice = new LinkedHashMap<>();
         for (OrderAllocatedLotEntity allocation : allocatedLotRepository.findByProductLotId(lotId)) {
             OrderItemEntity item = orderItemRepository.findById(allocation.getOrderItemId()).orElse(null);
             if (item == null || item.getOrder() == null) {
@@ -43,25 +43,29 @@ public class LotSalesQuery {
                 continue;
             }
             int allocated = allocation.getAllocatedQuantity();
-            SaleBucket bucket = salesByPrice.computeIfAbsent(item.getPrice(), price -> new SaleBucket());
+            String code = item.getOrder().getCurrencyCode();
+            SalePrice key = new SalePrice(code == null ? "INR" : code, item.getPrice());
+            SaleBucket bucket = salesByPrice.computeIfAbsent(key, price -> new SaleBucket());
             bucket.quantity += allocated;
             bucket.discount += allocatedDiscount(item, allocated);
         }
         List<LotSaleLineDTO> lines = new ArrayList<>();
-        double total = 0;
-        for (Map.Entry<Double, SaleBucket> entry : salesByPrice.entrySet()) {
+        Map<String, Double> totals = new LinkedHashMap<>();
+        for (Map.Entry<SalePrice, SaleBucket> entry : salesByPrice.entrySet()) {
             double discount = roundMoney(entry.getValue().discount);
-            double amount = roundMoney(entry.getKey() * entry.getValue().quantity - discount);
-            total += amount;
+            double amount = roundMoney(entry.getKey().unitPrice() * entry.getValue().quantity - discount);
+            totals.merge(entry.getKey().currency(), amount, (a, b) -> roundMoney(a + b));
             lines.add(LotSaleLineDTO.builder()
                     .quantity(entry.getValue().quantity)
-                    .unitPrice(entry.getKey())
+                    .currencyCode(entry.getKey().currency())
+                    .unitPrice(entry.getKey().unitPrice())
                     .discount(discount)
                     .amount(amount)
                     .build());
         }
         lines.sort(Comparator.comparing(LotSaleLineDTO::getUnitPrice).reversed());
-        return LotSalesSummaryDTO.builder().total(roundMoney(total)).lines(lines).build();
+        Double total = totals.size() > 1 ? null : totals.values().stream().findFirst().orElse(0.0);
+        return LotSalesSummaryDTO.builder().total(total).totalsByCurrency(totals).lines(lines).build();
     }
 
     static double allocatedDiscount(OrderItemEntity item, int allocatedQuantity) {
@@ -78,6 +82,8 @@ public class LotSalesQuery {
     private static double roundMoney(double value) {
         return Math.round(value * 100.0) / 100.0;
     }
+
+    private record SalePrice(String currency, double unitPrice) {}
 
     private static final class SaleBucket {
         private int quantity;

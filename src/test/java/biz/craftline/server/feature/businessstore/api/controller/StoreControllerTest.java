@@ -164,11 +164,24 @@ class StoreControllerTest {
         Order pending = new Order();
         pending.setStatus("CREATED");
         pending.setOrderDate(LocalDateTime.now().minusDays(2));
-        when(orderService.getOrdersByStoreId(1L)).thenReturn(List.of(today, pending));
+        s.setCountryCode("GB");
+        Order gbp = new Order();
+        gbp.setCurrencyCode("GBP");
+        gbp.setOrderDate(today.getOrderDate());
+        gbp.setStatus("DELIVERED");
+        gbp.setTotalAmount(25.5);
+        pending.setTotalAmount(500.0);
+        when(orderService.getOrdersByStoreId(1L)).thenReturn(List.of(today, pending, gbp));
         when(productsOfferedByStoreService.findProductsByStoreId(1L)).thenReturn(Optional.of(List.of()));
         when(storeInventoryService.countLowStockByStoreId(1L, 5)).thenReturn(3L);
 
         StoreMetricsDTO metrics = controller.getStoreMetrics(1L).getBody().getData();
+        assertEquals(25.5, metrics.getTodayRevenue());
+        assertEquals(25.5, metrics.getMonthlyRevenue());
+        assertEquals(100.0, metrics.getTodayByCurrency().get("INR").total().doubleValue());
+        assertEquals(1, metrics.getMonthByCurrency().get("GBP").orders());
+        assertEquals(metrics.getTodayByCurrency(), metrics.getLastSevenDaysByCurrency());
+        assertEquals(metrics.getTodayByCurrency(), metrics.getMonthByCurrency());
         assertEquals(2, metrics.getTotalEmployees());
         assertEquals(1, metrics.getActiveCustomers());
         assertEquals(1, metrics.getPendingOrders());

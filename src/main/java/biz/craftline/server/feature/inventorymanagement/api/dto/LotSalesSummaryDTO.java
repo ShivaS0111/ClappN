@@ -7,13 +7,15 @@ import lombok.NoArgsConstructor;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class LotSalesSummaryDTO {
-    private double total;
+    private Double total; // Only defined when there is at most one currency.
+    private Map<String, Double> totalsByCurrency;
     @Builder.Default
     private List<LotSaleLineDTO> lines = new ArrayList<>();
 }

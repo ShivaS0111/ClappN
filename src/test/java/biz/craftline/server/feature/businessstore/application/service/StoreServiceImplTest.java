@@ -80,11 +80,12 @@ class StoreServiceImplTest {
     @Test
     void updatePreservesStoredOwnershipWhenBusinessIsOmitted() {
         BusinessEntity business = BusinessEntity.builder().id(10L).build();
-        when(storeRepository.findById(1L)).thenReturn(Optional.of(StoreEntity.builder().business(business).build()));
+        when(storeRepository.findById(1L)).thenReturn(Optional.of(StoreEntity.builder().business(business).createdBy(77L).build()));
         Store update = Store.builder().id(1L).storeName("Updated").build();
         StoreEntity mapped = stubAuthorizedSave(update, business);
 
         assertSame(update, service.save(update));
+        assertEquals(77L, mapped.getCreatedBy());
         assertSame(business, mapped.getBusiness());
         verify(businessAuthorization).require(10L, "store.update");
         verifyNoInteractions(businessRepository);

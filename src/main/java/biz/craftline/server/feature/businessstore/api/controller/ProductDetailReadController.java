@@ -30,7 +30,7 @@ public class ProductDetailReadController {
 
     public record Review(Long id, String displayName, int rating, String comment, LocalDateTime createdAt) {}
     public record ProductOrder(Long id, Long customerId, LocalDateTime orderDate, String status,
-                               String paymentStatus, String paymentMethod, int quantity, double lineAmount) {}
+                               String paymentStatus, String paymentMethod, int quantity, double lineAmount, String currencyCode) {}
 
     @GetMapping("/reviews")
     @RequirePermission("store_product.read")
@@ -78,7 +78,7 @@ public class ProductDetailReadController {
             var payment = order.getPaymentInfo();
             String paymentStatus = payment == null ? null : Optional.ofNullable(payment.getPaymentStatus()).orElse(payment.getStatus());
             result.add(new ProductOrder(order.getId(), order.getCustomerId(), order.getOrderDate(), order.getStatus(),
-                    paymentStatus, payment == null ? null : payment.getPaymentMethod(), quantity, amount));
+                    paymentStatus, payment == null ? null : payment.getPaymentMethod(), quantity, amount, order.getCurrencyCode()));
         }
         result.sort(Comparator.comparing(ProductOrder::orderDate, Comparator.nullsLast(Comparator.reverseOrder())));
         return APIResponse.ok(result);

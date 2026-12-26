@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.businesstype.api.mapper;
 
+import biz.craftline.server.feature.businesstype.domain.model.Brand;
 import biz.craftline.server.feature.businesstype.api.dto.BusinessServiceDTO;
 import biz.craftline.server.feature.businesstype.api.dto.BusinessTypeDTO;
 import biz.craftline.server.feature.businesstype.api.dto.CategoryDTO;
@@ -39,6 +40,7 @@ public class BusinessServiceDTOMapper {
                 .businessType(domain.getBusinessType() != null
                         ? businessTypeDTOMapper.toDTO(domain.getBusinessType()) : null)
                 .businessTypes(mapBusinessTypes(domain.getBusinessTypes(), domain.getBusinessType()))
+                .brands(domain.getBrands())
                 .amount(domain.getAmount())
                 .mrp(domain.getMrp())
                 .minCost(domain.getMinCost())
@@ -71,6 +73,7 @@ public class BusinessServiceDTOMapper {
                 .businessTypes(dto.getBusinessTypes() != null
                         ? dto.getBusinessTypes().stream().map(businessTypeDTOMapper::toDomain).toList()
                         : List.of())
+                .brands(dto.getBrands())
                 .amount(dto.getAmount())
                 .mrp(dto.getMrp())
                 .minCost(dto.getMinCost())
@@ -118,6 +121,8 @@ public class BusinessServiceDTOMapper {
                 .gstDefaults(dto.getGstDefaults())
                 .sacCode(dto.getSacCode())
                 .taxClassification(dto.getTaxClassification())
+                .brands(dto.getBrandIds() == null ? null : CatalogTaxonomyIds.resolve(dto.getBrandIds(), null)
+                        .stream().map(id -> Brand.builder().id(id).build()).toList())
                 .businessType(BusinessType.builder().id(businessTypeIds.get(0)).build())
                 .businessTypes(businessTypeIds.stream()
                         .map(id -> BusinessType.builder().id(id).build()).toList())
