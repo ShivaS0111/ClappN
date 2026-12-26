@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.Date;
+import java.util.List;
 
 /**
  * Domain model for BookingDetails.
@@ -25,8 +26,12 @@ public class BookingDetails {
     private Long customerId;
     /** Service ID being booked */
     private Long serviceId;
+    private List<Long> serviceIds;
     /** Order item ID this booking belongs to */
     private Long orderItemId;
+    private Long subscriptionId;
+    private Long subscriptionSeatId;
+    private Long invoiceId;
     /** Appointment date for the service */
     private Date appointmentDate;
     /** Appointment time for the service */
@@ -43,4 +48,7 @@ public class BookingDetails {
     private String notes;
     /** Duration in minutes */
     private Integer durationMinutes;
+    private String customerName;
+    private String serviceName;
+    private String staffName;
 }

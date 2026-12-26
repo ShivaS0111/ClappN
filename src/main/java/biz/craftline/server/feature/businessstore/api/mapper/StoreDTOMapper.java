@@ -69,6 +69,8 @@ public class StoreDTOMapper {
                 .bannerUrl(dto.getBannerUrl())
                 .galleryUrls(dto.getGalleryUrls())
                 .acceptLowerClientDiscount(dto.getAcceptLowerClientDiscount())
+                .customerMayChooseEmployee(dto.getCustomerMayChooseEmployee())
+                .customerCancelHours(dto.getCustomerCancelHours())
                 .createdAt(dto.getCreatedAt())
                 .updatedAt(dto.getUpdatedAt())
                 .build();
@@ -102,6 +104,8 @@ public class StoreDTOMapper {
                 .bannerUrl(store.getBannerUrl())
                 .galleryUrls(store.getGalleryUrls())
                 .acceptLowerClientDiscount(store.getAcceptLowerClientDiscount())
+                .customerMayChooseEmployee(store.getCustomerMayChooseEmployee())
+                .customerCancelHours(store.getCustomerCancelHours())
                 .createdAt(store.getCreatedAt())
                 .updatedAt(store.getUpdatedAt())
                 .build();

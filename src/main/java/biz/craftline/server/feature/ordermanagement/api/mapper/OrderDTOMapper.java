@@ -81,6 +81,7 @@ public class OrderDTOMapper {
         dto.setItemType(item.getItemType());
         dto.setItemId(item.getItemIId());
         dto.setQuantity(item.getQuantity());
+        dto.setTermMonths(item.getTermMonths());
         dto.setPrice(item.getPrice());
         // Item details & pricing
         dto.setItemName(item.getItemName());
@@ -205,6 +206,7 @@ public class OrderDTOMapper {
         item.setItemType(dto.getItemType());
         item.setItemIId(dto.getItemId());
         item.setQuantity(dto.getQuantity());
+        item.setTermMonths(dto.getTermMonths());
         // Price is resolved server-side on placeOrder — do not trust client
         item.setPrice(0);
         // Item details & pricing

@@ -27,6 +27,7 @@ public class BusinessServiceEntityMapper {
         entity.setAmount(domain.getAmount()); // null = no business default price
         entity.setMrp(domain.getMrp());
         entity.setMinCost(domain.getMinCost());
+        entity.setVisitLocation(domain.getVisitLocation());
         entity.setGstDefaults(domain.getGstDefaults());
         entity.setSacCode(domain.getSacCode());
         entity.setTaxClassification(domain.getTaxClassification());
@@ -54,6 +55,7 @@ public class BusinessServiceEntityMapper {
                 .amount(entity.getAmount())
                 .mrp(entity.getMrp())
                 .minCost(entity.getMinCost())
+                .visitLocation(entity.getVisitLocation())
                 .gstDefaults(entity.getGstDefaults())
                 .sacCode(entity.getSacCode())
                 .taxClassification(entity.getTaxClassification())
@@ -76,6 +78,7 @@ public class BusinessServiceEntityMapper {
         if (updated.getAmount() != null) old.setAmount(updated.getAmount());
         if (updated.getMrp() != null) old.setMrp(updated.getMrp());
         if (updated.getMinCost() != null) old.setMinCost(updated.getMinCost());
+        if (updated.getVisitLocation() != null) old.setVisitLocation(updated.getVisitLocation());
         if (updated.getGstDefaults() != null) old.setGstDefaults(updated.getGstDefaults());
         if (updated.getSacCode() != null) old.setSacCode(updated.getSacCode());
         if (updated.getTaxClassification() != null) old.setTaxClassification(updated.getTaxClassification());

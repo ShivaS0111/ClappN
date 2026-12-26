@@ -25,6 +25,15 @@ public class BookingDetailsEntity {
     @Column(name = "order_item_id")
     private Long orderItemId;
 
+    @Column(name = "subscription_id")
+    private Long subscriptionId;
+
+    @Column(name = "subscription_seat_id")
+    private Long subscriptionSeatId;
+
+    @Column(name = "invoice_id")
+    private Long invoiceId;
+
     @Column
     private Date appointmentDate;
 

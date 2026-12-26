@@ -11,6 +11,7 @@ public class OrderItemEntityMapper {
         entity.setItemType(model.getItemType());
         entity.setItemId(model.getItemIId());
         entity.setQuantity(model.getQuantity());
+        entity.setTermMonths(model.getTermMonths());
         entity.setPrice(model.getPrice());
         // Item details & pricing
         entity.setItemName(model.getItemName());
@@ -38,6 +39,7 @@ public class OrderItemEntityMapper {
         model.setItemType(entity.getItemType());
         model.setItemIId(entity.getItemId());
         model.setQuantity(entity.getQuantity());
+        model.setTermMonths(entity.getTermMonths());
         model.setPrice(entity.getPrice());
         // Item details & pricing
         model.setItemName(entity.getItemName());

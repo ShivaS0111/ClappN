@@ -185,6 +185,7 @@ public final class RbacSeedData {
                 "store_product.create", "store_product.read", "store_product.update", "store_product.delete",
                 "store_service.create", "store_service.read", "store_service.update", "store_service.delete",
                 "package.create", "package.read", "package.update", "package.delete",
+                "subscription.create", "subscription.read", "subscription.manage", "subscription.cancel",
                 "coupon.create", "coupon.read", "coupon.update",
                 "inventory.read", "inventory.create", "inventory.update", "inventory.adjust", "inventory.alerts", "inventory.audit",
                 "customer.read", "customer.create", "customer.update",
@@ -264,6 +265,7 @@ public final class RbacSeedData {
                 "store_product.create", "store_product.read", "store_product.update", "store_product.delete",
                 "store_service.create", "store_service.read", "store_service.update", "store_service.delete",
                 "package.create", "package.read", "package.update", "package.delete",
+                "subscription.create", "subscription.read", "subscription.manage", "subscription.cancel",
                 "customer.create", "customer.read", "customer.update"
         ));
 
@@ -287,6 +289,7 @@ public final class RbacSeedData {
                 "store_product.create", "store_product.read", "store_product.update",
                 "store_service.create", "store_service.read", "store_service.update",
                 "package.read", "package.update",
+                "subscription.create", "subscription.read", "subscription.manage", "subscription.cancel",
                 "customer.create", "customer.read", "customer.update"
         ));
 
@@ -311,6 +314,7 @@ public final class RbacSeedData {
                 "store_product.create", "store_product.read", "store_product.update",
                 "store_service.create", "store_service.read", "store_service.update",
                 "package.create", "package.read", "package.update", "package.delete",
+                "subscription.create", "subscription.read", "subscription.manage", "subscription.cancel",
                 "customer.create", "customer.read", "customer.update",
                 "marketing.campaigns",
                 "bulk.import", "bulk.export"

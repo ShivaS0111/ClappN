@@ -11,7 +11,11 @@ public class BookingDetailsDTOMapper {
                 .storeId(model.getStoreId())
                 .customerId(model.getCustomerId())
                 .serviceId(model.getServiceId())
+                .serviceIds(model.getServiceIds())
                 .orderItemId(model.getOrderItemId())
+                .subscriptionId(model.getSubscriptionId())
+                .subscriptionSeatId(model.getSubscriptionSeatId())
+                .invoiceId(model.getInvoiceId())
                 .appointmentDate(model.getAppointmentDate())
                 .appointmentTime(model.getAppointmentTime())
                 .locationType(model.getLocationType())
@@ -20,6 +24,9 @@ public class BookingDetailsDTOMapper {
                 .bookingStatus(model.getBookingStatus())
                 .notes(model.getNotes())
                 .durationMinutes(model.getDurationMinutes())
+                .customerName(model.getCustomerName())
+                .serviceName(model.getServiceName())
+                .staffName(model.getStaffName())
                 .build();
     }
 
@@ -30,7 +37,11 @@ public class BookingDetailsDTOMapper {
                 .storeId(dto.getStoreId())
                 .customerId(dto.getCustomerId())
                 .serviceId(dto.getServiceId())
+                .serviceIds(dto.getServiceIds())
                 .orderItemId(dto.getOrderItemId())
+                .subscriptionId(dto.getSubscriptionId())
+                .subscriptionSeatId(dto.getSubscriptionSeatId())
+                .invoiceId(dto.getInvoiceId())
                 .appointmentDate(dto.getAppointmentDate())
                 .appointmentTime(dto.getAppointmentTime())
                 .locationType(dto.getLocationType())

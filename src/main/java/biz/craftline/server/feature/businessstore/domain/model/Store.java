@@ -50,6 +50,10 @@ public class Store {
     /** Null = not configured at store level (inherit business / default). */
     private Boolean acceptLowerClientDiscount;
 
+    private Boolean customerMayChooseEmployee;
+
+    private Integer customerCancelHours;
+
     @Builder.Default
     private Set<StoreOfferedService> services = new HashSet<>();
 

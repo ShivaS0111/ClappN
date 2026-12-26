@@ -21,6 +21,9 @@ public class OrderItemEntity {
     @Column(nullable = false)
     private int quantity;
 
+    @Column(name = "term_months")
+    private Integer termMonths;
+
     @Column(nullable = false)
     private double price;
 

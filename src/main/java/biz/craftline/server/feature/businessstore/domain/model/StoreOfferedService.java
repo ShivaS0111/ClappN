@@ -28,6 +28,7 @@ public class StoreOfferedService {
     private int status;
 
     private Long businessServiceId;
+    private String visitLocation;
     private GstDefaults gstDefaults;
     private Double mrp;
     private Double minCost;

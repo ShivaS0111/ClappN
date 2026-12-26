@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.Date;
+import java.util.List;
 
 /**
  * Data Transfer Object for BookingDetails.
@@ -20,7 +21,11 @@ public class BookingDetailsDTO {
     private Long storeId;
     private Long customerId;
     private Long serviceId;
+    private List<Long> serviceIds;
     private Long orderItemId;
+    private Long subscriptionId;
+    private Long subscriptionSeatId;
+    private Long invoiceId;
     /** Appointment date for the service */
     private Date appointmentDate;
     /** Appointment time for the service */
@@ -37,5 +42,8 @@ public class BookingDetailsDTO {
     private String notes;
     /** Duration in minutes */
     private Integer durationMinutes;
+    private String customerName;
+    private String serviceName;
+    private String staffName;
 }
 

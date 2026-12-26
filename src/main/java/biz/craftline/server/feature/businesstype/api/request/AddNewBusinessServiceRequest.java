@@ -40,6 +40,7 @@ public class AddNewBusinessServiceRequest {
 
     /** Minimum service cost; omit if unset. */
     private Float minCost;
+    private String visitLocation;
 
     private GstDefaults gstDefaults;
     private String sacCode;

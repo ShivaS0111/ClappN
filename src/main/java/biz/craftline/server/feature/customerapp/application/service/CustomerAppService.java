@@ -1,0 +1,410 @@
+package biz.craftline.server.feature.customerapp.application.service;
+
+import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.feature.businessstore.infra.entity.StoreEntity;
+import biz.craftline.server.feature.businessstore.infra.repository.ServicesOfferedByStoreRepository;
+import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
+import biz.craftline.server.feature.customerapp.api.dto.CustomerBookingRequest;
+import biz.craftline.server.feature.customerapp.api.dto.CustomerEmployeeDTO;
+import biz.craftline.server.feature.customerapp.api.dto.CustomerHomeDTO;
+import biz.craftline.server.feature.customerapp.api.dto.CustomerRescheduleRequest;
+import biz.craftline.server.feature.customerapp.api.dto.CustomerSlotDTO;
+import biz.craftline.server.feature.customermanagement.infra.entity.CustomerEntity;
+import biz.craftline.server.feature.customermanagement.infra.repository.CustomerRepository;
+import biz.craftline.server.feature.membership.infra.entity.MembershipEntity;
+import biz.craftline.server.feature.membership.infra.repository.MembershipRepository;
+import biz.craftline.server.feature.ordermanagement.api.dto.BookingDetailsDTO;
+import biz.craftline.server.feature.ordermanagement.api.mapper.BookingDetailsDTOMapper;
+import biz.craftline.server.feature.ordermanagement.application.service.BookingDetailsNameEnricher;
+import biz.craftline.server.feature.ordermanagement.application.service.BookingVisitService;
+import biz.craftline.server.feature.ordermanagement.domain.model.BookingDetails;
+import biz.craftline.server.feature.ordermanagement.infra.entity.BookingDetailsEntity;
+import biz.craftline.server.feature.ordermanagement.infra.entity.BookingServiceEntity;
+import biz.craftline.server.feature.ordermanagement.infra.mapper.BookingDetailsEntityMapper;
+import biz.craftline.server.feature.ordermanagement.infra.repository.BookingDetailsRepository;
+import biz.craftline.server.feature.ordermanagement.infra.repository.BookingServiceRepository;
+import biz.craftline.server.feature.subscriptionmanagement.application.service.SubscriptionBookingService;
+import biz.craftline.server.feature.subscriptionmanagement.infra.entity.CustomerSubscriptionEntitlementEntity;
+import biz.craftline.server.feature.subscriptionmanagement.infra.entity.CustomerSubscriptionEntity;
+import biz.craftline.server.feature.subscriptionmanagement.infra.entity.CustomerSubscriptionSeatEntity;
+import biz.craftline.server.feature.subscriptionmanagement.infra.entity.StoreSubscriptionPackageEntity;
+import biz.craftline.server.feature.subscriptionmanagement.infra.repository.CustomerSubscriptionEntitlementRepository;
+import biz.craftline.server.feature.subscriptionmanagement.infra.repository.CustomerSubscriptionSeatRepository;
+import biz.craftline.server.feature.subscriptionmanagement.infra.repository.CustomerSubscriptionVisitRepository;
+import biz.craftline.server.feature.subscriptionmanagement.infra.repository.StoreSubscriptionPackageRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+@Service
+@RequiredArgsConstructor
+public class CustomerAppService {
+    private static final LocalTime DAY_START = LocalTime.of(9, 0);
+    private static final LocalTime DAY_END = LocalTime.of(18, 0);
+    private static final int SLOT_MINUTES = 30;
+
+    private final SecurityContextService securityContextService;
+    private final CustomerRepository customerRepository;
+    private final CustomerSubscriptionSeatRepository seatRepository;
+    private final CustomerSubscriptionEntitlementRepository entitlementRepository;
+    private final CustomerSubscriptionVisitRepository visitRepository;
+    private final StoreSubscriptionPackageRepository packageRepository;
+    private final StoreRepository storeRepository;
+    private final ServicesOfferedByStoreRepository servicesOfferedByStoreRepository;
+    private final MembershipRepository membershipRepository;
+    private final BookingDetailsRepository bookingDetailsRepository;
+    private final BookingServiceRepository bookingServiceRepository;
+    private final BookingDetailsNameEnricher bookingDetailsNameEnricher;
+    private final SubscriptionBookingService subscriptionBookingService;
+    private final BookingVisitService bookingVisitService;
+
+    @Transactional(readOnly = true)
+    public CustomerHomeDTO home() {
+        Long userId = securityContextService.getCurrentUserId();
+        List<CustomerEntity> customers = linkedCustomers(userId);
+        CustomerHomeDTO home = new CustomerHomeDTO();
+        home.setCustomerName(customers.stream().map(this::customerName).filter(name -> !name.isBlank()).findFirst().orElse("Customer"));
+        Set<Long> seenSubscriptions = new LinkedHashSet<>();
+        for (CustomerSubscriptionSeatEntity seat : linkedSeats(userId, customers)) {
+            CustomerSubscriptionEntity sold = seat.getSubscription();
+            if (sold == null || !seenSubscriptions.add(sold.getId())) {
+                continue;
+            }
+            home.getSubscriptions().add(toSubscriptionView(sold, seat));
+        }
+        List<BookingDetailsDTO> bookings = new ArrayList<>();
+        for (CustomerEntity customer : customers) {
+            for (BookingDetailsEntity entity : bookingDetailsRepository.findByCustomerId(customer.getId())) {
+                bookings.add(named(withServices(BookingDetailsEntityMapper.toModel(entity))));
+            }
+        }
+        home.setBookings(bookings);
+        return home;
+    }
+
+    @Transactional(readOnly = true)
+    public List<CustomerSlotDTO> slots(Long storeId, String date, Integer durationMinutes) {
+        requireLinkedStore(storeId);
+        LocalDate day = parseDate(date);
+        int duration = durationMinutes == null || durationMinutes < 1 ? SLOT_MINUTES : durationMinutes;
+        List<CustomerSlotDTO> slots = new ArrayList<>();
+        for (LocalTime time = DAY_START; !time.plusMinutes(duration).isAfter(DAY_END); time = time.plusMinutes(SLOT_MINUTES)) {
+            if (day.equals(LocalDate.now()) && !time.isAfter(LocalTime.now())) {
+                continue;
+            }
+            slots.add(new CustomerSlotDTO(time.toString().substring(0, 5), slotAvailable(storeId, day, time, duration, null)));
+        }
+        return slots.stream().filter(CustomerSlotDTO::isAvailable).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<CustomerEmployeeDTO> employees(Long storeId, String date, String time, Integer durationMinutes) {
+        requireLinkedStore(storeId);
+        StoreEntity store = requireStore(storeId);
+        if (!Boolean.TRUE.equals(store.getCustomerMayChooseEmployee())) {
+            return List.of();
+        }
+        LocalDate day = parseDate(date);
+        LocalTime start = parseTime(time);
+        int duration = durationMinutes == null || durationMinutes < 1 ? SLOT_MINUTES : durationMinutes;
+        List<CustomerEmployeeDTO> free = new ArrayList<>();
+        for (MembershipEntity membership : storeEmployees(storeId)) {
+            if (employeeFree(storeId, membership.getId(), day, start, duration, null)) {
+                free.add(new CustomerEmployeeDTO(membership.getId(), employeeName(membership)));
+            }
+        }
+        return free;
+    }
+
+    @Transactional
+    public BookingDetailsDTO book(CustomerBookingRequest request) {
+        if (request == null || request.getSubscriptionSeatId() == null) {
+            throw new IllegalArgumentException("subscriptionSeatId is required");
+        }
+        CustomerSubscriptionSeatEntity seat = requireOwnSeat(request.getSubscriptionSeatId());
+        CustomerSubscriptionEntity sold = seat.getSubscription();
+        StoreEntity store = requireStore(sold.getStoreId());
+        BookingDetails booking = new BookingDetails();
+        booking.setStoreId(sold.getStoreId());
+        booking.setCustomerId(seat.getCustomerId());
+        booking.setSubscriptionId(sold.getId());
+        booking.setSubscriptionSeatId(seat.getId());
+        booking.setServiceIds(request.getServiceIds());
+        booking.setAppointmentDate(toDate(parseDate(request.getAppointmentDate())));
+        booking.setAppointmentTime(parseTime(request.getAppointmentTime()).toString().substring(0, 5));
+        booking.setLocationType(request.getLocationType());
+        booking.setAddress(request.getAddress());
+        booking.setDurationMinutes(SLOT_MINUTES);
+        booking.setBookingStatus("PENDING");
+        booking.setStaffId(resolveStaff(store, request.getStaffId(), parseDate(request.getAppointmentDate()),
+                parseTime(request.getAppointmentTime()), SLOT_MINUTES, null));
+        subscriptionBookingService.validateNewBooking(booking);
+        bookingVisitService.validate(booking);
+        BookingDetailsEntity saved = bookingDetailsRepository.save(BookingDetailsEntityMapper.toEntity(booking));
+        saveServices(saved.getId(), booking.getServiceIds());
+        BookingDetails created = withServices(BookingDetailsEntityMapper.toModel(saved));
+        subscriptionBookingService.onCreated(created);
+        return named(created);
+    }
+
+    @Transactional
+    public BookingDetailsDTO cancel(Long bookingId) {
+        BookingDetailsEntity entity = requireOwnBooking(bookingId);
+        requireChangeWindow(entity);
+        if (!Set.of("PENDING", "CONFIRMED").contains(String.valueOf(entity.getBookingStatus()).toUpperCase())) {
+            throw new IllegalArgumentException("This booking cannot be cancelled");
+        }
+        entity.setBookingStatus("CANCELLED");
+        BookingDetailsEntity saved = bookingDetailsRepository.save(entity);
+        subscriptionBookingService.onStatusChange(bookingId, "CANCELLED");
+        return named(withServices(BookingDetailsEntityMapper.toModel(saved)));
+    }
+
+    @Transactional
+    public BookingDetailsDTO reschedule(Long bookingId, CustomerRescheduleRequest request) {
+        BookingDetailsEntity entity = requireOwnBooking(bookingId);
+        requireChangeWindow(entity);
+        if (!Set.of("PENDING", "CONFIRMED").contains(String.valueOf(entity.getBookingStatus()).toUpperCase())) {
+            throw new IllegalArgumentException("This booking cannot be rescheduled");
+        }
+        StoreEntity store = requireStore(entity.getStoreId());
+        BookingDetails booking = withServices(BookingDetailsEntityMapper.toModel(entity));
+        booking.setAppointmentDate(toDate(parseDate(request.getAppointmentDate())));
+        booking.setAppointmentTime(parseTime(request.getAppointmentTime()).toString().substring(0, 5));
+        if (request.getLocationType() != null) {
+            booking.setLocationType(request.getLocationType());
+        }
+        if (request.getAddress() != null) {
+            booking.setAddress(request.getAddress());
+        }
+        booking.setStaffId(resolveStaff(store, request.getStaffId(), parseDate(request.getAppointmentDate()),
+                parseTime(request.getAppointmentTime()), booking.getDurationMinutes() == null ? SLOT_MINUTES : booking.getDurationMinutes(),
+                booking.getId()));
+        bookingVisitService.validate(booking);
+        entity.setAppointmentDate(booking.getAppointmentDate());
+        entity.setAppointmentTime(booking.getAppointmentTime());
+        entity.setLocationType(booking.getLocationType());
+        entity.setAddress(booking.getAddress());
+        entity.setStaffId(booking.getStaffId());
+        return named(withServices(BookingDetailsEntityMapper.toModel(bookingDetailsRepository.save(entity))));
+    }
+
+    private Long resolveStaff(StoreEntity store, Long requestedStaffId, LocalDate day, LocalTime start, int duration, Long bookingId) {
+        if (!Boolean.TRUE.equals(store.getCustomerMayChooseEmployee())) {
+            return null;
+        }
+        if (requestedStaffId == null) {
+            return null;
+        }
+        boolean assigned = storeEmployees(store.getId()).stream().anyMatch(employee -> Objects.equals(employee.getId(), requestedStaffId));
+        if (!assigned) {
+            throw new IllegalArgumentException("Choose an active employee assigned to this store");
+        }
+        if (!employeeFree(store.getId(), requestedStaffId, day, start, duration, bookingId)) {
+            throw new IllegalArgumentException("This employee is already booked in that time slot");
+        }
+        return requestedStaffId;
+    }
+
+    private boolean slotAvailable(Long storeId, LocalDate day, LocalTime start, int duration, Long bookingId) {
+        List<MembershipEntity> employees = storeEmployees(storeId);
+        if (employees.isEmpty()) {
+            return true;
+        }
+        return employees.stream().anyMatch(employee -> employeeFree(storeId, employee.getId(), day, start, duration, bookingId));
+    }
+
+    private boolean employeeFree(Long storeId, Long staffId, LocalDate day, LocalTime start, int duration, Long bookingId) {
+        BookingDetails probe = new BookingDetails();
+        probe.setId(bookingId);
+        probe.setStoreId(storeId);
+        probe.setStaffId(staffId);
+        probe.setAppointmentDate(toDate(day));
+        probe.setAppointmentTime(start.toString().substring(0, 5));
+        probe.setDurationMinutes(duration);
+        return bookingVisitService.isStaffFree(probe);
+    }
+
+    private void requireChangeWindow(BookingDetailsEntity entity) {
+        StoreEntity store = requireStore(entity.getStoreId());
+        int hours = store.getCustomerCancelHours() == null ? 2 : store.getCustomerCancelHours();
+        LocalDateTime appointment = LocalDateTime.of(toLocalDate(entity.getAppointmentDate()), parseTime(entity.getAppointmentTime()));
+        if (LocalDateTime.now().isAfter(appointment.minusHours(hours))) {
+            throw new IllegalArgumentException("This booking can no longer be changed");
+        }
+    }
+
+    private CustomerSubscriptionSeatEntity requireOwnSeat(Long seatId) {
+        CustomerSubscriptionSeatEntity seat = seatRepository.findById(seatId)
+                .orElseThrow(() -> new IllegalArgumentException("Subscription seat not found"));
+        Long userId = securityContextService.getCurrentUserId();
+        boolean owns = Objects.equals(seat.getUserId(), userId)
+                || linkedCustomers(userId).stream().anyMatch(customer -> Objects.equals(customer.getId(), seat.getCustomerId()));
+        if (!owns) {
+            throw new AccessDeniedException("This subscription belongs to another customer");
+        }
+        return seat;
+    }
+
+    private BookingDetailsEntity requireOwnBooking(Long bookingId) {
+        BookingDetailsEntity entity = bookingDetailsRepository.findById(bookingId)
+                .orElseThrow(() -> new IllegalArgumentException("Booking not found"));
+        boolean owns = linkedCustomers(securityContextService.getCurrentUserId()).stream()
+                .anyMatch(customer -> Objects.equals(customer.getId(), entity.getCustomerId()));
+        if (!owns) {
+            throw new AccessDeniedException("This booking belongs to another customer");
+        }
+        return entity;
+    }
+
+    private void requireLinkedStore(Long storeId) {
+        boolean linked = linkedSeats(securityContextService.getCurrentUserId(), linkedCustomers(securityContextService.getCurrentUserId()))
+                .stream()
+                .anyMatch(seat -> seat.getSubscription() != null && Objects.equals(seat.getSubscription().getStoreId(), storeId));
+        if (!linked) {
+            throw new AccessDeniedException("This store is not linked to the signed-in customer");
+        }
+    }
+
+    private List<CustomerEntity> linkedCustomers(Long userId) {
+        return customerRepository.findByUserId(userId);
+    }
+
+    private List<CustomerSubscriptionSeatEntity> linkedSeats(Long userId, List<CustomerEntity> customers) {
+        LinkedHashSet<CustomerSubscriptionSeatEntity> seats = new LinkedHashSet<>(seatRepository.findByUserId(userId));
+        for (CustomerEntity customer : customers) {
+            seats.addAll(seatRepository.findByCustomerId(customer.getId()));
+        }
+        return new ArrayList<>(seats);
+    }
+
+    private CustomerHomeDTO.CustomerSubscriptionViewDTO toSubscriptionView(CustomerSubscriptionEntity sold, CustomerSubscriptionSeatEntity ownSeat) {
+        StoreEntity store = storeRepository.findById(sold.getStoreId()).orElse(null);
+        CustomerHomeDTO.CustomerSubscriptionViewDTO dto = new CustomerHomeDTO.CustomerSubscriptionViewDTO();
+        dto.setId(sold.getId());
+        dto.setStoreId(sold.getStoreId());
+        dto.setStoreName(store == null ? null : store.getStoreName());
+        packageRepository.findById(sold.getPackageId()).map(StoreSubscriptionPackageEntity::getName).ifPresent(dto::setPackageName);
+        dto.setStatus(sold.getStatus());
+        dto.setStartDate(sold.getStartDate());
+        dto.setEndDate(sold.getEndDate());
+        dto.setAcceptedTerms(sold.getAcceptedTerms());
+        dto.setSeatCount(sold.getSeatCount());
+        dto.setSeatId(ownSeat.getId());
+        dto.setCustomerId(ownSeat.getCustomerId());
+        dto.setCustomerMayChooseEmployee(store != null && Boolean.TRUE.equals(store.getCustomerMayChooseEmployee()));
+        dto.setCustomerCancelHours(store == null || store.getCustomerCancelHours() == null ? 2 : store.getCustomerCancelHours());
+        for (CustomerSubscriptionSeatEntity seat : seatRepository.findBySubscription_IdOrderBySeatNumberAsc(sold.getId())) {
+            CustomerHomeDTO.SeatViewDTO seatDto = new CustomerHomeDTO.SeatViewDTO();
+            seatDto.setId(seat.getId());
+            seatDto.setCustomerId(seat.getCustomerId());
+            seatDto.setSeatNumber(seat.getSeatNumber());
+            customerRepository.findById(seat.getCustomerId()).ifPresent(customer -> seatDto.setCustomerName(customerName(customer)));
+            dto.getSeats().add(seatDto);
+        }
+        for (CustomerSubscriptionEntitlementEntity row : entitlementRepository.findBySubscription_Id(sold.getId())) {
+            CustomerHomeDTO.VisitViewDTO visit = new CustomerHomeDTO.VisitViewDTO();
+            visit.setStoreServiceId(row.getStoreServiceId());
+            visit.setUnlimited(row.getUnlimited());
+            visit.setRemainingVisits(row.getRemainingVisits());
+            visit.setReservedVisits(visitRepository
+                    .findBySubscriptionIdAndStoreServiceIdAndStatus(sold.getId(), row.getStoreServiceId(), "RESERVED")
+                    .size());
+            servicesOfferedByStoreRepository.findById(row.getStoreServiceId()).ifPresent(offering -> {
+                visit.setServiceName(offering.getAliasName());
+                visit.setVisitLocation(offering.getVisitLocation());
+            });
+            dto.getVisits().add(visit);
+        }
+        return dto;
+    }
+
+    private List<MembershipEntity> storeEmployees(Long storeId) {
+        return membershipRepository.findByStoreScopeIn(List.of(storeId)).stream()
+                .filter(MembershipEntity::isActive)
+                .toList();
+    }
+
+    private StoreEntity requireStore(Long storeId) {
+        return storeRepository.findById(storeId)
+                .orElseThrow(() -> new IllegalArgumentException("Store not found"));
+    }
+
+    private BookingDetails withServices(BookingDetails booking) {
+        List<Long> ids = bookingServiceRepository.findByBookingIdOrderById(booking.getId()).stream()
+                .map(BookingServiceEntity::getStoreServiceId)
+                .toList();
+        if (ids.isEmpty() && booking.getServiceId() != null) {
+            ids = List.of(booking.getServiceId());
+        }
+        booking.setServiceIds(ids);
+        return booking;
+    }
+
+    private void saveServices(Long bookingId, List<Long> serviceIds) {
+        if (bookingId == null || serviceIds == null) {
+            return;
+        }
+        for (Long serviceId : serviceIds) {
+            BookingServiceEntity row = new BookingServiceEntity();
+            row.setBookingId(bookingId);
+            row.setStoreServiceId(serviceId);
+            bookingServiceRepository.save(row);
+        }
+    }
+
+    private BookingDetailsDTO named(BookingDetails booking) {
+        return bookingDetailsNameEnricher.enrich(BookingDetailsDTOMapper.toDTO(booking));
+    }
+
+    private String customerName(CustomerEntity customer) {
+        return Stream.of(customer.getFirstName(), customer.getLastName())
+                .filter(value -> value != null && !value.isBlank())
+                .collect(Collectors.joining(" "));
+    }
+
+    private String employeeName(MembershipEntity membership) {
+        if (membership.getProfile() != null && membership.getProfile().getName() != null
+                && !membership.getProfile().getName().isBlank()) {
+            return membership.getProfile().getName();
+        }
+        return "Employee " + membership.getId();
+    }
+
+    private LocalDate parseDate(String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("Appointment date is required");
+        }
+        return LocalDate.parse(value.substring(0, 10));
+    }
+
+    private LocalTime parseTime(String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("Appointment time is required");
+        }
+        String trimmed = value.trim();
+        return LocalTime.parse(trimmed.length() >= 5 ? trimmed.substring(0, 5) : trimmed);
+    }
+
+    private Date toDate(LocalDate date) {
+        return Date.from(date.atStartOfDay(ZoneId.systemDefault()).toInstant());
+    }
+
+    private LocalDate toLocalDate(Date value) {
+        return value.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+    }
+}

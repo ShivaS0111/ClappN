@@ -37,6 +37,7 @@ public class BusinessServiceDTO {
 
     /** Minimum service cost used as the package analog of product purchase cost. */
     private Float minCost;
+    private String visitLocation;
 
     private GstDefaults gstDefaults;
     private String sacCode;

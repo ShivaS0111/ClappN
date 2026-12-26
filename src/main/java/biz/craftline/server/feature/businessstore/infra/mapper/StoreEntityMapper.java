@@ -33,6 +33,8 @@ public class StoreEntityMapper {
                 .bannerUrl(entity.getBannerUrl())
                 .galleryUrls(entity.getGalleryUrls())
                 .acceptLowerClientDiscount(entity.getAcceptLowerClientDiscount())
+                .customerMayChooseEmployee(entity.getCustomerMayChooseEmployee())
+                .customerCancelHours(entity.getCustomerCancelHours())
                 .createdAt(entity.getCreatedAt() != null ? entity.getCreatedAt().toLocalDateTime() : null)
                 .updatedAt(entity.getUpdatedAt() != null ? entity.getUpdatedAt().toLocalDateTime() : null)
                 .build();
@@ -55,6 +57,8 @@ public class StoreEntityMapper {
                 .bannerUrl(store.getBannerUrl())
                 .galleryUrls(store.getGalleryUrls())
                 .acceptLowerClientDiscount(store.getAcceptLowerClientDiscount())
+                .customerMayChooseEmployee(store.getCustomerMayChooseEmployee() != null ? store.getCustomerMayChooseEmployee() : false)
+                .customerCancelHours(store.getCustomerCancelHours() != null ? store.getCustomerCancelHours() : 2)
                 .build();
     }
 }

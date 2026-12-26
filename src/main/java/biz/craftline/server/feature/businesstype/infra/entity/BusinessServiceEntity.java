@@ -66,6 +66,9 @@ public class BusinessServiceEntity {
     @Column(name = "min_cost")
     private Float minCost;
 
+    @Column(name = "visit_location", length = 16)
+    private String visitLocation = "STORE";
+
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
     @Column(name = "gst_defaults", columnDefinition = "json")
     private GstDefaults gstDefaults;

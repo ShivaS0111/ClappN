@@ -77,6 +77,9 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
                 catalogOwnership.resolveBusinessIdForCreate(businessService.getBusinessId()));
         assertUniqueServiceName(businessService.getBusinessId(), businessService.getServiceName(), null);
         CatalogMrp.validate(businessService.getMrp(), businessService.getAmount());
+        businessService.setVisitLocation(
+                biz.craftline.server.feature.ordermanagement.application.service.VisitLocations
+                        .normalizeService(businessService.getVisitLocation()));
         if (businessService.getMinCost() != null && businessService.getMinCost() < 0)
             throw new IllegalArgumentException("Minimum cost cannot be negative");
         if (businessService.getMinCost() != null && businessService.getAmount() != null
@@ -199,6 +202,9 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
             service.setMrp(businessService.getMrp());
         if (businessService.getMinCost() != null)
             service.setMinCost(businessService.getMinCost());
+        if (businessService.getVisitLocation() != null)
+            service.setVisitLocation(biz.craftline.server.feature.ordermanagement.application.service.VisitLocations
+                    .normalizeService(businessService.getVisitLocation()));
         CatalogMrp.validate(service.getMrp(), service.getAmount());
         if (service.getMinCost() != null && service.getMinCost() < 0)
             throw new IllegalArgumentException("Minimum cost cannot be negative");

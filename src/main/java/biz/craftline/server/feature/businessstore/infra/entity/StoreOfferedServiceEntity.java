@@ -39,6 +39,9 @@ public class StoreOfferedServiceEntity {
     @Column(name = "business_service_id")
     private Long businessServiceId;
 
+    @Column(name = "visit_location", length = 16)
+    private String visitLocation = "STORE";
+
     @Column(name = "created_by")
     private Long createdBy;
 

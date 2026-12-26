@@ -12,6 +12,9 @@ public class BookingDetailsEntityMapper {
         entity.setCustomerId(model.getCustomerId());
         entity.setServiceId(model.getServiceId());
         entity.setOrderItemId(model.getOrderItemId());
+        entity.setSubscriptionId(model.getSubscriptionId());
+        entity.setSubscriptionSeatId(model.getSubscriptionSeatId());
+        entity.setInvoiceId(model.getInvoiceId());
         entity.setAppointmentDate(model.getAppointmentDate());
         entity.setAppointmentTime(model.getAppointmentTime());
         entity.setLocationType(model.getLocationType());
@@ -31,6 +34,9 @@ public class BookingDetailsEntityMapper {
                 .customerId(entity.getCustomerId())
                 .serviceId(entity.getServiceId())
                 .orderItemId(entity.getOrderItemId())
+                .subscriptionId(entity.getSubscriptionId())
+                .subscriptionSeatId(entity.getSubscriptionSeatId())
+                .invoiceId(entity.getInvoiceId())
                 .appointmentDate(entity.getAppointmentDate())
                 .appointmentTime(entity.getAppointmentTime())
                 .locationType(entity.getLocationType())

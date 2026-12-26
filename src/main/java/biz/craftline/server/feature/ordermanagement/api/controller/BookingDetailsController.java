@@ -3,6 +3,7 @@ package biz.craftline.server.feature.ordermanagement.api.controller;
 import biz.craftline.server.config.security.RequirePermission;
 import biz.craftline.server.feature.ordermanagement.api.dto.BookingDetailsDTO;
 import biz.craftline.server.feature.ordermanagement.api.mapper.BookingDetailsDTOMapper;
+import biz.craftline.server.feature.ordermanagement.application.service.BookingDetailsNameEnricher;
 import biz.craftline.server.feature.ordermanagement.domain.model.BookingDetails;
 import biz.craftline.server.feature.ordermanagement.domain.service.BookingDetailsService;
 import biz.craftline.server.util.APIResponse;
@@ -19,9 +20,22 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/booking-details")
 public class BookingDetailsController {
     private final BookingDetailsService bookingDetailsService;
+    private final BookingDetailsNameEnricher bookingDetailsNameEnricher;
 
-    public BookingDetailsController(BookingDetailsService bookingDetailsService) {
+    public BookingDetailsController(BookingDetailsService bookingDetailsService,
+                                    BookingDetailsNameEnricher bookingDetailsNameEnricher) {
         this.bookingDetailsService = bookingDetailsService;
+        this.bookingDetailsNameEnricher = bookingDetailsNameEnricher;
+    }
+
+    private BookingDetailsDTO named(BookingDetails detail) {
+        return bookingDetailsNameEnricher.enrich(BookingDetailsDTOMapper.toDTO(detail));
+    }
+
+    private List<BookingDetailsDTO> named(List<BookingDetails> details) {
+        return bookingDetailsNameEnricher.enrichAll(details.stream()
+                .map(BookingDetailsDTOMapper::toDTO)
+                .collect(Collectors.toList()));
     }
 
     @GetMapping("/{id}/staff-available")
@@ -43,11 +57,7 @@ public class BookingDetailsController {
     @Operation(summary = "Get all bookings")
     @RequirePermission("booking.read")
     public ResponseEntity<APIResponse<List<BookingDetailsDTO>>> getAllBookingDetails() {
-        List<BookingDetails> details = bookingDetailsService.getAllBookingDetails();
-        List<BookingDetailsDTO> dtos = details.stream()
-                .map(BookingDetailsDTOMapper::toDTO)
-                .collect(Collectors.toList());
-        return APIResponse.success(dtos, "Bookings retrieved successfully");
+        return APIResponse.success(named(bookingDetailsService.getAllBookingDetails()), "Bookings retrieved successfully");
     }
 
     @GetMapping("/{id}")
@@ -58,29 +68,21 @@ public class BookingDetailsController {
         if (detail == null) {
             return APIResponse.error("Booking not found", HttpStatus.NOT_FOUND);
         }
-        return APIResponse.success(BookingDetailsDTOMapper.toDTO(detail), "Booking retrieved successfully");
+        return APIResponse.success(named(detail), "Booking retrieved successfully");
     }
 
     @GetMapping("/store/{storeId}")
     @Operation(summary = "Get all bookings for a store")
     @RequirePermission("booking.read")
     public ResponseEntity<APIResponse<List<BookingDetailsDTO>>> getBookingsByStore(@PathVariable Long storeId) {
-        List<BookingDetails> details = bookingDetailsService.getBookingsByStoreId(storeId);
-        List<BookingDetailsDTO> dtos = details.stream()
-                .map(BookingDetailsDTOMapper::toDTO)
-                .collect(Collectors.toList());
-        return APIResponse.success(dtos, "Store bookings retrieved successfully");
+        return APIResponse.success(named(bookingDetailsService.getBookingsByStoreId(storeId)), "Store bookings retrieved successfully");
     }
 
     @GetMapping("/customer/{customerId}")
     @Operation(summary = "Get all bookings for a customer")
     @RequirePermission("booking.read")
     public ResponseEntity<APIResponse<List<BookingDetailsDTO>>> getBookingsByCustomer(@PathVariable Long customerId) {
-        List<BookingDetails> details = bookingDetailsService.getBookingsByCustomerId(customerId);
-        List<BookingDetailsDTO> dtos = details.stream()
-                .map(BookingDetailsDTOMapper::toDTO)
-                .collect(Collectors.toList());
-        return APIResponse.success(dtos, "Customer bookings retrieved successfully");
+        return APIResponse.success(named(bookingDetailsService.getBookingsByCustomerId(customerId)), "Customer bookings retrieved successfully");
     }
 
     @GetMapping("/store/{storeId}/status/{status}")
@@ -88,11 +90,7 @@ public class BookingDetailsController {
     @RequirePermission("booking.read")
     public ResponseEntity<APIResponse<List<BookingDetailsDTO>>> getBookingsByStoreAndStatus(
             @PathVariable Long storeId, @PathVariable String status) {
-        List<BookingDetails> details = bookingDetailsService.getBookingsByStoreAndStatus(storeId, status);
-        List<BookingDetailsDTO> dtos = details.stream()
-                .map(BookingDetailsDTOMapper::toDTO)
-                .collect(Collectors.toList());
-        return APIResponse.success(dtos, "Bookings retrieved successfully");
+        return APIResponse.success(named(bookingDetailsService.getBookingsByStoreAndStatus(storeId, status)), "Bookings retrieved successfully");
     }
 
     @GetMapping("/store/{storeId}/date-range")
@@ -102,22 +100,14 @@ public class BookingDetailsController {
             @PathVariable Long storeId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date startDate,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date endDate) {
-        List<BookingDetails> details = bookingDetailsService.getBookingsByStoreAndDateRange(storeId, startDate, endDate);
-        List<BookingDetailsDTO> dtos = details.stream()
-                .map(BookingDetailsDTOMapper::toDTO)
-                .collect(Collectors.toList());
-        return APIResponse.success(dtos, "Bookings retrieved successfully");
+        return APIResponse.success(named(bookingDetailsService.getBookingsByStoreAndDateRange(storeId, startDate, endDate)), "Bookings retrieved successfully");
     }
 
     @GetMapping("/staff/{staffId}")
     @Operation(summary = "Get bookings by staff member")
     @RequirePermission("booking.read")
     public ResponseEntity<APIResponse<List<BookingDetailsDTO>>> getBookingsByStaff(@PathVariable Long staffId) {
-        List<BookingDetails> details = bookingDetailsService.getBookingsByStaffId(staffId);
-        List<BookingDetailsDTO> dtos = details.stream()
-                .map(BookingDetailsDTOMapper::toDTO)
-                .collect(Collectors.toList());
-        return APIResponse.success(dtos, "Staff bookings retrieved successfully");
+        return APIResponse.success(named(bookingDetailsService.getBookingsByStaffId(staffId)), "Staff bookings retrieved successfully");
     }
 
     @PostMapping
@@ -126,7 +116,7 @@ public class BookingDetailsController {
     public ResponseEntity<APIResponse<BookingDetailsDTO>> addBookingDetails(@RequestBody BookingDetailsDTO dto) {
         BookingDetails detail = BookingDetailsDTOMapper.fromDTO(dto);
         BookingDetails saved = bookingDetailsService.addBookingDetails(detail);
-        return APIResponse.success(BookingDetailsDTOMapper.toDTO(saved), "Booking created successfully", HttpStatus.CREATED);
+        return APIResponse.success(named(saved), "Booking created successfully", HttpStatus.CREATED);
     }
 
     @PutMapping("/{id}")
@@ -139,7 +129,7 @@ public class BookingDetailsController {
         if (updated == null) {
             return APIResponse.error("Booking not found", HttpStatus.NOT_FOUND);
         }
-        return APIResponse.success(BookingDetailsDTOMapper.toDTO(updated), "Booking updated successfully");
+        return APIResponse.success(named(updated), "Booking updated successfully");
     }
 
     @PostMapping("/{id}/status")
@@ -151,7 +141,7 @@ public class BookingDetailsController {
         if (updated == null) {
             return APIResponse.error("Booking not found", HttpStatus.NOT_FOUND);
         }
-        return APIResponse.success(BookingDetailsDTOMapper.toDTO(updated), "Booking status updated to " + status);
+        return APIResponse.success(named(updated), "Booking status updated to " + status);
     }
 
     @DeleteMapping("/{id}")

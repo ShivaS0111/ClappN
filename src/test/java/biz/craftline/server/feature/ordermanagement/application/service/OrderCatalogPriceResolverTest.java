@@ -10,6 +10,8 @@ import biz.craftline.server.feature.businessstore.infra.repository.ServicesOffer
 import biz.craftline.server.feature.businessstore.infra.repository.StoreItemPriceHandleRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreOfferedPackageRepository;
 import biz.craftline.server.feature.businesstype.infra.repository.BusinessServicesJpaRepository;
+import biz.craftline.server.feature.subscriptionmanagement.infra.repository.StoreSubscriptionPackageRepository;
+import biz.craftline.server.feature.subscriptionmanagement.infra.repository.StoreSubscriptionPackageTermRepository;
 import biz.craftline.server.feature.ordermanagement.domain.model.OrderItem;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,6 +34,8 @@ class OrderCatalogPriceResolverTest {
     @Mock ProductSellingPriceResolver productSellingPriceResolver;
     @Mock StoreOfferedPackageRepository storeOfferedPackageRepository;
     @Mock PackagePricingService packagePricingService;
+    @Mock StoreSubscriptionPackageRepository storeSubscriptionPackageRepository;
+    @Mock StoreSubscriptionPackageTermRepository storeSubscriptionPackageTermRepository;
 
     @InjectMocks OrderCatalogPriceResolver resolver;
 

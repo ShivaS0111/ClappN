@@ -18,6 +18,7 @@ public class AddNewStoreOfferedServiceRequest {
     private int status;
 
     private long businessServiceId;
+    private String visitLocation;
 
     private long storeId;
     private Long businessId;

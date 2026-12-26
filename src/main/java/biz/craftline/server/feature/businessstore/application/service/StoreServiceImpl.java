@@ -138,6 +138,17 @@ public class StoreServiceImpl implements StoreService {
 
         StoreEntity entity = storeEntityMapper.toEntity(domain, owningBusiness);
         entity.setCreatedBy(loggedUserId);
+        if (domain.getId() != null) {
+            storeRepository.findById(domain.getId()).ifPresent(existing -> {
+                entity.setGstStateCode(existing.getGstStateCode());
+                if (domain.getCustomerMayChooseEmployee() == null) {
+                    entity.setCustomerMayChooseEmployee(existing.getCustomerMayChooseEmployee());
+                }
+                if (domain.getCustomerCancelHours() == null) {
+                    entity.setCustomerCancelHours(existing.getCustomerCancelHours());
+                }
+            });
+        }
         StoreEntity storeEntity = storeRepository.save(entity);
         return storeEntityMapper.toDomain(storeEntity);
     }

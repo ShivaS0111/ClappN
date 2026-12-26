@@ -39,4 +39,6 @@ public interface CustomerRepository extends JpaRepository<CustomerEntity, Long> 
     List<CustomerEntity> findByStoreIdIn(List<Long> storeIds);
 
     List<CustomerEntity> findByBusinessIdIn(List<Long> businessIds);
+
+    List<CustomerEntity> findByUserId(Long userId);
 }

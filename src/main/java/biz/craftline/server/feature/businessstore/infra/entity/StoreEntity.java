@@ -79,6 +79,12 @@ public class StoreEntity {
     @Column(name = "gst_state_code", length = 2)
     private String gstStateCode;
 
+    @Column(name = "customer_may_choose_employee", nullable = false)
+    private Boolean customerMayChooseEmployee = false;
+
+    @Column(name = "customer_cancel_hours", nullable = false)
+    private Integer customerCancelHours = 2;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "store_services",
             joinColumns = @JoinColumn(name = "store_id"),

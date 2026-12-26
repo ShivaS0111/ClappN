@@ -23,6 +23,7 @@ public class BusinessService {
     private Float amount;
     private Float mrp;
     private Float minCost;
+    private String visitLocation;
 
     private GstDefaults gstDefaults;
     private String sacCode;

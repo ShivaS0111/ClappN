@@ -47,6 +47,10 @@ public class StoreDTO {
     /** Null = not configured; true/false overrides business / global default for this store. */
     private Boolean acceptLowerClientDiscount;
 
+    private Boolean customerMayChooseEmployee;
+
+    private Integer customerCancelHours;
+
     @Builder.Default
     private Set<StoreOfferedServiceDTO> services = new HashSet<>();
 

@@ -126,6 +126,9 @@ public class ServicesOfferedByStoreServiceImpl implements ServicesOfferedByStore
         if (domain.getBusinessServiceId() == null) {
             domain.setBusinessServiceId(existing.getBusinessServiceId());
         }
+        if (domain.getVisitLocation() == null || domain.getVisitLocation().isBlank()) {
+            domain.setVisitLocation(existing.getVisitLocation());
+        }
         prepareForAssign(domain, id);
 
         long userId = getCurrentUserId();
@@ -180,6 +183,9 @@ public class ServicesOfferedByStoreServiceImpl implements ServicesOfferedByStore
                     .aliasName(aliasName)
                     .description(description)
                     .status(status)
+                    .visitLocation(businessServicesJpaRepository.findById(businessServiceId)
+                            .map(BusinessServiceEntity::getVisitLocation)
+                            .orElse("STORE"))
                     .build();
             created.add(save(domain));
         }
@@ -337,6 +343,11 @@ public class ServicesOfferedByStoreServiceImpl implements ServicesOfferedByStore
                                         + " is already offered by store " + domain.getStoreId());
                     }
                 });
+        if (domain.getVisitLocation() == null || domain.getVisitLocation().isBlank()) {
+            domain.setVisitLocation(master.getVisitLocation());
+        }
+        domain.setVisitLocation(biz.craftline.server.feature.ordermanagement.application.service.VisitLocations
+                .normalizeService(domain.getVisitLocation()));
     }
 
     private Long getCurrentUserId() {

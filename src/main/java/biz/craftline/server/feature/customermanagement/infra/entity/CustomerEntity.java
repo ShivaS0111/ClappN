@@ -32,6 +32,9 @@ public class CustomerEntity {
     
     @Column(name = "business_id")
     private Long businessId;
+
+    @Column(name = "user_id")
+    private Long userId;
     
     @Column(name = "first_name", nullable = false)
     private String firstName;

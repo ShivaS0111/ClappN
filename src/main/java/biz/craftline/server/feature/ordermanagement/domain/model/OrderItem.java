@@ -24,6 +24,8 @@ public class OrderItem {
     private Long itemIId;
     /** Quantity of the item */
     private int quantity;
+    /** Subscription term in months when itemType is 5. */
+    private Integer termMonths;
     /** Price of the item */
     private double price;
 

@@ -1,0 +1,52 @@
+package biz.craftline.server.feature.customerapp.api.dto;
+
+import biz.craftline.server.feature.ordermanagement.api.dto.BookingDetailsDTO;
+import lombok.Data;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+@Data
+public class CustomerHomeDTO {
+    private String customerName;
+    private List<CustomerSubscriptionViewDTO> subscriptions = new ArrayList<>();
+    private List<BookingDetailsDTO> bookings = new ArrayList<>();
+
+    @Data
+    public static class CustomerSubscriptionViewDTO {
+        private Long id;
+        private Long storeId;
+        private String storeName;
+        private String packageName;
+        private String status;
+        private LocalDate startDate;
+        private LocalDate endDate;
+        private String acceptedTerms;
+        private Integer seatCount;
+        private Long seatId;
+        private Long customerId;
+        private Boolean customerMayChooseEmployee;
+        private Integer customerCancelHours;
+        private List<SeatViewDTO> seats = new ArrayList<>();
+        private List<VisitViewDTO> visits = new ArrayList<>();
+    }
+
+    @Data
+    public static class SeatViewDTO {
+        private Long id;
+        private Long customerId;
+        private String customerName;
+        private Integer seatNumber;
+    }
+
+    @Data
+    public static class VisitViewDTO {
+        private Long storeServiceId;
+        private String serviceName;
+        private String visitLocation;
+        private Boolean unlimited;
+        private Integer remainingVisits;
+        private Integer reservedVisits;
+    }
+}

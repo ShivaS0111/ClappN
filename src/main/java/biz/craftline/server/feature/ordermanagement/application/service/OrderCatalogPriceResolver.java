@@ -15,6 +15,9 @@ import biz.craftline.server.feature.businessstore.infra.repository.StoreOfferedP
 import biz.craftline.server.feature.businesstype.infra.entity.BusinessServiceEntity;
 import biz.craftline.server.feature.businesstype.infra.repository.BusinessServicesJpaRepository;
 import biz.craftline.server.feature.ordermanagement.domain.model.OrderItem;
+import biz.craftline.server.feature.subscriptionmanagement.infra.entity.StoreSubscriptionPackageEntity;
+import biz.craftline.server.feature.subscriptionmanagement.infra.repository.StoreSubscriptionPackageRepository;
+import biz.craftline.server.feature.subscriptionmanagement.infra.repository.StoreSubscriptionPackageTermRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
@@ -29,7 +32,7 @@ import java.util.Optional;
  * Services use the configured store price, then the business catalog amount.
  * Packages use the current package price after a live component refresh.
  * <p>
- * Order itemType convention (FE/orderService): 1 = PRODUCT, 2 = VIRTUAL, 3 = SERVICE, 4 = PACKAGE.
+ * Order itemType convention (FE/orderService): 1 = PRODUCT, 2 = VIRTUAL, 3 = SERVICE, 4 = PACKAGE, 5 = SUBSCRIPTION.
  * Returns empty when no price can be resolved.
  */
 @Component
@@ -40,6 +43,7 @@ public class OrderCatalogPriceResolver {
     private static final long ORDER_TYPE_PRODUCT = 1L;
     private static final long ORDER_TYPE_SERVICE = 3L;
     private static final long ORDER_TYPE_PACKAGE = 4L;
+    private static final long ORDER_TYPE_SUBSCRIPTION = 5L;
 
     private final ProductsOfferedByStoreRepository productsOfferedByStoreRepository;
     private final ServicesOfferedByStoreRepository servicesOfferedByStoreRepository;
@@ -48,6 +52,8 @@ public class OrderCatalogPriceResolver {
     private final ProductSellingPriceResolver productSellingPriceResolver;
     private final StoreOfferedPackageRepository storeOfferedPackageRepository;
     private final PackagePricingService packagePricingService;
+    private final StoreSubscriptionPackageRepository storeSubscriptionPackageRepository;
+    private final StoreSubscriptionPackageTermRepository storeSubscriptionPackageTermRepository;
 
     public Optional<Double> resolveUnitPrice(Long storeId, OrderItem item) {
         return resolveUnitPrice(storeId, item, true);
@@ -71,6 +77,9 @@ public class OrderCatalogPriceResolver {
         if (type == ORDER_TYPE_PACKAGE) {
             return resolvePackage(storeId, item.getItemIId());
         }
+        if (type == ORDER_TYPE_SUBSCRIPTION) {
+            return resolveSubscription(storeId, item.getItemIId(), item.getTermMonths());
+        }
         return Optional.empty();
     }
 
@@ -81,6 +90,18 @@ public class OrderCatalogPriceResolver {
         return storeOfferedPackageRepository.findById(packageId)
                 .filter(pkg -> storeId.equals(pkg.getStoreId()))
                 .filter(this::isSellablePackage);
+    }
+
+    private Optional<Double> resolveSubscription(Long storeId, Long packageId, Integer termMonths) {
+        if (storeId == null || packageId == null || termMonths == null) {
+            return Optional.empty();
+        }
+        StoreSubscriptionPackageEntity pkg = storeSubscriptionPackageRepository.findById(packageId).orElse(null);
+        if (pkg == null || !storeId.equals(pkg.getStoreId()) || !Boolean.TRUE.equals(pkg.getActive())) {
+            return Optional.empty();
+        }
+        return storeSubscriptionPackageTermRepository.findByPkg_IdAndTermMonths(packageId, termMonths)
+                .map(term -> term.getPrice());
     }
 
     private Optional<Double> resolvePackage(Long storeId, Long packageId) {

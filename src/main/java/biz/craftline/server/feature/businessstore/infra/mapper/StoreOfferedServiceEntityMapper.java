@@ -21,6 +21,7 @@ public class StoreOfferedServiceEntityMapper {
         service.setStoreId(entity.getStoreId());
         service.setBusinessId(entity.getBusinessId());
         service.setBusinessServiceId(entity.getBusinessServiceId());
+        service.setVisitLocation(entity.getVisitLocation());
         service.setCreatedBy(entity.getCreatedBy());
         service.setThumbnailUrl(entity.getThumbnailUrl());
         service.setGalleryUrls(entity.getGalleryUrls());
@@ -36,6 +37,7 @@ public class StoreOfferedServiceEntityMapper {
         entity.setStatus(store.getStatus());
         entity.setBusinessId(store.getBusinessId());
         entity.setBusinessServiceId(store.getBusinessServiceId());
+        entity.setVisitLocation(store.getVisitLocation());
         entity.setCreatedBy(store.getCreatedBy());
         entity.setThumbnailUrl(store.getThumbnailUrl());
         entity.setGalleryUrls(store.getGalleryUrls());

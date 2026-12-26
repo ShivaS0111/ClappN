@@ -10,6 +10,9 @@ import biz.craftline.server.feature.businessstore.infra.repository.BusinessEntit
 import biz.craftline.server.feature.businessstore.infra.repository.ProductsOfferedByStoreRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.ServicesOfferedByStoreRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreOfferedPackageRepository;
+import biz.craftline.server.feature.subscriptionmanagement.infra.entity.StoreSubscriptionPackageEntity;
+import biz.craftline.server.feature.subscriptionmanagement.infra.entity.StoreSubscriptionPackageServiceEntity;
+import biz.craftline.server.feature.subscriptionmanagement.infra.repository.StoreSubscriptionPackageRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
 import biz.craftline.server.feature.businesstype.infra.entity.BusinessProductEntity;
 import biz.craftline.server.feature.businesstype.infra.entity.BusinessServiceEntity;
@@ -39,6 +42,7 @@ public class GstComplianceService {
     private static final long ORDER_TYPE_PRODUCT = 1L;
     private static final long ORDER_TYPE_SERVICE = 3L;
     private static final long ORDER_TYPE_PACKAGE = 4L;
+    private static final long ORDER_TYPE_SUBSCRIPTION = 5L;
 
     private final PlatformGstConfigRepository platformRepository;
     private final BusinessEntityJpaRepository businessRepository;
@@ -46,6 +50,7 @@ public class GstComplianceService {
     private final ProductsOfferedByStoreRepository productsOfferedByStoreRepository;
     private final ServicesOfferedByStoreRepository servicesOfferedByStoreRepository;
     private final StoreOfferedPackageRepository storeOfferedPackageRepository;
+    private final StoreSubscriptionPackageRepository storeSubscriptionPackageRepository;
     private final BusinessProductJpaRepository businessProductJpaRepository;
     private final BusinessServicesJpaRepository businessServicesJpaRepository;
     private final SecurityContextService securityContextService;
@@ -256,6 +261,14 @@ public class GstComplianceService {
             BusinessServiceEntity service = businessServicesJpaRepository.findById(offering.getBusinessServiceId()).orElse(null);
             if (service == null) return new LineTax(null, GstRules.TAXABLE);
             return new LineTax(service.getSacCode(), GstRules.normalizeClassification(service.getTaxClassification()));
+        }
+        if (itemType == ORDER_TYPE_SUBSCRIPTION) {
+            StoreSubscriptionPackageEntity pkg = storeSubscriptionPackageRepository.findById(itemId).orElse(null);
+            if (pkg == null || pkg.getServices() == null || pkg.getServices().isEmpty()) {
+                return new LineTax(null, GstRules.TAXABLE);
+            }
+            StoreSubscriptionPackageServiceEntity first = pkg.getServices().get(0);
+            return lineTax(storeId, ORDER_TYPE_SERVICE, first.getStoreServiceId());
         }
         return new LineTax(null, GstRules.TAXABLE);
     }

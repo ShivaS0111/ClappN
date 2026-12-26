@@ -356,6 +356,9 @@ public class OrderServiceImpl implements OrderService {
                 }
                 itemEnt.setPackageContents(PackageContentsJson.write(packagePricingService.snapshotContents(pkg)));
             }
+            if (it.getItemType() != null && it.getItemType() == 5) {
+                itemEnt.setTermMonths(it.getTermMonths());
+            }
             var savedItem = orderItemRepository.save(itemEnt);
 
             // Allocate inventory for physical products (itemType 1 = PRODUCT)

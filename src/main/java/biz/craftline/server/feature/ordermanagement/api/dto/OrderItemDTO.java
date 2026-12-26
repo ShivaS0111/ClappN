@@ -20,6 +20,7 @@ public class OrderItemDTO {
     private Long itemId;
     /** Quantity of the item */
     private int quantity;
+    private Integer termMonths;
     /**
      * Unit price — ignored on place-order (server resolves from store/business catalog).
      * Populated on responses.
