@@ -57,6 +57,8 @@ public class CustomerAppService {
     private static final LocalTime DAY_END = LocalTime.of(18, 0);
     private static final int SLOT_MINUTES = 30;
 
+    private final CustomerCatalog catalog;
+    private final biz.craftline.server.feature.customermanagement.infra.mapper.CustomerEntityMapper customerMapper;
     private final SecurityContextService securityContextService;
     private final CustomerRepository customerRepository;
     private final CustomerSubscriptionSeatRepository seatRepository;
@@ -92,6 +94,12 @@ public class CustomerAppService {
                 bookings.add(named(withServices(BookingDetailsEntityMapper.toModel(entity))));
             }
         }
+        var names = new java.util.HashMap<Long, String>();
+        for (var booking : bookings) {
+            if (booking.getStoreId() != null) booking.setStoreName(names.computeIfAbsent(booking.getStoreId(),
+                    id -> storeRepository.findById(id).map(StoreEntity::getStoreName).orElse("Store")));
+        }
+        bookings.sort(java.util.Comparator.comparing(BookingDetailsDTO::getId).reversed());
         home.setBookings(bookings);
         return home;
     }
@@ -101,6 +109,7 @@ public class CustomerAppService {
         requireLinkedStore(storeId);
         LocalDate day = parseDate(date);
         int duration = durationMinutes == null || durationMinutes < 1 ? SLOT_MINUTES : durationMinutes;
+        if (duration > 540 || day.isBefore(LocalDate.now())) return List.of();
         List<CustomerSlotDTO> slots = new ArrayList<>();
         for (LocalTime time = DAY_START; !time.plusMinutes(duration).isAfter(DAY_END); time = time.plusMinutes(SLOT_MINUTES)) {
             if (day.equals(LocalDate.now()) && !time.isAfter(LocalTime.now())) {
@@ -132,6 +141,9 @@ public class CustomerAppService {
 
     @Transactional
     public BookingDetailsDTO book(CustomerBookingRequest request) {
+        if (request != null && request.getStoreId() != null && request.getSubscriptionSeatId() == null) {
+            return bookService(request);
+        }
         if (request == null || request.getSubscriptionSeatId() == null) {
             throw new IllegalArgumentException("subscriptionSeatId is required");
         }
@@ -159,6 +171,46 @@ public class CustomerAppService {
         BookingDetails created = withServices(BookingDetailsEntityMapper.toModel(saved));
         subscriptionBookingService.onCreated(created);
         return named(created);
+    }
+
+    private BookingDetailsDTO bookService(CustomerBookingRequest request) {
+        if (request.getServiceIds() == null || request.getServiceIds().size() != 1)
+            throw new IllegalArgumentException("Choose one service");
+        Long storeId = request.getStoreId();
+        if (!Integer.valueOf(1).equals(storeRepository.lockSalesStatus(storeId)))
+            throw new IllegalArgumentException("Store unavailable");
+        var link = catalog.requireLink(storeId);
+        var offer = catalog.requireOffer(link.store(), "SERVICE", request.getServiceIds().get(0));
+        if (!offer.available()) throw new IllegalArgumentException("Service unavailable");
+        LocalDate day = parseDate(request.getAppointmentDate());
+        LocalTime time = parseTime(request.getAppointmentTime());
+        int duration = offer.minutes();
+        checkTime(day, time, duration);
+        if (!slotAvailable(storeId, day, time, duration, null))
+            throw new IllegalArgumentException("Choose another time");
+        BookingDetails booking = new BookingDetails();
+        booking.setStoreId(storeId);
+        booking.setCustomerId(link.customer().getId());
+        booking.setServiceId(offer.key().id());
+        booking.setServiceIds(List.of(offer.key().id()));
+        booking.setAppointmentDate(toDate(day));
+        booking.setAppointmentTime(time.toString());
+        booking.setLocationType(request.getLocationType());
+        booking.setAddress("HOME".equalsIgnoreCase(request.getLocationType()) ? request.getAddress() : null);
+        booking.setDurationMinutes(duration);
+        booking.setBookingStatus("PENDING");
+        booking.setStaffId(resolveStaff(link.store(), request.getStaffId(), day, time, duration, null));
+        bookingVisitService.validate(booking, customerMapper.toDomain(link.customer()));
+        var saved = bookingDetailsRepository.save(BookingDetailsEntityMapper.toEntity(booking));
+        saveServices(saved.getId(), booking.getServiceIds());
+        return named(withServices(BookingDetailsEntityMapper.toModel(saved)));
+    }
+
+    static void checkTime(LocalDate day, LocalTime time, int duration) {
+        if (!LocalDateTime.of(day, time).isAfter(LocalDateTime.now()) || time.isBefore(DAY_START)
+                || time.getMinute() % SLOT_MINUTES != 0 || duration < 1 || duration > 540
+                || time.isAfter(DAY_END.minusMinutes(duration)))
+            throw new IllegalArgumentException("Choose an available future appointment");
     }
 
     @Transactional
@@ -194,7 +246,15 @@ public class CustomerAppService {
         booking.setStaffId(resolveStaff(store, request.getStaffId(), parseDate(request.getAppointmentDate()),
                 parseTime(request.getAppointmentTime()), booking.getDurationMinutes() == null ? SLOT_MINUTES : booking.getDurationMinutes(),
                 booking.getId()));
-        bookingVisitService.validate(booking);
+        if (booking.getSubscriptionId() == null) {
+            int minutes = booking.getDurationMinutes() == null ? SLOT_MINUTES : booking.getDurationMinutes();
+            checkTime(parseDate(request.getAppointmentDate()), parseTime(request.getAppointmentTime()), minutes);
+            var customer = linkedCustomers(securityContextService.getCurrentUserId()).stream()
+                    .filter(c -> c.getId().equals(entity.getCustomerId())).findFirst().orElseThrow();
+            bookingVisitService.validate(booking, customerMapper.toDomain(customer));
+        } else {
+            bookingVisitService.validate(booking);
+        }
         entity.setAppointmentDate(booking.getAppointmentDate());
         entity.setAppointmentTime(booking.getAppointmentTime());
         entity.setLocationType(booking.getLocationType());
@@ -276,7 +336,7 @@ public class CustomerAppService {
                 .stream()
                 .anyMatch(seat -> seat.getSubscription() != null && Objects.equals(seat.getSubscription().getStoreId(), storeId));
         if (!linked) {
-            throw new AccessDeniedException("This store is not linked to the signed-in customer");
+            catalog.requireLink(storeId);
         }
     }
 

@@ -6,6 +6,7 @@ import java.util.List;
 
 @Data
 public class CustomerBookingRequest {
+    private Long storeId;
     private Long subscriptionSeatId;
     private List<Long> serviceIds;
     private String appointmentDate;

@@ -867,6 +867,45 @@ class OrderServiceImplTest {
         verify(repository, never()).deleteById(any());
     }
 
+    @Test
+    void refundPickupReturnsOnlyTheSaleTotalAndPreservesTender() {
+        var order = cashOrderForReceipt();
+        order.setCustomerPickup(true);
+        when(securityContextService.getCurrentUserId()).thenReturn(9L);
+        orderService.recordCashReceipt(1L, 2000L);
+        orderService.refundPickup(1L);
+        verify(businessAuthorization).require(10L, "order.refund");
+        assertEquals("CANCELLED", order.getStatus());
+        assertEquals("REFUNDED", order.getPaymentInfo().getStatus());
+        assertEquals(2000L, order.getPaymentInfo().getCashReceivedMinor());
+        assertEquals(1245L, order.getCashRefundedMinor());
+        assertEquals(9L, order.getCashRefundedBy());
+        assertNotNull(order.getCashRefundedAt());
+        assertThrows(IllegalStateException.class, () -> orderService.refundPickup(1L));
+        assertThrows(IllegalStateException.class, () -> orderService.deleteOrder(1L));
+        verify(promotionService).reverseRedemptions(1L);
+    }
+
+    @Test
+    void refundRequiresPaidUncollectedPickupAndTargetBusinessPermission() {
+        var order = cashOrderForReceipt();
+        when(securityContextService.getCurrentUserId()).thenReturn(9L);
+        order.setCustomerPickup(true);
+        assertThrows(IllegalStateException.class, () -> orderService.refundPickup(1L));
+        orderService.recordCashReceipt(1L, 1245L);
+        order.setCustomerPickup(false);
+        order.setNotes("Customer pickup");
+        assertThrows(IllegalStateException.class, () -> orderService.refundPickup(1L));
+        order.setCustomerPickup(true);
+        order.setStatus("COMPLETED");
+        assertThrows(IllegalStateException.class, () -> orderService.refundPickup(1L));
+        order.setStatus("BLOCKED");
+        doThrow(new AccessDeniedException("Denied")).when(businessAuthorization).require(10L, "order.refund");
+        assertThrows(AccessDeniedException.class, () -> orderService.refundPickup(1L));
+        assertEquals("PAID", order.getPaymentInfo().getStatus());
+        verify(promotionService, never()).reverseRedemptions(anyLong());
+    }
+
     private OrderEntity cashOrderForReceipt() {
         OrderEntity order = pendingCashOrder();
         when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));

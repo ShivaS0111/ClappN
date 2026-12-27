@@ -17,6 +17,8 @@ public interface OrderService {
     Order updateOrder(Long id, Order order);
     void deleteOrder(Long id);
     void cancelOrder(Long id);
+
+    void refundPickup(Long id);
     void completeOrder(Long id);
     Order updateOrderStatus(Long id, String status);
 }

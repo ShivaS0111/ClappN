@@ -59,6 +59,7 @@ public class Order {
      */
     private Boolean acceptLowerClientDiscount;
     private String notes;
+    private boolean customerPickup;
 
     /** List of order items */
     private List<OrderItem> items;

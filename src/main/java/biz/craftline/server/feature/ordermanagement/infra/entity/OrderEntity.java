@@ -54,6 +54,12 @@ public class OrderEntity {
     @Column(columnDefinition = "TEXT")
     private String notes;
 
+    @Column(name = "customer_pickup", nullable = false, updatable = false)
+    private boolean customerPickup;
+    private LocalDateTime cashRefundedAt;
+    private Long cashRefundedBy;
+    private Long cashRefundedMinor;
+
     @Column(name = "seller_gstin", length = 15)
     private String sellerGstin;
     @Column(name = "seller_taxpayer_type", length = 20)

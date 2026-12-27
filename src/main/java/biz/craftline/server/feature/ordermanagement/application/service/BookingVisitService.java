@@ -28,6 +28,11 @@ public class BookingVisitService {
     private final BookingDetailsRepository bookingDetailsRepository;
 
     public void validate(BookingDetails booking) {
+        validate(booking, null);
+    }
+
+    // Self-service bookings already have a verified customer. Do not require staff workspace access.
+    public void validate(BookingDetails booking, Customer linkedCustomer) {
         if (booking == null) {
             throw new IllegalArgumentException("Booking is required");
         }
@@ -55,8 +60,11 @@ public class BookingVisitService {
             if (booking.getCustomerId() == null) {
                 throw new IllegalArgumentException("Customer not found");
             }
-            Customer customer = customerService.findById(booking.getCustomerId())
+            Customer customer = linkedCustomer != null ? linkedCustomer : customerService.findById(booking.getCustomerId())
                     .orElseThrow(() -> new IllegalArgumentException("Customer not found"));
+            if (linkedCustomer != null && !booking.getCustomerId().equals(customer.getId())) {
+                throw new IllegalArgumentException("Customer mismatch");
+            }
             if (customer.getPhone() == null || customer.getPhone().isBlank()) {
                 throw new IllegalArgumentException("Home visits need a customer phone number");
             }

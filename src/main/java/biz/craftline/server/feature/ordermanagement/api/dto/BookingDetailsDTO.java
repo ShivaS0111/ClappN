@@ -19,6 +19,7 @@ import java.util.List;
 public class BookingDetailsDTO {
     private Long id;
     private Long storeId;
+    private String storeName;
     private Long customerId;
     private Long serviceId;
     private List<Long> serviceIds;
@@ -28,6 +29,15 @@ public class BookingDetailsDTO {
     private Long invoiceId;
     /** Appointment date for the service */
     private Date appointmentDate;
+
+    /** Preserve the scheduling calendar day even when midnight serializes to the previous UTC day. */
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    public String getAppointmentDay() {
+        if (appointmentDate == null) return null;
+        return java.time.Instant.ofEpochMilli(appointmentDate.getTime())
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString();
+    }
+
     /** Appointment time for the service */
     private String appointmentTime;
     /** Location type: STORE, HOME */

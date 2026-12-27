@@ -1,6 +1,8 @@
 package biz.craftline.server.feature.customerapp.api.controller;
 
 import biz.craftline.server.config.security.RequirePermission;
+import biz.craftline.server.feature.customerapp.application.service.CustomerCatalog;
+import biz.craftline.server.feature.ordermanagement.application.service.CustomerPickupService;
 import biz.craftline.server.feature.customerapp.api.dto.CustomerBookingRequest;
 import biz.craftline.server.feature.customerapp.api.dto.CustomerEmployeeDTO;
 import biz.craftline.server.feature.customerapp.api.dto.CustomerHomeDTO;
@@ -20,6 +22,40 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CustomerAppController {
     private final CustomerAppService customerAppService;
+    private final CustomerCatalog catalog;
+    private final CustomerPickupService pickup;
+
+    @GetMapping("/shop")
+    @RequirePermission("order.read")
+    public ResponseEntity<APIResponse<CustomerCatalog.Shop>> shop() {
+        return APIResponse.success(catalog.shop(), "Your catalog and purchases");
+    }
+
+    @PutMapping("/sellers/{storeId}/rating")
+    @RequirePermission("customer.preferences")
+    public ResponseEntity<APIResponse<CustomerCatalog.Seller>> rate(@PathVariable Long storeId,
+            @RequestBody CustomerCatalog.Rating rating) {
+        return APIResponse.success(catalog.rate(storeId, rating), "Rating saved");
+    }
+
+    @PostMapping("/pickup/cart")
+    @RequirePermission("order.create")
+    public ResponseEntity<APIResponse<CustomerPickupService.Confirmation>> cart(
+            @RequestBody CustomerPickupService.Cart cart) {
+        return APIResponse.success(pickup.placeCart(cart), "Pickup order placed");
+    }
+
+    @PutMapping("/wishlist")
+    @RequirePermission("customer.preferences")
+    public ResponseEntity<APIResponse<Boolean>> wishlist(@RequestBody CustomerCatalog.Key key, @RequestParam boolean save) {
+        return APIResponse.success(catalog.wishlist(key, save), "Wishlist updated");
+    }
+
+    @PostMapping("/pickup")
+    @RequirePermission("order.create")
+    public ResponseEntity<APIResponse<CustomerPickupService.Confirmation>> pickup(@RequestBody CustomerPickupService.Request request) {
+        return APIResponse.success(pickup.place(request), "Pickup order placed");
+    }
 
     @GetMapping("/home")
     @RequirePermission("booking.read")

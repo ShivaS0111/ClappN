@@ -151,8 +151,18 @@ public class OrderServiceImpl implements OrderService {
 
     @Transactional
     public Order placeOrder(Order request) {
-        // Validate store access
         securityContextService.validateStoreAccess(request.getStoreId());
+        return checkout(request, null, allocationService::allocate);
+    }
+
+    @FunctionalInterface
+    interface Reservation {
+        void reserve(Long storeId, Long productId, int quantity, Long orderItemId);
+    }
+
+    // Staff checkout validates workspace access above. CustomerPickupService constructs its own
+    // single-line request and billing identity from an authenticated customer link.
+    Order checkout(Order request, BillingCustomer pickup, Reservation reservation) {
         requireActiveStore(request.getStoreId());
         // basic validation
         if (request.getItems() == null || request.getItems().isEmpty()) {
@@ -162,8 +172,8 @@ public class OrderServiceImpl implements OrderService {
         if (tender != null && request.getStoreId() == null) {
             throw new IllegalArgumentException("Cash and gateway orders require a store");
         }
-        BillingCustomer billing = BillingCustomer.legacy(request.getCustomerId());
-        if (tender != null && request.getCustomerId() != null) {
+        BillingCustomer billing = pickup != null ? pickup : BillingCustomer.legacy(request.getCustomerId());
+        if (pickup == null && tender != null && request.getCustomerId() != null) {
             if (!securityContextService.hasPermission("customer.read")) {
                 throw new AccessDeniedException("Customer access required");
             }
@@ -315,6 +325,7 @@ public class OrderServiceImpl implements OrderService {
 
         // persist order entity (without items first to avoid cascade issues)
         var entity = OrderEntityMapper.toEntity(request);
+        entity.setCustomerPickup(pickup != null);
         entity.setCurrencyCode(currencyFor(request.getStoreId()));
         gstComplianceService.applySettlement(entity, settlement);
         entity.setBillingCustomer(billing);
@@ -373,7 +384,7 @@ public class OrderServiceImpl implements OrderService {
             if (it.getItemType() != null && it.getItemType() == 1) {
                 Long offeringId = orderCatalogPriceResolver.resolveProductOfferingId(request.getStoreId(), it.getItemIId())
                         .orElseThrow(() -> new IllegalArgumentException("Product is not offered by this store"));
-                allocationService.allocate(request.getStoreId(), offeringId, it.getQuantity(), savedItem.getId());
+                reservation.reserve(request.getStoreId(), offeringId, it.getQuantity(), savedItem.getId());
             }
             if (it.getItemType() != null && it.getItemType() == 4) {
                 var pkg = orderCatalogPriceResolver.findSellablePackage(request.getStoreId(), it.getItemIId())
@@ -547,6 +558,38 @@ public class OrderServiceImpl implements OrderService {
         if (!CANCELLABLE.contains(status) && !status.isBlank()) {
             throw new IllegalStateException("Cannot cancel order in status: " + status);
         }
+        finishCancellation(id, entity);
+    }
+
+    @Override
+    @Transactional
+    public void refundPickup(Long id) {
+        OrderEntity order = repository.findByIdForUpdate(id)
+                .orElseThrow(() -> new EntityNotFoundException("Order not found: " + id));
+        Long store = order.getStoreId();
+        securityContextService.validateStoreAccess(store);
+        requireActiveStore(store);
+        businessAuthorization.require(requireOrderBusiness(store), "order.refund");
+        Long actor = securityContextService.getCurrentUserId();
+        if (actor == null) throw new AccessDeniedException("Refund requires a signed-in staff member");
+        var payment = order.getPaymentInfo();
+        var total = order.getTotalAmount();
+        if (!order.isCustomerPickup() || !OrderStatus.BLOCKED.name().equals(order.getStatus())
+                || order.getCashRefundedAt() != null || total == null || total.signum() <= 0
+                || payment == null || !payment.isCash() || !payment.isPaidInFull(total)
+                || payment.getCashReceivedMinor() == null) {
+            throw new IllegalStateException("Only fully paid, uncollected cash pickups can be refunded");
+        }
+        long minor = total.movePointRight(2).longValueExact();
+        if (payment.getCashReceivedMinor() < minor) throw new IllegalStateException("Incomplete cash receipt");
+        order.setCashRefundedMinor(minor);
+        order.setCashRefundedAt(java.time.LocalDateTime.now());
+        order.setCashRefundedBy(actor);
+        payment.setStatus("REFUNDED");
+        finishCancellation(id, order);
+    }
+
+    private void finishCancellation(Long id, OrderEntity entity) {
         releaseAllocations(id, false);
         promotionService.reverseRedemptions(id);
         entity.setStatus(OrderStatus.CANCELLED.name());
@@ -642,6 +685,7 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private void rejectPaidCashReversal(OrderEntity order) {
+        if (order.getCashRefundedAt() != null) throw new IllegalStateException("Refund history must be retained");
         if ((isCashOrder(order) || isGatewayOrder(order))
                 && "PAID".equalsIgnoreCase(order.getPaymentInfo().getStatus())) {
             throw new IllegalStateException("Cannot cancel or delete a paid order");
