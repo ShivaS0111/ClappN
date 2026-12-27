@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.paymentmanagement.api.controller;
 
+import biz.craftline.server.feature.paymentmanagement.application.PaymentStatuses;
 import biz.craftline.server.feature.paymentmanagement.application.service.PaymentOrderSyncService;
 import biz.craftline.server.feature.paymentmanagement.domain.PaymentProviderFactory;
 import biz.craftline.server.feature.paymentmanagement.infra.entity.PaymentTransaction;
@@ -224,10 +225,10 @@ public class WebhookController {
         txRepo.save(transaction);
 
         String orderPaymentStatus = switch (txStatus) {
-            case "COMPLETED" -> "PAID";
-            case "REFUNDED" -> "REFUNDED";
-            case "PARTIALLY_REFUNDED" -> "PARTIALLY_REFUNDED";
-            case "FAILED" -> "FAILED";
+            case "COMPLETED" -> PaymentStatuses.COMPLETED;
+            case "REFUNDED" -> PaymentStatuses.REFUNDED;
+            case "PARTIALLY_REFUNDED" -> PaymentStatuses.PARTIALLY_REFUNDED;
+            case "FAILED" -> PaymentStatuses.FAILED;
             default -> txStatus;
         };
         orderSyncService.syncFromTransaction(transaction, orderPaymentStatus);

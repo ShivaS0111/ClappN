@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.usermanagement.api.controller;
 
+import biz.craftline.server.feature.capability.*;
 import biz.craftline.server.config.security.UserScopeContext;
 import biz.craftline.server.config.security.UserScopeContextHolder;
 import biz.craftline.server.util.APIResponse;
@@ -14,9 +15,12 @@ import java.util.stream.Collectors;
 /**
  * Returns navigation routes filtered by the current request's DB-resolved roles/permissions.
  */
+@lombok.RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/navigation-config")
 public class NavigationController {
+
+    private final CapabilityEngine capabilities;
 
     private static final List<Map<String, Object>> ROUTES = List.of(
         route("/dashboard", "Dashboard", "DashboardPage", List.of(), List.of()),
@@ -54,6 +58,7 @@ public class NavigationController {
         List<String> userRoles = scope.getRoles();
         Set<String> userPermissions = scope.getPermissions();
 
+        var disabled = capabilities.disabledPaths(scope);
         List<Map<String, Object>> allowedRoutes = ROUTES.stream().filter(route -> {
             @SuppressWarnings("unchecked")
             List<String> requiredRoles = (List<String>) route.getOrDefault("requiredRoles", List.of());
@@ -64,7 +69,7 @@ public class NavigationController {
                     || userRoles.stream().anyMatch(r -> requiredRoles.stream().anyMatch(req -> req.equalsIgnoreCase(r)));
             boolean permAllowed = requiredPermissions.isEmpty()
                     || requiredPermissions.stream().allMatch(userPermissions::contains);
-            return roleAllowed && permAllowed;
+            return roleAllowed && permAllowed && !disabled.contains(route.get("path"));
         }).collect(Collectors.toList());
 
         return APIResponse.success(allowedRoutes, "Navigation config");

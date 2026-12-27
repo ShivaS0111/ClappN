@@ -27,6 +27,7 @@ public class BookingDetailsDTO {
     private Long subscriptionId;
     private Long subscriptionSeatId;
     private Long invoiceId;
+    private Boolean payAtBooking;
     /** Appointment date for the service */
     private Date appointmentDate;
 

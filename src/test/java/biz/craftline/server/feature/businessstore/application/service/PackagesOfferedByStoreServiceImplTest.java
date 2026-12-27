@@ -30,6 +30,7 @@ class PackagesOfferedByStoreServiceImplTest {
     @Mock private SecurityContextService securityContextService;
     @Mock private PackagePricingService packagePricingService;
 
+    @Mock private biz.craftline.server.feature.capability.CapabilityEngine capabilities;
     @InjectMocks
     private PackagesOfferedByStoreServiceImpl service;
 

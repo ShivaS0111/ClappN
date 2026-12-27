@@ -109,7 +109,7 @@ public class SubscriptionBookingService {
                 visitRepository.save(visit);
                 continue;
             }
-            if ("COMPLETED".equalsIgnoreCase(status) || "NO_SHOW".equalsIgnoreCase(status)) {
+            if (biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.consumesVisit(status)) {
                 CustomerSubscriptionEntitlementEntity entitlement = entitlementRepository
                         .findBySubscription_IdAndStoreServiceId(visit.getSubscriptionId(), visit.getStoreServiceId())
                         .orElse(null);

@@ -29,4 +29,6 @@ public class MeContextResponse {
     private List<Long> inactiveBusinessIds;
     private List<Long> inactiveStoreIds;
     private String employeeStatus;
+    private List<String> disabledPaths;
+    private boolean manageCapabilities;
 }

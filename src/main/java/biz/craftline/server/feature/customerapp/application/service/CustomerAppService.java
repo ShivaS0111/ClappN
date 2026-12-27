@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.customerapp.application.service;
 
+import biz.craftline.server.feature.capability.*;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreEntity;
 import biz.craftline.server.feature.businessstore.infra.repository.ServicesOfferedByStoreRepository;
@@ -72,6 +73,7 @@ public class CustomerAppService {
     private final BookingServiceRepository bookingServiceRepository;
     private final BookingDetailsNameEnricher bookingDetailsNameEnricher;
     private final SubscriptionBookingService subscriptionBookingService;
+    private final CapabilityEngine capabilities;
     private final BookingVisitService bookingVisitService;
 
     @Transactional(readOnly = true)
@@ -109,6 +111,7 @@ public class CustomerAppService {
         requireLinkedStore(storeId);
         LocalDate day = parseDate(date);
         int duration = durationMinutes == null || durationMinutes < 1 ? SLOT_MINUTES : durationMinutes;
+        capabilities.checkBooking(storeId, "STORE", duration);
         if (duration > 540 || day.isBefore(LocalDate.now())) return List.of();
         List<CustomerSlotDTO> slots = new ArrayList<>();
         for (LocalTime time = DAY_START; !time.plusMinutes(duration).isAfter(DAY_END); time = time.plusMinutes(SLOT_MINUTES)) {
@@ -130,6 +133,7 @@ public class CustomerAppService {
         LocalDate day = parseDate(date);
         LocalTime start = parseTime(time);
         int duration = durationMinutes == null || durationMinutes < 1 ? SLOT_MINUTES : durationMinutes;
+        capabilities.checkBooking(storeId, "STORE", duration);
         List<CustomerEmployeeDTO> free = new ArrayList<>();
         for (MembershipEntity membership : storeEmployees(storeId)) {
             if (employeeFree(storeId, membership.getId(), day, start, duration, null)) {
@@ -161,7 +165,7 @@ public class CustomerAppService {
         booking.setLocationType(request.getLocationType());
         booking.setAddress(request.getAddress());
         booking.setDurationMinutes(SLOT_MINUTES);
-        booking.setBookingStatus("PENDING");
+        booking.setBookingStatus("BOOKING_PLACED");
         booking.setStaffId(resolveStaff(store, request.getStaffId(), parseDate(request.getAppointmentDate()),
                 parseTime(request.getAppointmentTime()), SLOT_MINUTES, null));
         subscriptionBookingService.validateNewBooking(booking);
@@ -198,7 +202,7 @@ public class CustomerAppService {
         booking.setLocationType(request.getLocationType());
         booking.setAddress("HOME".equalsIgnoreCase(request.getLocationType()) ? request.getAddress() : null);
         booking.setDurationMinutes(duration);
-        booking.setBookingStatus("PENDING");
+        booking.setBookingStatus("BOOKING_PLACED");
         booking.setStaffId(resolveStaff(link.store(), request.getStaffId(), day, time, duration, null));
         bookingVisitService.validate(booking, customerMapper.toDomain(link.customer()));
         var saved = bookingDetailsRepository.save(BookingDetailsEntityMapper.toEntity(booking));
@@ -217,7 +221,7 @@ public class CustomerAppService {
     public BookingDetailsDTO cancel(Long bookingId) {
         BookingDetailsEntity entity = requireOwnBooking(bookingId);
         requireChangeWindow(entity);
-        if (!Set.of("PENDING", "CONFIRMED").contains(String.valueOf(entity.getBookingStatus()).toUpperCase())) {
+        if (!biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.customerCanChange(entity.getBookingStatus())) {
             throw new IllegalArgumentException("This booking cannot be cancelled");
         }
         entity.setBookingStatus("CANCELLED");
@@ -230,7 +234,7 @@ public class CustomerAppService {
     public BookingDetailsDTO reschedule(Long bookingId, CustomerRescheduleRequest request) {
         BookingDetailsEntity entity = requireOwnBooking(bookingId);
         requireChangeWindow(entity);
-        if (!Set.of("PENDING", "CONFIRMED").contains(String.valueOf(entity.getBookingStatus()).toUpperCase())) {
+        if (!biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.customerCanChange(entity.getBookingStatus())) {
             throw new IllegalArgumentException("This booking cannot be rescheduled");
         }
         StoreEntity store = requireStore(entity.getStoreId());
@@ -260,6 +264,7 @@ public class CustomerAppService {
         entity.setLocationType(booking.getLocationType());
         entity.setAddress(booking.getAddress());
         entity.setStaffId(booking.getStaffId());
+        entity.setBookingStatus("RESCHEDULED");
         return named(withServices(BookingDetailsEntityMapper.toModel(bookingDetailsRepository.save(entity))));
     }
 

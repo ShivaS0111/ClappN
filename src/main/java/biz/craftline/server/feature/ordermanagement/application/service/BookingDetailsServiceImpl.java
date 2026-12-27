@@ -1,6 +1,8 @@
 package biz.craftline.server.feature.ordermanagement.application.service;
 
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.feature.ordermanagement.application.enums.BookingStatus;
+import biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses;
 import biz.craftline.server.feature.ordermanagement.domain.model.BookingDetails;
 import biz.craftline.server.feature.ordermanagement.domain.service.BookingDetailsService;
 import biz.craftline.server.feature.ordermanagement.infra.entity.BookingDetailsEntity;
@@ -90,7 +92,7 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
         securityContextService.requireOperationalStore(bookingDetails.getStoreId());
         securityContextService.requireBookingStaff(bookingDetails.getStoreId(), bookingDetails.getStaffId());
         if (bookingDetails.getBookingStatus() == null) {
-            bookingDetails.setBookingStatus("PENDING");
+            bookingDetails.setBookingStatus(BookingStatus.BOOKING_PLACED.name());
         }
         bookingDetails.setInvoiceId(null);
         subscriptionBookingService.validateNewBooking(bookingDetails);
@@ -98,6 +100,10 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
         BookingDetailsEntity entity = BookingDetailsEntityMapper.toEntity(bookingDetails);
         BookingDetailsEntity saved = repository.save(entity);
         saveServices(saved.getId(), bookingDetails.getServiceIds());
+        if (Boolean.TRUE.equals(bookingDetails.getPayAtBooking())) {
+            bookingCompletionInvoiceService.collectAtBooking(saved);
+            saved = repository.save(saved);
+        }
         BookingDetails created = withServices(BookingDetailsEntityMapper.toModel(saved));
         subscriptionBookingService.onCreated(created);
         return created;
@@ -138,6 +144,7 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
         repository.findById(id).ifPresent(entity -> {
             securityContextService.validateStoreAccess(entity.getStoreId());
             securityContextService.requireOperationalStore(entity.getStoreId());
+            bookingCompletionInvoiceService.refundPrepaid(entity);
             subscriptionBookingService.onDeleted(id);
             bookingServiceRepository.deleteByBookingId(id);
             repository.deleteById(id);
@@ -202,10 +209,18 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
         return repository.findById(id).map(entity -> {
             securityContextService.validateStoreAccess(entity.getStoreId());
             securityContextService.requireOperationalStore(entity.getStoreId());
-            if (!"CANCELLED".equalsIgnoreCase(status)) securityContextService.requireBookingStaff(entity.getStoreId(), entity.getStaffId());
-            entity.setBookingStatus(status);
-            if ("COMPLETED".equalsIgnoreCase(status)) {
+            String canonical = LifecycleStatuses.booking(status);
+            try {
+                BookingStatus.valueOf(canonical);
+            } catch (IllegalArgumentException ex) {
+                throw new IllegalArgumentException("Invalid booking status: " + status);
+            }
+            if (!BookingStatus.CANCELLED.name().equals(canonical)) securityContextService.requireBookingStaff(entity.getStoreId(), entity.getStaffId());
+            entity.setBookingStatus(canonical);
+            if (LifecycleStatuses.closesBookingWork(canonical)) {
                 bookingCompletionInvoiceService.attach(entity);
+            } else if (BookingStatus.CANCELLED.name().equals(canonical)) {
+                bookingCompletionInvoiceService.refundPrepaid(entity);
             }
             BookingDetailsEntity saved = repository.save(entity);
             subscriptionBookingService.onStatusChange(id, status);

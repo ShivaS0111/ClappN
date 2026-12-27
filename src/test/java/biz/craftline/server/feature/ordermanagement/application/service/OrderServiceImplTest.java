@@ -787,9 +787,9 @@ class OrderServiceImplTest {
 
         Order placed = orderService.placeOrder(request);
 
-        assertEquals("BLOCKED", placed.getStatus());
+        assertEquals("ORDER_ACCEPTED", placed.getStatus());
         assertEquals(10.0, placed.getTotalAmount());
-        assertEquals("PENDING", placed.getPaymentInfo().getPaymentStatus());
+        assertEquals("PAYMENT_PENDING", placed.getPaymentInfo().getPaymentStatus());
         assertNull(placed.getPaymentInfo().getAmount());
     }
 
@@ -801,12 +801,12 @@ class OrderServiceImplTest {
         assertEquals(2000L, recorded.getPaymentInfo().getCashReceivedMinor());
         assertEquals(2000L, repeated.getPaymentInfo().getCashReceivedMinor());
 
-        assertEquals("BLOCKED", recorded.getStatus());
-        assertEquals("PAID", recorded.getPaymentInfo().getPaymentStatus());
+        assertEquals("ORDER_ACCEPTED", recorded.getStatus());
+        assertEquals("PAYMENT_COMPLETED", recorded.getPaymentInfo().getPaymentStatus());
         assertEquals(12.45, recorded.getPaymentInfo().getAmount());
         assertEquals(recorded.getPaymentInfo().getAmount(), repeated.getPaymentInfo().getAmount());
-        assertEquals("PAID", order.getPaymentInfo().getStatus());
-        verify(businessAuthorization, times(2)).require(10L, "payment.create");
+        assertEquals("PAYMENT_COMPLETED", order.getPaymentInfo().getStatus());
+        verify(businessAuthorization, times(2)).requireAny(10L, "payment.create");
     }
 
     @Test
@@ -832,10 +832,54 @@ class OrderServiceImplTest {
     @Test
     void cashReceiptRequiresPaymentPermissionInTheOrdersBusiness() {
         OrderEntity order = cashOrderForReceipt();
-        doThrow(new AccessDeniedException("Denied")).when(businessAuthorization).require(10L, "payment.create");
+        doThrow(new AccessDeniedException("Denied")).when(businessAuthorization).requireAny(10L, "payment.create");
 
         assertThrows(AccessDeniedException.class, () -> orderService.recordCashReceipt(1L, 1245L));
         assertEquals("PENDING", order.getPaymentInfo().getStatus());
+    }
+
+    @Test
+    void bookingCashReceiptUsesBookingPermissionAndLeavesPosReceiptOnPaymentCreate() {
+        OrderEntity order = cashOrderForReceipt();
+
+        var recorded = orderService.recordBookingCashReceipt(1L, 1245L);
+
+        assertEquals("PAYMENT_COMPLETED", recorded.getPaymentInfo().getPaymentStatus());
+        verify(businessAuthorization).requireAny(10L, "booking.create", "booking.update", "payment.create");
+        verify(businessAuthorization, never()).requireAny(10L, "payment.create");
+    }
+
+    @Test
+    void bookingUpdateCanCompleteAPaidBookingOrderWithoutOrderComplete() {
+        OrderEntity order = cashOrderForReceipt();
+        order.getPaymentInfo().setStatus("PAID");
+        order.getPaymentInfo().setAmount(12.45);
+        when(securityContextService.hasPermission(anyString()))
+                .thenAnswer(call -> "booking.update".equals(call.getArgument(0)));
+        when(orderItemRepository.findByOrder_Id(1L)).thenReturn(List.of());
+
+        assertThrows(AccessDeniedException.class, () -> orderService.completeOrder(1L));
+
+        orderService.completeBookingOrder(1L);
+
+        assertEquals("COMPLETED", order.getStatus());
+        verify(businessAuthorization).requireAny(10L, "booking.update", "order.complete", "order.update");
+    }
+
+    @Test
+    void bookingUpdateCanRefundAPaidUnfinishedBookingOrder() {
+        OrderEntity order = cashOrderForReceipt();
+        order.getPaymentInfo().setStatus("PAID");
+        order.getPaymentInfo().setAmount(12.45);
+        order.getPaymentInfo().setCashReceivedMinor(1245L);
+        when(securityContextService.getCurrentUserId()).thenReturn(42L);
+        when(orderItemRepository.findByOrder_Id(1L)).thenReturn(List.of());
+
+        orderService.refundBookingCash(1L);
+
+        assertEquals("CANCELLED", order.getStatus());
+        assertEquals("PAYMENT_REFUNDED", order.getPaymentInfo().getStatus());
+        verify(businessAuthorization).requireAny(10L, "booking.update", "booking.delete", "order.refund");
     }
 
     @Test
@@ -852,7 +896,7 @@ class OrderServiceImplTest {
         assertEquals("Updated", updated.getNotes());
         assertEquals(12.45, updated.getTotalAmount());
         assertEquals("CASH", updated.getPaymentInfo().getPaymentMethod());
-        assertEquals("PENDING", updated.getPaymentInfo().getPaymentStatus());
+        assertEquals("PAYMENT_PENDING", updated.getPaymentInfo().getPaymentStatus());
     }
 
     @Test
@@ -876,7 +920,7 @@ class OrderServiceImplTest {
         orderService.refundPickup(1L);
         verify(businessAuthorization).require(10L, "order.refund");
         assertEquals("CANCELLED", order.getStatus());
-        assertEquals("REFUNDED", order.getPaymentInfo().getStatus());
+        assertEquals("PAYMENT_REFUNDED", order.getPaymentInfo().getStatus());
         assertEquals(2000L, order.getPaymentInfo().getCashReceivedMinor());
         assertEquals(1245L, order.getCashRefundedMinor());
         assertEquals(9L, order.getCashRefundedBy());
@@ -902,7 +946,7 @@ class OrderServiceImplTest {
         order.setStatus("BLOCKED");
         doThrow(new AccessDeniedException("Denied")).when(businessAuthorization).require(10L, "order.refund");
         assertThrows(AccessDeniedException.class, () -> orderService.refundPickup(1L));
-        assertEquals("PAID", order.getPaymentInfo().getStatus());
+        assertEquals("PAYMENT_COMPLETED", order.getPaymentInfo().getStatus());
         verify(promotionService, never()).reverseRedemptions(anyLong());
     }
 

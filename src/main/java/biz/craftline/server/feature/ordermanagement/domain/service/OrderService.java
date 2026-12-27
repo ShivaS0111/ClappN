@@ -14,11 +14,14 @@ public interface OrderService {
     Order getOrder(Long id);
     Order placeOrder(Order order);
     Order recordCashReceipt(Long id, long amountReceivedMinor);
+    Order recordBookingCashReceipt(Long id, long amountReceivedMinor);
     Order updateOrder(Long id, Order order);
     void deleteOrder(Long id);
     void cancelOrder(Long id);
 
     void refundPickup(Long id);
+    void refundBookingCash(Long id);
     void completeOrder(Long id);
+    void completeBookingOrder(Long id);
     Order updateOrderStatus(Long id, String status);
 }

@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.ordermanagement.application.service;
 
+import biz.craftline.server.feature.capability.*;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
 import biz.craftline.server.feature.customerapp.application.service.CustomerCatalog;
@@ -29,6 +30,7 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class CustomerPickupService {
+    private final CapabilityEngine capabilities;
     private final CustomerCatalog catalog;
     private final StoreRepository stores;
     private final CustomerEntityMapper mapper;
@@ -63,6 +65,7 @@ public class CustomerPickupService {
         if (!Integer.valueOf(1).equals(stores.lockSalesStatus(cart.storeId())))
             throw new IllegalArgumentException("Store unavailable");
         var link = catalog.requireLink(cart.storeId());
+        capabilities.require(cart.storeId(), Capability.PICKUP);
         var lines = new java.util.ArrayList<OrderItem>();
         for (var item : cart.items()) {
             var offer = catalog.requireOffer(link.store(), "PRODUCT", item.productId());

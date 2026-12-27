@@ -320,8 +320,8 @@ public class StoreController {
         
         int activeCustomers = (int) customers.stream().filter(c -> c.getStatus() == 1).count();
         int pendingOrders = (int) orders.stream()
-                .filter(o -> "CREATED".equals(o.getStatus()) || "BLOCKED".equals(o.getStatus())
-                        || "CONFIRMED".equals(o.getStatus()))
+                .filter(o -> biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.isOpenOrder(
+                        o.getStatus(), o.isCustomerPickup()))
                 .count();
 
         LocalDate today = LocalDate.now();
@@ -336,7 +336,8 @@ public class StoreController {
             LocalDate date = order.getOrderDate().toLocalDate();
             if (date.isAfter(today)) continue;
             if (date.equals(today)) todayOrders++;
-            if (!"COMPLETED".equals(order.getStatus()) && !"DELIVERED".equals(order.getStatus())) continue;
+            if (!biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.isSettledSale(
+                    order.getStatus(), order.isCustomerPickup())) continue;
             if (order.getTotalAmount() == null) continue;
             String code = order.getCurrencyCode() == null ? "INR" : order.getCurrencyCode();
             Revenue sale = new Revenue(BigDecimal.valueOf(order.getTotalAmount()), 1);

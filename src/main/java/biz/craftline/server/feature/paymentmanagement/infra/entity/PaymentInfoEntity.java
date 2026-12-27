@@ -31,7 +31,8 @@ public class PaymentInfoEntity {
     }
 
     public boolean isPaidInFull(BigDecimal payable) {
-        return "PAID".equalsIgnoreCase(status) && payable != null && payable.signum() >= 0
+        return biz.craftline.server.feature.paymentmanagement.application.PaymentStatuses.isCompleted(status)
+                && payable != null && payable.signum() >= 0
                 && amount != null && Double.isFinite(amount)
                 && BigDecimal.valueOf(amount).compareTo(payable.setScale(2, RoundingMode.HALF_UP)) == 0;
     }

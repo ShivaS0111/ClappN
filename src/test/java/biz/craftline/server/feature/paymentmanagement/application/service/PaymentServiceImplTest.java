@@ -89,7 +89,7 @@ class PaymentServiceImplTest {
 
         PaymentTransaction result = paymentService.confirm("pi_1");
         assertEquals("COMPLETED", result.getStatus());
-        verify(orderSyncService).syncFromTransaction(any(), eq("PAID"));
+        verify(orderSyncService).syncFromTransaction(any(), eq("PAYMENT_COMPLETED"));
     }
 
     @Test
@@ -113,7 +113,7 @@ class PaymentServiceImplTest {
         PaymentTransaction result = paymentService.refund("pi_1", null);
         assertEquals("REFUNDED", result.getStatus());
         verify(provider).refund("pi_1", "cs_1", null, "USD");
-        verify(orderSyncService).syncFromTransaction(any(), eq("REFUNDED"));
+        verify(orderSyncService).syncFromTransaction(any(), eq("PAYMENT_REFUNDED"));
     }
 
     @Test
@@ -158,7 +158,7 @@ class PaymentServiceImplTest {
 
         PaymentTransaction result = paymentService.confirm("pi_1");
         assertEquals("COMPLETED", result.getStatus());
-        verify(orderSyncService).syncFromTransaction(any(), eq("PAID"));
+        verify(orderSyncService).syncFromTransaction(any(), eq("PAYMENT_COMPLETED"));
     }
 
     @Test
@@ -192,7 +192,7 @@ class PaymentServiceImplTest {
         PaymentTransaction result = paymentService.settleRazorpay(10L, "order_1", "pay_1", "sig");
         assertEquals("COMPLETED", result.getStatus());
         assertEquals("pay_1", result.getProviderPaymentId());
-        verify(orderSyncService).syncFromTransaction(any(), eq("PAID"));
+        verify(orderSyncService).syncFromTransaction(any(), eq("PAYMENT_COMPLETED"));
     }
 
     @Test
@@ -227,7 +227,7 @@ class PaymentServiceImplTest {
         PaymentTransaction result = paymentService.settleStripeSession(10L, "cs_1");
         assertEquals("COMPLETED", result.getStatus());
         assertEquals("pi_1", result.getProviderPaymentId());
-        verify(orderSyncService).syncFromTransaction(any(), eq("PAID"));
+        verify(orderSyncService).syncFromTransaction(any(), eq("PAYMENT_COMPLETED"));
     }
 
     @Test

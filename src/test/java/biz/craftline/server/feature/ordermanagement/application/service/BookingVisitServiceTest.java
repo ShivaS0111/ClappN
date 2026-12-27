@@ -27,6 +27,7 @@ class BookingVisitServiceTest {
     @Mock ServicesOfferedByStoreRepository servicesOfferedByStoreRepository;
     @Mock CustomerService customerService;
     @Mock BookingDetailsRepository bookingDetailsRepository;
+    @Mock biz.craftline.server.feature.capability.CapabilityEngine capabilities;
     @InjectMocks BookingVisitService service;
 
     @Test

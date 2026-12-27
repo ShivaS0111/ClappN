@@ -13,7 +13,7 @@ import biz.craftline.server.feature.invoicemanagement.domain.service.InvoiceDoma
 import biz.craftline.server.feature.invoicemanagement.infra.entity.InvoiceEntity;
 import biz.craftline.server.feature.invoicemanagement.infra.entity.InvoiceItemEntity;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderEntity;
-import biz.craftline.server.feature.ordermanagement.application.enums.OrderStatus;
+import biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderItemEntity;
 import biz.craftline.server.feature.ordermanagement.infra.repository.OrderItemRepository;
 import biz.craftline.server.feature.ordermanagement.infra.repository.OrderRepository;
@@ -62,6 +62,35 @@ public class InvoiceServiceImpl implements InvoiceDomainService {
                 .map(business -> business.getId())
                 .orElseThrow(() -> new IllegalStateException("Invoice generation requires a store with an owning business"));
         businessAuthorization.require(businessId, "invoice.create");
+        return generateAuthorized(orderId, storeId, order);
+    }
+
+    @Override
+    @Transactional
+    public Invoice generateForBooking(Long orderId, Long storeId) {
+        if (orderId == null) {
+            throw new IllegalArgumentException("orderId is required");
+        }
+        if (storeId == null) {
+            throw new IllegalArgumentException("storeId is required");
+        }
+        securityContextService.validateStoreAccess(storeId);
+
+        OrderEntity order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
+        securityContextService.validateStoreAccess(order.getStoreId());
+        if (!storeId.equals(order.getStoreId())) {
+            throw new AccessDeniedException("Order does not belong to store: " + storeId);
+        }
+        Long businessId = storeRepository.findById(storeId)
+                .map(StoreEntity::getBusiness)
+                .map(business -> business.getId())
+                .orElseThrow(() -> new IllegalStateException("Invoice generation requires a store with an owning business"));
+        businessAuthorization.requireAny(businessId, "booking.update", "invoice.create");
+        return generateAuthorized(orderId, storeId, order);
+    }
+
+    private Invoice generateAuthorized(Long orderId, Long storeId, OrderEntity order) {
 
         // Idempotent: return existing non-void invoice for the order
         Optional<InvoiceEntity> existing = findActiveInvoice(invoiceRepository.findByOrderIdOrderByIdDesc(orderId));
@@ -73,7 +102,7 @@ public class InvoiceServiceImpl implements InvoiceDomainService {
             }
             return mapper.toDomain(invoice, invoiceItemRepository.findByInvoiceId(invoice.getId()));
         }
-        if (!OrderStatus.COMPLETED.name().equals(order.getStatus())) {
+        if (!LifecycleStatuses.isSettledSale(order.getStatus(), order.isCustomerPickup())) {
             throw new IllegalStateException("Complete the order before generating an invoice");
         }
         if (order.getPaymentInfo() == null || !order.getPaymentInfo().isPaidInFull(order.getTotalAmount())) {

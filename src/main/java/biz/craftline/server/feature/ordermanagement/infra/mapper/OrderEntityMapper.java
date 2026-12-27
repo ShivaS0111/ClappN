@@ -52,7 +52,8 @@ public class OrderEntityMapper {
         model.setBillingCustomer(entity.getBillingCustomer());
         model.setTotalAmount(entity.getTotalAmount() != null ? entity.getTotalAmount().doubleValue() : null);
         model.setOrderDate(entity.getOrderDate());
-        model.setStatus(entity.getStatus());
+        model.setStatus(biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.order(
+                entity.getStatus(), entity.isCustomerPickup()));
         // Pricing breakdown
         model.setSubtotal(entity.getSubtotal() != null ? entity.getSubtotal().doubleValue() : null);
         model.setTotalGst(entity.getTotalGst() != null ? entity.getTotalGst().doubleValue() : null);
@@ -85,7 +86,8 @@ public class OrderEntityMapper {
                 .currencyCode(e.getCurrencyCode())
                 .customerId(e.getCustomerId())
                 .billingCustomer(e.getBillingCustomer())
-                .status(e.getStatus())
+                .status(biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.order(
+                        e.getStatus(), e.isCustomerPickup()))
                 .totalAmount(e.getTotalAmount().doubleValue())
                 .orderDate(e.getOrderDate())
                 .subtotal(e.getSubtotal() != null ? e.getSubtotal().doubleValue() : null)

@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.inventorymanagement.application.service;
 
+import biz.craftline.server.feature.capability.*;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.config.security.UserScopeContextHolder;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedProductEntity;
@@ -35,6 +36,7 @@ public class ProductLotServiceImpl implements ProductLotService {
     private final ProductsOfferedByStoreRepository offerings;
     private final ProductLotTransactionRepository transactionRepository;
     private final StoreInventoryService storeInventoryService;
+    private final CapabilityEngine capabilities;
     private final SecurityContextService securityContextService;
     private final biz.craftline.server.feature.businessstore.application.service.PackagePricingService packagePricingService;
 
@@ -108,7 +110,10 @@ public class ProductLotServiceImpl implements ProductLotService {
         var offering = (forWrite ? offerings.findByIdForUpdate(offeringId) : offerings.findById(offeringId))
                 .orElseThrow(() -> new EntityNotFoundException("Store offering not found: " + offeringId));
         securityContextService.validateStoreAccess(offering.getStoreId());
-        if (forWrite) securityContextService.requireOperationalStore(offering.getStoreId());
+        if (forWrite) {
+            securityContextService.requireOperationalStore(offering.getStoreId());
+            capabilities.require(offering.getStoreId(), Capability.LOT_MANAGEMENT);
+        }
         var allowed = securityContextService.getAccessibleStoreIds();
         if (offering.getStoreId() == null || (allowed != null && !allowed.contains(offering.getStoreId()))) {
             throw new AccessDeniedException("Store offering is outside the selected workspace");
@@ -130,6 +135,7 @@ public class ProductLotServiceImpl implements ProductLotService {
                 .orElseThrow(() -> new IllegalArgumentException("Lot not found for id:" + lot.getId()));
         securityContextService.validateStoreAccess(existing.getStoreId());
         securityContextService.requireOperationalStore(existing.getStoreId());
+        capabilities.require(existing.getStoreId(), Capability.LOT_MANAGEMENT);
         securityContextService.validateStoreAccess(lot.getStoreId());
         if (!Objects.equals(existing.getStoreId(), lot.getStoreId())
                 || !Objects.equals(existing.getProductId(), lot.getProductId())) {
@@ -158,6 +164,7 @@ public class ProductLotServiceImpl implements ProductLotService {
         return lotRepository.findByIdForUpdate(id).map(entity -> {
             securityContextService.validateStoreAccess(entity.getStoreId());
             securityContextService.requireOperationalStore(entity.getStoreId());
+            capabilities.require(entity.getStoreId(), Capability.LOT_MANAGEMENT);
             if (entity.getBlocked() != 0 || entity.getSold() != 0 || transactionRepository.existsByProductLot(entity)) {
                 throw new IllegalStateException("Cannot delete a lot with reservations, sales, or transaction history");
             }

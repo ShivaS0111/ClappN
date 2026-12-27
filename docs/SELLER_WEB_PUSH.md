@@ -19,5 +19,5 @@ Use a temporary seller with booking.read and order.read and a separate customer 
 
 V54 records new orders, order status and payment changes, new bookings and status or schedule changes. Writes and queued deliveries share the same transaction. The server checks current store access and permissions before sending. It leases due rows every 1.5 seconds, retries transient failures up to five attempts, drops work older than ten minutes and deletes registrations on HTTP 404 or 410. A successful push-provider response alone does not prove that the operating system displayed an alert.
 
-Notifications contain a resource type, numeric identifiers and change type. The existing dashboard bell independently checks active lists while visible. Browser push needs browser and OS permission, provider connectivity and background delivery support. A closed dashboard tab is supported by design. Delivery with the browser process fully shut down depends on the platform.
+Notifications contain a resource type, numeric identifiers and change type. The dashboard bell reads the saved V55 inbox at `/api/me/seller-notifications` while visible. Browser push needs browser and OS permission, provider connectivity and background delivery support. A closed dashboard tab is supported by design. Delivery with the browser process fully shut down depends on the platform.
 

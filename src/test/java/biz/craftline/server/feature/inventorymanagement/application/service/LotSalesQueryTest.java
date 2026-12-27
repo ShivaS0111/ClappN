@@ -107,7 +107,7 @@ class LotSalesQueryTest {
                 allocation(22L, 3),
                 allocation(23L, 1)
         ));
-        when(orderItemRepository.findById(21L)).thenReturn(Optional.of(item(25, 2, OrderItemStatus.PENDING, OrderStatus.BLOCKED)));
+        when(orderItemRepository.findById(21L)).thenReturn(Optional.of(item(25, 2, OrderItemStatus.PENDING, OrderStatus.READY_FOR_PICKUP)));
         when(orderItemRepository.findById(22L)).thenReturn(Optional.of(item(25, 3, OrderItemStatus.CANCELLED, OrderStatus.COMPLETED)));
         when(orderItemRepository.findById(23L)).thenReturn(Optional.of(item(25, 1, OrderItemStatus.RETURNED, OrderStatus.COMPLETED)));
 

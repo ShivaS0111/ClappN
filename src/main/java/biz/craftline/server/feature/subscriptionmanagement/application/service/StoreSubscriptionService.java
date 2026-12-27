@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.subscriptionmanagement.application.service;
 
+import biz.craftline.server.feature.capability.*;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedServiceEntity;
 import biz.craftline.server.feature.businessstore.infra.repository.ServicesOfferedByStoreRepository;
@@ -58,6 +59,7 @@ public class StoreSubscriptionService {
     private final OrderService orderService;
     private final InvoiceDomainService invoiceDomainService;
     private final SecurityContextService securityContextService;
+    private final CapabilityEngine capabilities;
     private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
@@ -80,6 +82,7 @@ public class StoreSubscriptionService {
         }
         securityContextService.validateStoreAccess(dto.getStoreId());
         securityContextService.requireOperationalStore(dto.getStoreId());
+        capabilities.require(dto.getStoreId(), Capability.SUBSCRIPTIONS);
         validatePackage(dto);
 
         StoreSubscriptionPackageEntity entity = dto.getId() == null
@@ -125,6 +128,7 @@ public class StoreSubscriptionService {
         StoreSubscriptionPackageEntity pkg = requirePackage(id);
         securityContextService.validateStoreAccess(pkg.getStoreId());
         securityContextService.requireOperationalStore(pkg.getStoreId());
+        capabilities.require(pkg.getStoreId(), Capability.SUBSCRIPTIONS);
         pkg.setActive(active);
         return toPackageDto(packageRepository.save(pkg));
     }
@@ -158,6 +162,7 @@ public class StoreSubscriptionService {
         }
         securityContextService.validateStoreAccess(request.getStoreId());
         securityContextService.requireOperationalStore(request.getStoreId());
+        capabilities.require(request.getStoreId(), Capability.SUBSCRIPTIONS);
 
         StoreSubscriptionPackageEntity pkg = requirePackage(request.getPackageId());
         if (!Objects.equals(pkg.getStoreId(), request.getStoreId()) || !Boolean.TRUE.equals(pkg.getActive())) {
@@ -258,6 +263,7 @@ public class StoreSubscriptionService {
         CustomerSubscriptionEntity sold = requireSold(subscriptionId);
         securityContextService.validateStoreAccess(sold.getStoreId());
         securityContextService.requireOperationalStore(sold.getStoreId());
+        capabilities.require(sold.getStoreId(), Capability.SUBSCRIPTIONS);
         expireIfNeeded(sold);
         if (!"ACTIVE".equals(sold.getStatus())) {
             throw new IllegalArgumentException("Seats can be assigned only on an active subscription");
@@ -278,6 +284,7 @@ public class StoreSubscriptionService {
         CustomerSubscriptionEntity sold = requireSold(subscriptionId);
         securityContextService.validateStoreAccess(sold.getStoreId());
         securityContextService.requireOperationalStore(sold.getStoreId());
+        capabilities.require(sold.getStoreId(), Capability.SUBSCRIPTIONS);
         expireIfNeeded(sold);
         if (!"ACTIVE".equals(sold.getStatus())) {
             throw new IllegalArgumentException("Seats can be added only on an active subscription");

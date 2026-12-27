@@ -64,7 +64,7 @@ class WebhookControllerTest {
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals("COMPLETED", tx.getStatus());
         assertEquals("pi_1", tx.getProviderPaymentId());
-        verify(orderSyncService).syncFromTransaction(any(), eq("PAID"));
+        verify(orderSyncService).syncFromTransaction(any(), eq("PAYMENT_COMPLETED"));
     }
 
     @Test
@@ -112,7 +112,7 @@ class WebhookControllerTest {
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals("COMPLETED", tx.getStatus());
         assertEquals("pay_1", tx.getProviderPaymentId());
-        verify(orderSyncService).syncFromTransaction(any(), eq("PAID"));
+        verify(orderSyncService).syncFromTransaction(any(), eq("PAYMENT_COMPLETED"));
     }
 
     @Test

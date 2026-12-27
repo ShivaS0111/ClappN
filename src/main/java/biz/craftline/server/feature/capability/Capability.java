@@ -1,0 +1,30 @@
+package biz.craftline.server.feature.capability;
+
+import java.util.List;
+
+public enum Capability {
+    POS("Point of sale", "/pos"),
+    BOOKINGS("Bookings", "/bookings"),
+    HOME_VISITS("Home visits", "/home-visits"),
+    LOT_MANAGEMENT("Lot management", "/manage-lots"),
+    PACKAGES("Package sales and management", "/packages"),
+    PICKUP("Customer pickup orders"),
+    SUBSCRIPTIONS("Subscription sales and management", "/subscriptions"),
+    MAX_BOOKING_MINUTES("Maximum booking duration in minutes", 0, 1440);
+
+    public final String label;
+    public final int platformDefault;
+    public final int maximum;
+    public final List<String> paths;
+
+    Capability(String label, String... paths) {
+        this(label, 1, 1, paths);
+    }
+
+    Capability(String label, int platformDefault, int maximum, String... paths) {
+        this.label = label;
+        this.platformDefault = platformDefault;
+        this.maximum = maximum;
+        this.paths = List.of(paths);
+    }
+}

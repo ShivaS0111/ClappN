@@ -36,7 +36,10 @@ class MeContextControllerTest {
                 """);
         jdbc.execute("ALTER TABLE store ADD country_code VARCHAR(2)");
         jdbc.execute("UPDATE store SET country_code='US' WHERE id=13");
-        controller = new MeContextController(new NamedParameterJdbcTemplate(jdbc));
+        jdbc.execute("ALTER TABLE store ADD business_type BIGINT");
+        jdbc.execute("CREATE TABLE capability_setting (store_id BIGINT,business_id BIGINT,type_id BIGINT,setting_key VARCHAR,setting_value INT)");
+        controller = new MeContextController(new NamedParameterJdbcTemplate(jdbc),
+                new biz.craftline.server.feature.capability.CapabilityEngine(jdbc));
     }
 
     @AfterEach

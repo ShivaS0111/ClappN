@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.usermanagement.api.controller;
 
+import biz.craftline.server.feature.capability.*;
 import biz.craftline.server.feature.businessstore.domain.model.StoreCurrency;
 import biz.craftline.server.config.security.UserScopeContext;
 import biz.craftline.server.config.security.UserScopeContextHolder;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class MeContextController {
     private final NamedParameterJdbcTemplate jdbc;
+    private final CapabilityEngine capabilities;
 
     private List<WorkspaceOption> workspaceBusinesses(UserScopeContext scope) {
         List<Long> ids = scope.getAccessibleBusinessIds();
@@ -98,6 +100,8 @@ public class MeContextController {
                         SELECT target.id FROM store target LEFT JOIN business b ON b.id = target.business_id
                         WHERE (target.status <> 1 OR b.status <> 1 OR b.id IS NULL)
                         """, scope.getAccessibleStoreIds(), scope.isUnrestricted()))
+                .disabledPaths(capabilities.disabledPaths(scope))
+                .manageCapabilities(CapabilityEngine.canManage(scope))
                 .employeeStatus(employeeStatus(scope))
                 .build();
         

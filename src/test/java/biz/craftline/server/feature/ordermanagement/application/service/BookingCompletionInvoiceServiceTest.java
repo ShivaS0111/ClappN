@@ -9,6 +9,8 @@ import biz.craftline.server.feature.ordermanagement.domain.model.OrderItem;
 import biz.craftline.server.feature.ordermanagement.domain.service.OrderService;
 import biz.craftline.server.feature.ordermanagement.infra.entity.BookingDetailsEntity;
 import biz.craftline.server.feature.ordermanagement.infra.entity.BookingServiceEntity;
+import biz.craftline.server.feature.ordermanagement.infra.entity.OrderEntity;
+import biz.craftline.server.feature.ordermanagement.infra.entity.OrderItemEntity;
 import biz.craftline.server.feature.ordermanagement.infra.repository.BookingServiceRepository;
 import biz.craftline.server.feature.ordermanagement.infra.repository.OrderItemRepository;
 import biz.craftline.server.feature.subscriptionmanagement.infra.entity.CustomerSubscriptionEntity;
@@ -78,7 +80,7 @@ class BookingCompletionInvoiceServiceTest {
         placed.setItems(List.of(savedItem));
         when(orderService.placeOrder(any())).thenReturn(placed);
         Invoice invoice = Invoice.builder().id(30L).build();
-        when(invoiceDomainService.generate(9L, 1L)).thenReturn(invoice);
+        when(invoiceDomainService.generateForBooking(9L, 1L)).thenReturn(invoice);
 
         service.attach(booking);
 
@@ -87,8 +89,8 @@ class BookingCompletionInvoiceServiceTest {
         assertEquals(3L, order.getValue().getItems().get(0).getItemType());
         assertEquals(7L, order.getValue().getItems().get(0).getItemIId());
         assertEquals("Saree Pico", order.getValue().getItems().get(0).getItemName());
-        verify(orderService).recordCashReceipt(9L, 8000L);
-        verify(orderService).completeOrder(9L);
+        verify(orderService).recordBookingCashReceipt(9L, 8000L);
+        verify(orderService).completeBookingOrder(9L);
         assertEquals(30L, booking.getInvoiceId());
         assertEquals(15L, booking.getOrderItemId());
     }
@@ -122,7 +124,7 @@ class BookingCompletionInvoiceServiceTest {
         savedItem.setId(16L);
         placed.setItems(List.of(savedItem));
         when(orderService.placeOrder(any())).thenReturn(placed);
-        when(invoiceDomainService.generate(10L, 1L)).thenReturn(Invoice.builder().id(31L).build());
+        when(invoiceDomainService.generateForBooking(10L, 1L)).thenReturn(Invoice.builder().id(31L).build());
 
         service.attach(booking);
 
@@ -131,7 +133,49 @@ class BookingCompletionInvoiceServiceTest {
         assertEquals(2, order.getValue().getItems().size());
         assertEquals(7L, order.getValue().getItems().get(0).getItemIId());
         assertEquals(6L, order.getValue().getItems().get(1).getItemIId());
-        verify(orderService).recordCashReceipt(10L, 23000L);
+        verify(orderService).recordBookingCashReceipt(10L, 23000L);
         assertEquals(31L, booking.getInvoiceId());
+    }
+
+    @Test
+    void collectsCashAtBookingAndInvoicesTheSameOrderOnCompletion() {
+        BookingDetailsEntity booking = new BookingDetailsEntity();
+        booking.setId(12L);
+        booking.setStoreId(1L);
+        booking.setCustomerId(4L);
+        booking.setServiceId(6L);
+        StoreOfferedServiceEntity offering = new StoreOfferedServiceEntity();
+        offering.setId(6L);
+        offering.setStoreId(1L);
+        offering.setAliasName("Alterations");
+        when(bookingServiceRepository.findByBookingIdOrderById(12L)).thenReturn(List.of());
+        when(servicesOfferedByStoreRepository.findById(6L)).thenReturn(Optional.of(offering));
+        Order placed = new Order();
+        placed.setId(20L);
+        placed.setTotalAmount(150d);
+        OrderItem savedItem = new OrderItem();
+        savedItem.setId(40L);
+        placed.setItems(List.of(savedItem));
+        when(orderService.placeOrder(any())).thenReturn(placed);
+
+        service.collectAtBooking(booking);
+
+        verify(orderService).recordBookingCashReceipt(20L, 15000L);
+        verify(orderService, never()).completeBookingOrder(20L);
+        assertEquals(40L, booking.getOrderItemId());
+
+        OrderEntity order = new OrderEntity();
+        order.setId(20L);
+        OrderItemEntity item = new OrderItemEntity();
+        item.setId(40L);
+        item.setOrder(order);
+        when(orderItemRepository.findById(40L)).thenReturn(Optional.of(item));
+        when(invoiceDomainService.generateForBooking(20L, 1L)).thenReturn(Invoice.builder().id(41L).build());
+
+        service.attach(booking);
+
+        verify(orderService).completeBookingOrder(20L);
+        verify(invoiceDomainService).generateForBooking(20L, 1L);
+        assertEquals(41L, booking.getInvoiceId());
     }
 }

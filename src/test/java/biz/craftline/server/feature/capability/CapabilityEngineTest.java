@@ -1,0 +1,105 @@
+package biz.craftline.server.feature.capability;
+
+import biz.craftline.server.config.security.*;
+import org.junit.jupiter.api.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.embedded.*;
+import org.springframework.security.access.AccessDeniedException;
+
+import java.util.*;
+import static biz.craftline.server.feature.capability.Capability.*;
+import static biz.craftline.server.feature.capability.CapabilityController.Level.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+
+class CapabilityEngineTest {
+    EmbeddedDatabase db;
+    JdbcTemplate jdbc;
+    CapabilityEngine engine;
+    CapabilityController api;
+    UserScopeContext owner;
+    CapabilityController.Change off = new CapabilityController.Change("SET",0);
+    CapabilityController.Change on = new CapabilityController.Change("SET",1);
+
+    @BeforeEach void setup() {
+        db = new EmbeddedDatabaseBuilder().generateUniqueName(true).setType(EmbeddedDatabaseType.H2).build();
+        jdbc = new JdbcTemplate(db);
+        jdbc.execute("CREATE TABLE business(id BIGINT PRIMARY KEY)");
+        jdbc.execute("CREATE TABLE business_type(id BIGINT PRIMARY KEY,business_name VARCHAR)");
+        jdbc.execute("CREATE TABLE store(id BIGINT PRIMARY KEY,business_id BIGINT,business_type BIGINT,status INT)");
+        jdbc.execute("CREATE TABLE audit_event(actor_user_id BIGINT,business_id BIGINT,store_id BIGINT,action VARCHAR,resource_type VARCHAR,resource_id VARCHAR,outcome VARCHAR,detail VARCHAR)");
+        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+            new org.springframework.core.io.ClassPathResource("db/migration/V56__capability_settings.sql")).execute(db);
+        jdbc.execute("INSERT INTO business VALUES(1),(2)");
+        jdbc.execute("INSERT INTO business_type VALUES(5,'Salon'),(6,'Retail')");
+        jdbc.execute("INSERT INTO store VALUES(10,1,5,1),(11,1,6,1),(20,2,5,1),(21,2,NULL,1)");
+        engine = new CapabilityEngine(jdbc);
+        api = new CapabilityController(engine,jdbc,mock(SecurityContextService.class));
+        owner = UserScopeContext.builder().userId(1L).roles(List.of("BUSINESS_OWNER"))
+                .permissions(Set.of("business.update")).activeBusinessId(1L).activeStoreId(10L)
+                .businessWideStoreBusinessIds(Set.of(1L)).effectiveBusinessIds(List.of(1L))
+                .workspaceStoreIds(List.of(10L,11L)).build();
+        UserScopeContextHolder.set(owner);
+    }
+
+    @AfterEach void close() {
+        UserScopeContextHolder.clear();
+        db.shutdown();
+    }
+
+    @Test void inheritanceAndReset() {
+        assertTrue(engine.disabledPaths(owner).isEmpty());
+        UserScopeContextHolder.set(UserScopeContext.builder().unrestricted(true).build());
+        api.save(TYPE,5L,BOOKINGS,off);
+        UserScopeContextHolder.set(owner);
+        assertEquals(List.of("/bookings","/home-visits"), engine.disabledPaths(owner));
+        assertTrue(engine.store(11L).enabled(BOOKINGS));
+        assertTrue(engine.store(21L).enabled(BOOKINGS));
+        assertThrows(AccessDeniedException.class, () -> engine.checkBooking(10L,"HOME",30));
+        api.save(BUSINESS,1L,BOOKINGS,on);
+        assertFalse(engine.store(20L).enabled(BOOKINGS));
+        assertTrue(engine.store(10L).enabled(BOOKINGS));
+        api.save(STORE,10L,BOOKINGS,off);
+        assertEquals(1,api.settings(STORE,10L).stream().filter(e -> e.key()==BOOKINGS).findFirst().orElseThrow().inherited());
+        assertFalse(engine.store(10L).enabled(BOOKINGS));
+        api.save(STORE,10L,BOOKINGS,new CapabilityController.Change("INHERIT",null));
+        assertTrue(engine.store(10L).enabled(BOOKINGS));
+        assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM audit_event",Integer.class));
+    }
+
+    @Test void rejectsScopeEscalationAndInvalidValues() {
+        assertThrows(AccessDeniedException.class, () -> api.save(TYPE,5L,POS,off));
+        assertThrows(AccessDeniedException.class, () -> api.save(BUSINESS,2L,POS,off));
+        assertThrows(AccessDeniedException.class, () -> api.save(STORE,11L,POS,off));
+        assertThrows(AccessDeniedException.class, () -> api.save(STORE,20L,POS,off));
+        assertThrows(IllegalArgumentException.class, () -> api.save(STORE,10L,POS,new CapabilityController.Change("SET",2)));
+        UserScopeContextHolder.set(UserScopeContext.builder().activeBusinessId(1L).permissions(Set.of("business.update")).build());
+        assertThrows(AccessDeniedException.class, () -> api.save(BUSINESS,1L,POS,on));
+        assertTrue(engine.store(10L).enabled(POS));
+    }
+
+    @Test void everyToggleCanBeRestrictedWithoutChangingSiblings() {
+        for (Capability key : Capability.values()) {
+            if (key.maximum != 1) continue;
+            api.save(STORE,10L,key,off);
+            assertThrows(AccessDeniedException.class, () -> engine.require(10L,key));
+            assertTrue(engine.disabledPaths(owner).containsAll(key.paths));
+            engine.require(11L,key);
+            api.save(STORE,10L,key,new CapabilityController.Change("INHERIT",null));
+            engine.require(10L,key);
+        }
+    }
+
+    @Test void targetStoreAndAggregateNavigation() {
+        api.save(STORE,10L,POS,off);
+        assertThrows(AccessDeniedException.class, () -> engine.require(10L,POS));
+        engine.require(11L,POS);
+        assertTrue(engine.disabledPaths(owner).contains("/pos"));
+        var all = UserScopeContext.builder().activeBusinessId(1L).workspaceStoreIds(List.of(10L,11L)).build();
+        assertFalse(engine.disabledPaths(all).contains("/pos"));
+        api.save(BUSINESS,1L,MAX_BOOKING_MINUTES,new CapabilityController.Change("SET",60));
+        engine.checkBooking(11L,"STORE",60);
+        assertThrows(IllegalArgumentException.class, () -> engine.checkBooking(10L,"STORE",61));
+        engine.checkBooking(20L,"STORE",90);
+    }
+}

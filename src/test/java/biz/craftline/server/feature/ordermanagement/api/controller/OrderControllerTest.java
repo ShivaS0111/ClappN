@@ -25,6 +25,7 @@ import static org.mockito.Mockito.*;
 
 class OrderControllerTest {
 
+    @Mock private biz.craftline.server.feature.capability.CapabilityEngine capabilities;
     @Mock private OrderService orderService;
     @Mock private StoreService storeService;
     @Mock private SecurityContextService security;
@@ -34,7 +35,7 @@ class OrderControllerTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller = new OrderController(orderService, storeService, security);
+        controller = new OrderController(orderService, storeService, security, capabilities);
     }
 
     @Test
@@ -133,12 +134,12 @@ class OrderControllerTest {
         payment.setPaymentStatus("PAID");
         payment.setStatus("PAID");
         payment.setAmount(12.45);
-        Order order = Order.builder().id(1L).status("BLOCKED").paymentInfo(payment).build();
+        Order order = Order.builder().id(1L).status("ORDER_ACCEPTED").paymentInfo(payment).build();
         when(orderService.recordCashReceipt(1L, 2000L)).thenReturn(order);
 
         OrderDTO result = controller.recordCashReceipt(1L, new CashReceiptRequest(2000L)).getBody().getData();
 
-        assertEquals("BLOCKED", result.getStatus());
+        assertEquals("ORDER_ACCEPTED", result.getStatus());
         assertEquals("PAID", result.getPaymentInfo().getPaymentStatus());
         assertEquals(12.45, result.getPaymentInfo().getAmount());
     }

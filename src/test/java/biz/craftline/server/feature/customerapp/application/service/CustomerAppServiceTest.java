@@ -57,6 +57,7 @@ class CustomerAppServiceTest {
     @Mock BookingServiceRepository bookingServiceRepository;
     @Mock BookingDetailsNameEnricher bookingDetailsNameEnricher;
     @Mock SubscriptionBookingService subscriptionBookingService;
+    @Mock biz.craftline.server.feature.capability.CapabilityEngine capabilities;
     @Mock BookingVisitService bookingVisitService;
     @InjectMocks CustomerAppService service;
 

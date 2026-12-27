@@ -19,8 +19,9 @@ public class PaymentInfoEntityMapper {
         model.setPaymentMethod(entity.getPaymentMethod());
         model.setAmount(entity.getAmount());
         model.setCashReceivedMinor(entity.getCashReceivedMinor());
-        model.setStatus(entity.getStatus());
-        model.setPaymentStatus(entity.getStatus());
+        String status = biz.craftline.server.feature.paymentmanagement.application.PaymentStatuses.canonical(entity.getStatus());
+        model.setStatus(status);
+        model.setPaymentStatus(status);
         return model;
     }
 }

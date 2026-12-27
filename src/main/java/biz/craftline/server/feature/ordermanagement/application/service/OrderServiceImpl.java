@@ -15,8 +15,10 @@ import biz.craftline.server.feature.customermanagement.domain.service.CustomerSe
 import biz.craftline.server.feature.inventorymanagement.application.enums.TransactionType;
 import biz.craftline.server.feature.inventorymanagement.domain.service.ProductLotService;
 import biz.craftline.server.feature.ordermanagement.api.dto.DiscountMismatchDetails;
+import biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses;
 import biz.craftline.server.feature.ordermanagement.application.enums.OrderItemStatus;
 import biz.craftline.server.feature.ordermanagement.application.enums.OrderStatus;
+import biz.craftline.server.feature.paymentmanagement.application.PaymentStatuses;
 import biz.craftline.server.feature.ordermanagement.domain.model.Order;
 import biz.craftline.server.feature.ordermanagement.domain.service.OrderService;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderAllocatedLotEntity;
@@ -332,7 +334,7 @@ public class OrderServiceImpl implements OrderService {
         entity.setId(null);
         entity.setPaymentInfo(tender);
         entity.setItems(null); // detach items — we save them manually below
-        entity.setStatus(OrderStatus.CREATED.toString());
+        entity.setStatus(OrderStatus.ORDER_PLACED.toString());
         if (entity.getOrderDate() == null) {
             entity.setOrderDate(LocalDateTime.now());
         }
@@ -403,7 +405,7 @@ public class OrderServiceImpl implements OrderService {
             }
         }
 
-        saved.setStatus(OrderStatus.BLOCKED.toString());
+        saved.setStatus(LifecycleStatuses.placedReserved(saved.isCustomerPickup()));
         repository.save(saved);
 
         BigDecimal redeemable = hasManual ? nz(promoResult.getTotalDiscount()) : resolved.totalDiscount;
@@ -430,13 +432,23 @@ public class OrderServiceImpl implements OrderService {
             throw new IllegalArgumentException("Payment method must be cash or a supported gateway");
         }
         tender.setPaymentMethod(method);
-        tender.setStatus("PENDING");
+        tender.setStatus(PaymentStatuses.PENDING);
         return tender;
     }
 
     @Override
     @Transactional
     public Order recordCashReceipt(Long id, long amountReceivedMinor) {
+        return recordCash(id, amountReceivedMinor, "payment.create");
+    }
+
+    @Override
+    @Transactional
+    public Order recordBookingCashReceipt(Long id, long amountReceivedMinor) {
+        return recordCash(id, amountReceivedMinor, "booking.create", "booking.update", "payment.create");
+    }
+
+    private Order recordCash(Long id, long amountReceivedMinor, String... permissions) {
         if (amountReceivedMinor < 0) {
             throw new IllegalArgumentException("Cash received cannot be negative");
         }
@@ -448,10 +460,10 @@ public class OrderServiceImpl implements OrderService {
         }
         securityContextService.validateStoreAccess(storeId);
         requireActiveStore(storeId);
-        businessAuthorization.require(requireOrderBusiness(storeId), "payment.create");
+        businessAuthorization.requireAny(requireOrderBusiness(storeId), permissions);
 
         PaymentInfoEntity tender = order.getPaymentInfo();
-        if (tender == null || !tender.isCash() || OrderStatus.CANCELLED.name().equals(order.getStatus())) {
+        if (tender == null || !tender.isCash() || LifecycleStatuses.sameOrder(order.getStatus(), OrderStatus.CANCELLED.name(), order.isCustomerPickup())) {
             throw new IllegalStateException("This order cannot accept a cash receipt");
         }
         BigDecimal savedTotal = order.getTotalAmount();
@@ -466,17 +478,44 @@ public class OrderServiceImpl implements OrderService {
         if (tender.isPaidInFull(total)) {
             return OrderEntityMapper.toModel(order);
         }
-        if (paymentStatus != null && !paymentStatus.isBlank() && !"PENDING".equalsIgnoreCase(paymentStatus)) {
+        if (paymentStatus != null && !paymentStatus.isBlank() && !PaymentStatuses.isPending(paymentStatus)) {
             throw new IllegalStateException("Cash receipt cannot be recorded in payment status: " + paymentStatus);
         }
-        if (!OrderStatus.BLOCKED.name().equals(order.getStatus())
-                && !OrderStatus.CONFIRMED.name().equals(order.getStatus())) {
+        if (!LifecycleStatuses.acceptsCash(order.getStatus(), order.isCustomerPickup())) {
             throw new IllegalStateException("Cash receipt cannot be recorded in order status: " + order.getStatus());
         }
         tender.setAmount(total.doubleValue());
         tender.setCashReceivedMinor(amountReceivedMinor);
-        tender.setStatus("PAID");
+        tender.setStatus(PaymentStatuses.COMPLETED);
         return OrderEntityMapper.toModel(order);
+    }
+
+    @Override
+    @Transactional
+    public void refundBookingCash(Long id) {
+        OrderEntity order = repository.findByIdForUpdate(id)
+                .orElseThrow(() -> new EntityNotFoundException("Order not found: " + id));
+        Long store = order.getStoreId();
+        securityContextService.validateStoreAccess(store);
+        requireActiveStore(store);
+        businessAuthorization.requireAny(requireOrderBusiness(store), "booking.update", "booking.delete", "order.refund");
+        Long actor = securityContextService.getCurrentUserId();
+        if (actor == null) throw new AccessDeniedException("Refund requires a signed-in staff member");
+        var payment = order.getPaymentInfo();
+        var total = order.getTotalAmount();
+        if (order.isCustomerPickup() || !LifecycleStatuses.acceptsCash(order.getStatus(), false)
+                || order.getCashRefundedAt() != null || total == null || total.signum() <= 0
+                || payment == null || !payment.isCash() || !payment.isPaidInFull(total)
+                || payment.getCashReceivedMinor() == null) {
+            throw new IllegalStateException("Only fully paid, unfinished cash booking orders can be refunded");
+        }
+        long minor = total.movePointRight(2).longValueExact();
+        if (payment.getCashReceivedMinor() < minor) throw new IllegalStateException("Incomplete cash receipt");
+        order.setCashRefundedMinor(minor);
+        order.setCashRefundedAt(java.time.LocalDateTime.now());
+        order.setCashRefundedBy(actor);
+        payment.setStatus(PaymentStatuses.REFUNDED);
+        finishCancellation(id, order);
     }
 
     @Override
@@ -506,8 +545,8 @@ public class OrderServiceImpl implements OrderService {
             }
             return OrderEntityMapper.toModel(existing);
         }
-        if (OrderStatus.CANCELLED.name().equalsIgnoreCase(order.getStatus())
-                && !OrderStatus.CANCELLED.name().equals(existing.getStatus())) {
+        if (LifecycleStatuses.sameOrder(order.getStatus(), OrderStatus.CANCELLED.name(), existing.isCustomerPickup())
+                && !LifecycleStatuses.sameOrder(existing.getStatus(), OrderStatus.CANCELLED.name(), existing.isCustomerPickup())) {
             cancelOrder(id);
             return getOrder(id);
         }
@@ -528,21 +567,17 @@ public class OrderServiceImpl implements OrderService {
         repository.findByIdForUpdate(id).ifPresentOrElse(entity -> {
             securityContextService.validateStoreAccess(entity.getStoreId());
             rejectPaidCashReversal(entity);
-            String status = entity.getStatus() != null ? entity.getStatus() : "";
-            if (CANCELLABLE.contains(status) || status.isBlank()) {
-                cancelOrder(id);
-            }
+        String status = entity.getStatus() != null ? entity.getStatus() : "";
+        if (LifecycleStatuses.isCancellableOrder(status, entity.isCustomerPickup()) || status.isBlank()) {
+            cancelOrder(id);
+        }
             repository.deleteById(id);
         }, () -> {
             // no-op if missing
         });
     }
 
-    private static final Set<String> CANCELLABLE = Set.of(
-            OrderStatus.CREATED.name(), OrderStatus.BLOCKED.name(), OrderStatus.CONFIRMED.name());
-    private static final Set<String> COMPLETABLE = Set.of(
-            OrderStatus.CREATED.name(), OrderStatus.BLOCKED.name(), OrderStatus.CONFIRMED.name(),
-            OrderStatus.PACKED.name(), OrderStatus.SHIPPED.name());
+    // Cancellation and completion use LifecycleStatuses so pickup and POS keep separate terminals.
 
     @Override
     @Transactional
@@ -552,10 +587,10 @@ public class OrderServiceImpl implements OrderService {
         securityContextService.validateStoreAccess(entity.getStoreId());
         rejectPaidCashReversal(entity);
         String status = entity.getStatus() != null ? entity.getStatus() : "";
-        if (OrderStatus.CANCELLED.name().equals(status) || OrderStatus.COMPLETED.name().equals(status)) {
+        if (LifecycleStatuses.isTerminalOrder(status, entity.isCustomerPickup())) {
             throw new IllegalStateException("Cannot cancel order in status: " + status);
         }
-        if (!CANCELLABLE.contains(status) && !status.isBlank()) {
+        if (!LifecycleStatuses.isCancellableOrder(status, entity.isCustomerPickup()) && !status.isBlank()) {
             throw new IllegalStateException("Cannot cancel order in status: " + status);
         }
         finishCancellation(id, entity);
@@ -574,7 +609,7 @@ public class OrderServiceImpl implements OrderService {
         if (actor == null) throw new AccessDeniedException("Refund requires a signed-in staff member");
         var payment = order.getPaymentInfo();
         var total = order.getTotalAmount();
-        if (!order.isCustomerPickup() || !OrderStatus.BLOCKED.name().equals(order.getStatus())
+        if (!order.isCustomerPickup() || !LifecycleStatuses.acceptsCash(order.getStatus(), true)
                 || order.getCashRefundedAt() != null || total == null || total.signum() <= 0
                 || payment == null || !payment.isCash() || !payment.isPaidInFull(total)
                 || payment.getCashReceivedMinor() == null) {
@@ -585,7 +620,7 @@ public class OrderServiceImpl implements OrderService {
         order.setCashRefundedMinor(minor);
         order.setCashRefundedAt(java.time.LocalDateTime.now());
         order.setCashRefundedBy(actor);
-        payment.setStatus("REFUNDED");
+        payment.setStatus(PaymentStatuses.REFUNDED);
         finishCancellation(id, order);
     }
 
@@ -599,8 +634,19 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     public void completeOrder(Long id) {
+        complete(id, false);
+    }
+
+    @Override
+    @Transactional
+    public void completeBookingOrder(Long id) {
+        complete(id, true);
+    }
+
+    private void complete(Long id, boolean booking) {
         boolean canUpdate = securityContextService.hasPermission("order.update");
-        if (!canUpdate && !securityContextService.hasPermission("order.complete")) {
+        boolean canBook = securityContextService.hasPermission("booking.update");
+        if (!canUpdate && !securityContextService.hasPermission("order.complete") && !(booking && canBook)) {
             throw new AccessDeniedException("Order completion permission is required");
         }
         OrderEntity entity = repository.findByIdForUpdate(id)
@@ -609,23 +655,28 @@ public class OrderServiceImpl implements OrderService {
         requireActiveStore(entity.getStoreId());
         String status = entity.getStatus() != null ? entity.getStatus() : "";
         if (isCashOrder(entity) || isGatewayOrder(entity)) {
-            businessAuthorization.requireAny(requireOrderBusiness(entity.getStoreId()), "order.complete", "order.update");
+            if (booking) {
+                businessAuthorization.requireAny(requireOrderBusiness(entity.getStoreId()),
+                        "booking.update", "order.complete", "order.update");
+            } else {
+                businessAuthorization.requireAny(requireOrderBusiness(entity.getStoreId()), "order.complete", "order.update");
+            }
             if (!entity.getPaymentInfo().isPaidInFull(entity.getTotalAmount())) {
                 throw new IllegalStateException(isCashOrder(entity)
                         ? "Record the full cash payment before completing this order"
                         : "Confirm the gateway payment before completing this order");
             }
-            if (OrderStatus.COMPLETED.name().equals(status)) {
+            if (LifecycleStatuses.isSettledSale(status, entity.isCustomerPickup())) {
                 return;
             }
-        } else if (!canUpdate) {
+        } else if (!canUpdate && !(booking && canBook)) {
             throw new AccessDeniedException("Order update permission is required");
         }
-        if (!COMPLETABLE.contains(status) && !status.isBlank()) {
+        if (!LifecycleStatuses.isCompletableOrder(status, entity.isCustomerPickup()) && !status.isBlank()) {
             throw new IllegalStateException("Cannot complete order in status: " + status);
         }
         releaseAllocations(id, true);
-        entity.setStatus(OrderStatus.COMPLETED.name());
+        entity.setStatus(LifecycleStatuses.completedSale(entity.isCustomerPickup(), entity.getDeliveryInfo() != null));
         repository.save(entity);
     }
 
@@ -635,27 +686,21 @@ public class OrderServiceImpl implements OrderService {
         if (status == null || status.isBlank()) {
             throw new IllegalArgumentException("status is required");
         }
-        OrderStatus parsed;
-        try {
-            parsed = OrderStatus.valueOf(status.trim().toUpperCase());
-        } catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException(
-                    "Invalid order status: " + status + ". Allowed: " + java.util.Arrays.toString(OrderStatus.values()));
-        }
-        if (parsed == OrderStatus.CANCELLED) {
-            cancelOrder(id);
-            return getOrder(id);
-        }
-        if (parsed == OrderStatus.COMPLETED) {
-            completeOrder(id);
-            return getOrder(id);
-        }
         OrderEntity entity = repository.findByIdForUpdate(id)
                 .orElseThrow(() -> new IllegalArgumentException("Order not found: " + id));
         securityContextService.validateStoreAccess(entity.getStoreId());
         requireActiveStore(entity.getStoreId());
+        OrderStatus parsed = LifecycleStatuses.parseOrder(status, entity.isCustomerPickup());
+        if (parsed == OrderStatus.CANCELLED) {
+            cancelOrder(id);
+            return getOrder(id);
+        }
+        if (parsed == OrderStatus.COMPLETED || parsed == OrderStatus.PICKUP_COMPLETED || parsed == OrderStatus.DELIVERED) {
+            completeOrder(id);
+            return getOrder(id);
+        }
         String current = entity.getStatus() != null ? entity.getStatus() : "";
-        if (OrderStatus.CANCELLED.name().equals(current) || OrderStatus.COMPLETED.name().equals(current)) {
+        if (LifecycleStatuses.isTerminalOrder(current, entity.isCustomerPickup())) {
             throw new IllegalStateException("Cannot change status from terminal state: " + current);
         }
         entity.setStatus(parsed.name());
@@ -687,7 +732,7 @@ public class OrderServiceImpl implements OrderService {
     private void rejectPaidCashReversal(OrderEntity order) {
         if (order.getCashRefundedAt() != null) throw new IllegalStateException("Refund history must be retained");
         if ((isCashOrder(order) || isGatewayOrder(order))
-                && "PAID".equalsIgnoreCase(order.getPaymentInfo().getStatus())) {
+                && PaymentStatuses.isCompleted(order.getPaymentInfo().getStatus())) {
             throw new IllegalStateException("Cannot cancel or delete a paid order");
         }
     }

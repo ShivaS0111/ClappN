@@ -50,7 +50,7 @@ public class BookingDetailsNameEnricher {
         servicesOfferedByStoreRepository.findAllById(ids(dtos.stream().flatMap(dto -> serviceIds(dto).stream())))
                 .forEach(offering -> offerings.put(offering.getId(), offering));
         Map<Long, Long> subscriptionInvoices = subscriptionRepository.findAllById(ids(dtos.stream()
-                        .filter(dto -> dto.getInvoiceId() == null && "COMPLETED".equalsIgnoreCase(dto.getBookingStatus()))
+                        .filter(dto -> dto.getInvoiceId() == null && biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.closesBookingWork(dto.getBookingStatus()))
                         .map(BookingDetailsDTO::getSubscriptionId)))
                 .stream()
                 .filter(subscription -> subscription.getInvoiceId() != null)
@@ -64,7 +64,7 @@ public class BookingDetailsNameEnricher {
                 dto.setStaffName(staff.get(dto.getStaffId()));
             }
             dto.setServiceName(serviceName(dto, offerings));
-            if (dto.getInvoiceId() == null && "COMPLETED".equalsIgnoreCase(dto.getBookingStatus())
+            if (dto.getInvoiceId() == null && biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.closesBookingWork(dto.getBookingStatus())
                     && dto.getSubscriptionId() != null) {
                 dto.setInvoiceId(subscriptionInvoices.get(dto.getSubscriptionId()));
             }

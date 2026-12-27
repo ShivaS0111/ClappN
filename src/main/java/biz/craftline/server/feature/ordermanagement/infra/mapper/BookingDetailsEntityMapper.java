@@ -42,7 +42,7 @@ public class BookingDetailsEntityMapper {
                 .locationType(entity.getLocationType())
                 .address(entity.getAddress())
                 .staffId(entity.getStaffId())
-                .bookingStatus(entity.getBookingStatus())
+                .bookingStatus(biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.booking(entity.getBookingStatus()))
                 .notes(entity.getNotes())
                 .durationMinutes(entity.getDurationMinutes())
                 .build();

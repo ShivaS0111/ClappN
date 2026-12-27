@@ -89,6 +89,31 @@ class InvoiceServiceImplUnitTest {
     }
 
     @Test
+    void generateForBookingAcceptsBookingUpdateAndKeepsPosGenerateOnInvoiceCreate() {
+        orderForInvoice("COMPLETED", "PAID", 10.0);
+
+        InvoiceEntity saved = InvoiceEntity.builder().id(5L).orderId(10L).storeId(1L)
+                .totalAmount(BigDecimal.TEN).status(InvoiceStatus.GENERATED).build();
+        when(invoiceRepository.save(any())).thenReturn(saved);
+
+        OrderItemEntity oi = new OrderItemEntity();
+        oi.setItemId(100L);
+        oi.setQuantity(2);
+        oi.setPrice(5.0);
+        when(orderItemRepository.findByOrder_Id(10L)).thenReturn(List.of(oi));
+        when(invoiceItemRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(invoiceItemRepository.findByInvoiceId(5L)).thenReturn(List.of());
+
+        Invoice domain = Invoice.builder().id(5L).orderId(10L).storeId(1L).build();
+        when(mapper.toDomain(eq(saved), anyList())).thenReturn(domain);
+
+        Invoice result = invoiceService.generateForBooking(10L, 1L);
+        assertEquals(5L, result.getId());
+        verify(businessAuthorization).requireAny(3L, "booking.update", "invoice.create");
+        verify(businessAuthorization, never()).require(3L, "invoice.create");
+    }
+
+    @Test
     void generateRejectsPaymentBeforeCompletion() {
         orderForInvoice("BLOCKED", "PAID", 10.0);
 

@@ -57,7 +57,8 @@ public class PaymentController {
             if (order.getPaymentInfo() != null && order.getPaymentInfo().isCash()) {
                 return ResponseEntity.badRequest().body("Cash orders use the cash receipt endpoint");
             }
-            if ("CANCELLED".equalsIgnoreCase(order.getStatus()) || "COMPLETED".equalsIgnoreCase(order.getStatus())) {
+            if (biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.isTerminalOrder(
+                    order.getStatus(), order.isCustomerPickup())) {
                 return ResponseEntity.badRequest().body("This order cannot accept a gateway payment");
             }
             if (order.getPaymentInfo() != null && order.getPaymentInfo().isPaidInFull(order.getTotalAmount())) {

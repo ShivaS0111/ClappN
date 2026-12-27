@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.customerapp.application.service;
 
+import biz.craftline.server.feature.capability.*;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.domain.model.StoreCurrency;
 import biz.craftline.server.feature.businessstore.infra.entity.*;
@@ -28,6 +29,7 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class CustomerCatalog {
+    private final CapabilityEngine capabilities;
     private final SecurityContextService auth;
     private final CustomerRepository customers;
     private final StoreRepository stores;
@@ -87,7 +89,7 @@ public class CustomerCatalog {
         Long user = auth.getCurrentUserId();
         Integer count = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM orders o JOIN customers c ON c.id=o.customer_id
-                WHERE o.store_id=? AND c.user_id=? AND o.status='COMPLETED'
+                WHERE o.store_id=? AND c.user_id=? AND o.status IN ('COMPLETED','PICKUP_COMPLETED','DELIVERED')
                 """, Integer.class, storeId, user);
         if (count == null || count == 0) throw new AccessDeniedException("Complete a purchase before rating this seller");
         jdbc.update("""
@@ -130,9 +132,12 @@ public class CustomerCatalog {
             for (var order : orders.findByCustomerId(customer.getId())) {
                 var store = order.getStoreId() == null ? null : stores.findById(order.getStoreId()).orElse(null);
                 var payment = order.getPaymentInfo();
+                boolean pickup = order.isCustomerPickup() || "Customer pickup".equals(order.getNotes());
                 history.add(new Purchase(order.getId(), store == null ? "Store" : store.getStoreName(),
-                        order.getOrderDate(), order.getStatus(), payment == null ? null : payment.getStatus(),
-                        order.getTotalAmount(), order.getCurrencyCode(), order.isCustomerPickup() || "Customer pickup".equals(order.getNotes()),
+                        order.getOrderDate(),
+                        biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.order(order.getStatus(), pickup),
+                        payment == null ? null : biz.craftline.server.feature.paymentmanagement.application.PaymentStatuses.canonical(payment.getStatus()),
+                        order.getTotalAmount(), order.getCurrencyCode(), pickup,
                         order.getItems().stream().map(i -> new Line(i.getItemName(), i.getQuantity(), i.getPrice())).toList(), order.getStoreId()));
             }
             List<StoreEntity> candidates = customer.getStoreId() != null
@@ -143,13 +148,14 @@ public class CustomerCatalog {
         history.sort(Comparator.comparing(Purchase::id).reversed());
         List<Offer> offers = new ArrayList<>();
         for (var store : linked.values()) {
-            for (var p : products.findProductsByStoreId(store.getId()).orElse(List.of())) {
+            var policy = capabilities.store(store.getId());
+            if (policy.enabled(Capability.PICKUP)) for (var p : products.findProductsByStoreId(store.getId()).orElse(List.of())) {
                 Key key = new Key(store.getId(), "PRODUCT", p.getId());
                 product(store, p, saved.contains(key)).ifPresent(offers::add);
             }
             for (var s : services.findByStoreId(store.getId()).orElse(List.of())) {
                 Key key = new Key(store.getId(), "SERVICE", s.getId());
-                service(store, s, saved.contains(key)).ifPresent(offers::add);
+                service(store, s, saved.contains(key), policy).ifPresent(offers::add);
             }
         }
         return new Shop(offers, history, linked.values().stream().map(store -> seller(store, user)).toList());
@@ -173,7 +179,11 @@ public class CustomerCatalog {
                 });
     }
 
-    private Optional<Offer> service(StoreEntity store, StoreOfferedServiceEntity s, boolean saved) {
+    private Optional<Offer> service(StoreEntity store, StoreOfferedServiceEntity s, boolean saved,
+                                    CapabilityEngine.Policy policy) {
+        if (!policy.enabled(Capability.BOOKINGS)) return Optional.empty();
+        boolean home = policy.enabled(Capability.HOME_VISITS);
+        if (!home && "HOME".equals(s.getVisitLocation())) return Optional.empty();
         Long business = store.getBusiness().getId();
         if (s.getStatus() != 1 || !store.getId().equals(s.getStoreId()) || !business.equals(s.getBusinessId())
                 || s.getBusinessServiceId() == null) return Optional.empty();
@@ -186,8 +196,8 @@ public class CustomerCatalog {
                     return new Offer(new Key(store.getId(), "SERVICE", s.getId()),
                             title(s.getAliasName(), m.getServiceName()), title(s.getDescription(), m.getDescription()), store.getStoreName(),
                             store.getAddress(), StoreCurrency.code(store.getCountryCode()), price,
-                            s.getVisitLocation() == null ? "STORE" : s.getVisitLocation(), minutes,
-                            minutes > 0 && price != null && price > 0, saved, m.getId(), m.getServiceName(),
+                            !home || s.getVisitLocation() == null ? "STORE" : s.getVisitLocation(), minutes,
+                            minutes > 0 && policy.allowsDuration(minutes) && price != null && price > 0, saved, m.getId(), m.getServiceName(),
                             store.getBusiness().getBusinessName(), title(s.getThumbnailUrl(), m.getThumbnailUrl()),
                             categories(m.getCategories()), brands(m.getBrands(), null));
                 });
@@ -201,7 +211,7 @@ public class CustomerCatalog {
         if (id == null) throw new IllegalArgumentException("Select an item");
         Optional<Offer> offer = "PRODUCT".equals(kind)
                 ? products.findById(id).flatMap(p -> product(store, p, false))
-                : "SERVICE".equals(kind) ? services.findById(id).flatMap(s -> service(store, s, false)) : Optional.empty();
+                : "SERVICE".equals(kind) ? services.findById(id).flatMap(s -> service(store, s, false, capabilities.store(store.getId()))) : Optional.empty();
         return offer.orElseThrow(() -> new IllegalArgumentException("Item unavailable at this store"));
     }
 

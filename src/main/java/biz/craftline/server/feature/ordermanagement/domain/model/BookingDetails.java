@@ -32,6 +32,8 @@ public class BookingDetails {
     private Long subscriptionId;
     private Long subscriptionSeatId;
     private Long invoiceId;
+    /** Create-only: collect walk-in cash when the booking is saved. */
+    private Boolean payAtBooking;
     /** Appointment date for the service */
     private Date appointmentDate;
     /** Appointment time for the service */

@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.ordermanagement.application.service;
 
+import biz.craftline.server.feature.capability.*;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedServiceEntity;
 import biz.craftline.server.feature.businessstore.infra.repository.ServicesOfferedByStoreRepository;
 import biz.craftline.server.feature.customermanagement.domain.model.Customer;
@@ -21,9 +22,12 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 public class BookingVisitService {
-    private static final Set<String> BLOCKING = Set.of("PENDING", "CONFIRMED", "IN_PROGRESS");
+    private static boolean blocks(String status) {
+        return biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.blocksSlot(status);
+    }
 
     private final ServicesOfferedByStoreRepository servicesOfferedByStoreRepository;
+    private final CapabilityEngine capabilities;
     private final CustomerService customerService;
     private final BookingDetailsRepository bookingDetailsRepository;
 
@@ -37,6 +41,7 @@ public class BookingVisitService {
             throw new IllegalArgumentException("Booking is required");
         }
         String location = VisitLocations.normalizeBooking(booking.getLocationType());
+        capabilities.checkBooking(booking.getStoreId(), location, booking.getDurationMinutes());
         booking.setLocationType(location);
         List<Long> serviceIds = booking.getServiceIds() == null || booking.getServiceIds().isEmpty()
                 ? (booking.getServiceId() == null ? List.of() : List.of(booking.getServiceId()))
@@ -98,7 +103,7 @@ public class BookingVisitService {
             if (!Objects.equals(existing.getStoreId(), booking.getStoreId())) {
                 continue;
             }
-            if (existing.getBookingStatus() == null || !BLOCKING.contains(existing.getBookingStatus().toUpperCase())) {
+            if (existing.getBookingStatus() == null || !blocks(existing.getBookingStatus())) {
                 continue;
             }
             if (existing.getAppointmentDate() == null || existing.getAppointmentTime() == null) {

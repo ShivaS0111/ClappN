@@ -41,8 +41,32 @@ public class BookingCompletionInvoiceService {
             booking.setInvoiceId(subscriptionInvoiceId(booking.getSubscriptionId()));
             return;
         }
-        Invoice invoice = createServiceInvoice(booking);
+        Invoice invoice = booking.getOrderItemId() == null
+                ? createServiceInvoice(booking, true)
+                : finishPrepaid(booking);
         booking.setInvoiceId(invoice.getId());
+    }
+
+    public void collectAtBooking(BookingDetailsEntity booking) {
+        if (booking == null || booking.getSubscriptionId() != null) {
+            throw new IllegalArgumentException("Only a walk-in booking can be paid when it is created");
+        }
+        if (booking.getOrderItemId() != null) {
+            return;
+        }
+        createServiceInvoice(booking, false);
+    }
+
+    public void refundPrepaid(BookingDetailsEntity booking) {
+        if (booking == null || booking.getOrderItemId() == null || booking.getInvoiceId() != null) {
+            return;
+        }
+        OrderItemEntity item = orderItemRepository.findById(booking.getOrderItemId()).orElse(null);
+        if (item == null || item.getOrder() == null || item.getOrder().getId() == null) {
+            return;
+        }
+        orderService.refundBookingCash(item.getOrder().getId());
+        booking.setOrderItemId(null);
     }
 
     private Long subscriptionInvoiceId(Long subscriptionId) {
@@ -54,10 +78,21 @@ public class BookingCompletionInvoiceService {
         return subscription.getInvoiceId();
     }
 
-    private Invoice createServiceInvoice(BookingDetailsEntity booking) {
+    private Invoice finishPrepaid(BookingDetailsEntity booking) {
+        OrderItemEntity item = orderItemRepository.findById(booking.getOrderItemId())
+                .orElseThrow(() -> new IllegalStateException("The paid booking order is missing"));
+        if (item.getOrder() == null || item.getOrder().getId() == null) {
+            throw new IllegalStateException("The paid booking order is missing");
+        }
+        Long orderId = item.getOrder().getId();
+        orderService.completeBookingOrder(orderId);
+        return invoiceDomainService.generateForBooking(orderId, booking.getStoreId());
+    }
+
+    private Invoice createServiceInvoice(BookingDetailsEntity booking, boolean finish) {
         List<Long> serviceIds = bookingServices(booking);
         if (booking.getStoreId() == null || booking.getCustomerId() == null || serviceIds.isEmpty()) {
-            throw new IllegalArgumentException("A completed booking needs a store, customer and service before invoicing");
+            throw new IllegalArgumentException("A walk-in booking needs a store, customer and service before payment");
         }
         Order order = new Order();
         order.setStoreId(booking.getStoreId());
@@ -78,11 +113,13 @@ public class BookingCompletionInvoiceService {
 
         Order placed = orderService.placeOrder(order);
         double total = placed.getTotalAmount() == null ? 0d : placed.getTotalAmount();
-        orderService.recordCashReceipt(placed.getId(), Math.round(total * 100));
-        orderService.completeOrder(placed.getId());
-        Invoice invoice = invoiceDomainService.generate(placed.getId(), booking.getStoreId());
+        orderService.recordBookingCashReceipt(placed.getId(), Math.round(total * 100));
         booking.setOrderItemId(orderItemId(placed));
-        return invoice;
+        if (!finish) {
+            return null;
+        }
+        orderService.completeBookingOrder(placed.getId());
+        return invoiceDomainService.generateForBooking(placed.getId(), booking.getStoreId());
     }
 
     private Long orderItemId(Order placed) {

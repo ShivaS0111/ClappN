@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.ordermanagement.api.controller;
 
+import biz.craftline.server.feature.capability.*;
 import biz.craftline.server.feature.ordermanagement.domain.model.BillingCustomer;
 import biz.craftline.server.config.security.SecurityContextService;
 
@@ -27,7 +28,10 @@ public class OrderController {
     private final StoreService storeService;
     private final SecurityContextService security;
 
-    public OrderController(OrderService orderService, StoreService storeService, SecurityContextService security) {
+    private final CapabilityEngine capabilities;
+
+    public OrderController(OrderService orderService, StoreService storeService, SecurityContextService security, CapabilityEngine capabilities) {
+        this.capabilities = capabilities;
         this.orderService = orderService;
         this.storeService = storeService;
         this.security = security;
@@ -114,7 +118,14 @@ public class OrderController {
     public ResponseEntity<APIResponse<OrderDTO>> placeOrder(@Valid @RequestBody OrderDTO dto) {
         Order order = OrderDTOMapper.fromDTO(dto);
         order.setOrderDate(LocalDateTime.now());
-        order.setStatus("CREATED");
+        order.setStatus("ORDER_PLACED");
+        security.validateStoreAccess(order.getStoreId());
+        capabilities.require(order.getStoreId(), Capability.POS);
+        if (order.getItems() != null) {
+            var types = order.getItems().stream().map(item -> item.getItemType()).collect(java.util.stream.Collectors.toSet());
+            if (types.contains(4L)) capabilities.require(order.getStoreId(), Capability.PACKAGES);
+            if (types.contains(5L)) capabilities.require(order.getStoreId(), Capability.SUBSCRIPTIONS);
+        }
         Order saved = orderService.placeOrder(order);
         return APIResponse.success(summary(saved), "Order placed successfully");
     }

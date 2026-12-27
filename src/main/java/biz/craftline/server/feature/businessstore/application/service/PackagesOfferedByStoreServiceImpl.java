@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.businessstore.application.service;
 
+import biz.craftline.server.feature.capability.*;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.domain.model.StoreOfferedPackage;
 import biz.craftline.server.feature.businessstore.domain.model.StoreOfferedProduct;
@@ -30,6 +31,7 @@ public class PackagesOfferedByStoreServiceImpl implements StoreOfferedPackageSer
     private final StoreOfferedPackageRepository repository;
     private final ProductsOfferedByStoreRepository products;
     private final ServicesOfferedByStoreRepository services;
+    private final CapabilityEngine capabilities;
     private final SecurityContextService securityContextService;
     private final PackagePricingService packagePricingService;
 
@@ -40,6 +42,7 @@ public class PackagesOfferedByStoreServiceImpl implements StoreOfferedPackageSer
                 .orElseThrow(() -> new IllegalArgumentException("Package not found: " + id));
         securityContextService.validateStoreAccess(entity.getStoreId());
         securityContextService.requireOperationalStore(entity.getStoreId());
+        capabilities.require(entity.getStoreId(), Capability.PACKAGES);
         repository.delete(entity);
     }
 
@@ -61,10 +64,12 @@ public class PackagesOfferedByStoreServiceImpl implements StoreOfferedPackageSer
     public StoreOfferedPackage save(StoreOfferedPackage entity) {
         securityContextService.validateStoreAccess(entity.getStoreId());
         securityContextService.requireOperationalStore(entity.getStoreId());
+        capabilities.require(entity.getStoreId(), Capability.PACKAGES);
         if (entity.getId() != null) {
             var existing = repository.findById(entity.getId())
                     .orElseThrow(() -> new IllegalArgumentException("Package not found"));
             securityContextService.requireOperationalStore(existing.getStoreId());
+            capabilities.require(existing.getStoreId(), Capability.PACKAGES);
         }
         if ((entity.getItems() == null || entity.getItems().isEmpty())
                 && (entity.getProducts() == null || entity.getProducts().isEmpty())

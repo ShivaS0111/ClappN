@@ -2,6 +2,7 @@ package biz.craftline.server.feature.paymentmanagement.application.service;
 
 import biz.craftline.server.feature.paymentmanagement.api.request.InitiatePaymentRequest;
 import biz.craftline.server.feature.paymentmanagement.api.response.InitiatePaymentResponse;
+import biz.craftline.server.feature.paymentmanagement.application.PaymentStatuses;
 import biz.craftline.server.feature.paymentmanagement.application.provider.RazorpayPaymentProvider;
 import biz.craftline.server.feature.paymentmanagement.application.provider.StripePaymentProvider;
 import biz.craftline.server.feature.paymentmanagement.domain.PaymentProviderFactory;
@@ -72,7 +73,7 @@ public class PaymentServiceImpl implements PaymentService {
         tx.setUpdatedAt(LocalDateTime.now());
         tx.setCompletedAt(LocalDateTime.now());
         PaymentTransaction saved = txRepo.save(tx);
-        orderSyncService.syncFromTransaction(saved, "PAID");
+        orderSyncService.syncFromTransaction(saved, PaymentStatuses.COMPLETED);
         log.info("Payment confirmed locally: providerPaymentId={}", providerPaymentId);
         return saved;
     }
@@ -151,7 +152,7 @@ public class PaymentServiceImpl implements PaymentService {
         tx.setUpdatedAt(LocalDateTime.now());
         tx.setCompletedAt(LocalDateTime.now());
         PaymentTransaction saved = txRepo.save(tx);
-        orderSyncService.syncFromTransaction(saved, "PAID");
+        orderSyncService.syncFromTransaction(saved, PaymentStatuses.COMPLETED);
         return saved;
     }
 
@@ -189,7 +190,7 @@ public class PaymentServiceImpl implements PaymentService {
         tx.setStatus(full ? "REFUNDED" : "PARTIALLY_REFUNDED");
         tx.setUpdatedAt(LocalDateTime.now());
         PaymentTransaction saved = txRepo.save(tx);
-        orderSyncService.syncFromTransaction(saved, full ? "REFUNDED" : "PARTIALLY_REFUNDED");
+        orderSyncService.syncFromTransaction(saved, full ? PaymentStatuses.REFUNDED : PaymentStatuses.PARTIALLY_REFUNDED);
         log.info("Payment refund recorded: providerPaymentId={} amount={} full={}",
                 providerPaymentId, refundAmount, full);
         return saved;
