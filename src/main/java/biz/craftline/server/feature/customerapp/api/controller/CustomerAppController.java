@@ -2,6 +2,7 @@ package biz.craftline.server.feature.customerapp.api.controller;
 
 import biz.craftline.server.config.security.RequirePermission;
 import biz.craftline.server.feature.customerapp.application.service.CustomerCatalog;
+import biz.craftline.server.feature.ordermanagement.application.service.CustomerDeliveryService;
 import biz.craftline.server.feature.ordermanagement.application.service.CustomerPickupService;
 import biz.craftline.server.feature.customerapp.api.dto.CustomerBookingRequest;
 import biz.craftline.server.feature.customerapp.api.dto.CustomerEmployeeDTO;
@@ -24,6 +25,7 @@ public class CustomerAppController {
     private final CustomerAppService customerAppService;
     private final CustomerCatalog catalog;
     private final CustomerPickupService pickup;
+    private final CustomerDeliveryService delivery;
 
     @GetMapping("/shop")
     @RequirePermission("order.read")
@@ -57,6 +59,20 @@ public class CustomerAppController {
         return APIResponse.success(pickup.place(request), "Pickup order placed");
     }
 
+    @PostMapping("/delivery/cart")
+    @RequirePermission("order.create")
+    public ResponseEntity<APIResponse<CustomerDeliveryService.Confirmation>> deliveryCart(
+            @RequestBody CustomerDeliveryService.Cart cart) {
+        return APIResponse.success(delivery.placeCart(cart), "Delivery order placed");
+    }
+
+    @PostMapping("/delivery")
+    @RequirePermission("order.create")
+    public ResponseEntity<APIResponse<CustomerDeliveryService.Confirmation>> delivery(
+            @RequestBody CustomerDeliveryService.Request request) {
+        return APIResponse.success(delivery.place(request), "Delivery order placed");
+    }
+
     @GetMapping("/home")
     @RequirePermission("booking.read")
     public ResponseEntity<APIResponse<CustomerHomeDTO>> home() {
@@ -68,8 +84,9 @@ public class CustomerAppController {
     public ResponseEntity<APIResponse<List<CustomerSlotDTO>>> slots(
             @RequestParam Long storeId,
             @RequestParam String date,
-            @RequestParam(required = false) Integer durationMinutes) {
-        return APIResponse.success(customerAppService.slots(storeId, date, durationMinutes), "Free slots retrieved");
+            @RequestParam(required = false) Integer durationMinutes,
+            @RequestParam(required = false) Long serviceId) {
+        return APIResponse.success(customerAppService.slots(storeId, date, durationMinutes, serviceId), "Free slots retrieved");
     }
 
     @GetMapping("/employees")
@@ -78,8 +95,9 @@ public class CustomerAppController {
             @RequestParam Long storeId,
             @RequestParam String date,
             @RequestParam String time,
-            @RequestParam(required = false) Integer durationMinutes) {
-        return APIResponse.success(customerAppService.employees(storeId, date, time, durationMinutes), "Free employees retrieved");
+            @RequestParam(required = false) Integer durationMinutes,
+            @RequestParam(required = false) Long serviceId) {
+        return APIResponse.success(customerAppService.employees(storeId, date, time, durationMinutes, serviceId), "Free employees retrieved");
     }
 
     @PostMapping("/bookings")

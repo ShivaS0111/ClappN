@@ -59,6 +59,9 @@ class CustomerAppServiceTest {
     @Mock SubscriptionBookingService subscriptionBookingService;
     @Mock biz.craftline.server.feature.capability.CapabilityEngine capabilities;
     @Mock BookingVisitService bookingVisitService;
+    @Mock biz.craftline.server.feature.sharedops.SchedulingService scheduling;
+    @Mock biz.craftline.server.feature.sharedops.CustomerNoticeService notices;
+    @Mock biz.craftline.server.feature.sharedops.StaffAvailabilityService staffAvailability;
     @InjectMocks CustomerAppService service;
 
     @Test

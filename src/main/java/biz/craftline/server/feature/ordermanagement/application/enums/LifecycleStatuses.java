@@ -74,7 +74,12 @@ public final class LifecycleStatuses {
     }
 
     public static String placedReserved(boolean pickup) {
-        return pickup ? OrderStatus.READY_FOR_PICKUP.name() : OrderStatus.ORDER_ACCEPTED.name();
+        return placedReserved(pickup, false);
+    }
+
+    public static String placedReserved(boolean pickup, boolean delivery) {
+        if (pickup) return OrderStatus.READY_FOR_PICKUP.name();
+        return OrderStatus.ORDER_ACCEPTED.name();
     }
 
     public static String completedSale(boolean pickup, boolean delivery) {

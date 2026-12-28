@@ -38,10 +38,12 @@ public class BookingDetails {
     private Date appointmentDate;
     /** Appointment time for the service */
     private String appointmentTime;
-    /** Location type: STORE, HOME */
+    /** Location type: STORE, HOME, ONLINE */
     private String locationType;
     /** Address for home service */
     private String address;
+    /** Optional remote meeting link or note */
+    private String meetingLink;
     /** Staff ID assigned to the service */
     private Long staffId;
     /** Booking status: PENDING, CONFIRMED, IN_PROGRESS, COMPLETED, CANCELLED, NO_SHOW */

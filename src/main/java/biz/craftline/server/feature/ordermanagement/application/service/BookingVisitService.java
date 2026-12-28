@@ -30,6 +30,7 @@ public class BookingVisitService {
     private final CapabilityEngine capabilities;
     private final CustomerService customerService;
     private final BookingDetailsRepository bookingDetailsRepository;
+    private final biz.craftline.server.feature.sharedops.StaffAvailabilityService staffAvailability;
 
     public void validate(BookingDetails booking) {
         validate(booking, null);
@@ -55,8 +56,14 @@ public class BookingVisitService {
             if (!VisitLocations.supports(offering.getVisitLocation(), location)) {
                 throw new IllegalArgumentException("HOME".equals(location)
                         ? "This service is not offered as a home visit"
+                        : "ONLINE".equals(location)
+                        ? "This service is not offered online"
                         : "This service is not offered in store");
             }
+        }
+        booking.setMeetingLink(VisitLocations.normalizeMeetingLink(booking.getMeetingLink()));
+        if (!"HOME".equals(location)) {
+            booking.setAddress(null);
         }
         if ("HOME".equals(location)) {
             if (booking.getAddress() == null || booking.getAddress().isBlank()) {
@@ -73,6 +80,13 @@ public class BookingVisitService {
             if (customer.getPhone() == null || customer.getPhone().isBlank()) {
                 throw new IllegalArgumentException("Home visits need a customer phone number");
             }
+        }
+        if (booking.getStaffId() != null && booking.getAppointmentDate() != null
+                && booking.getAppointmentTime() != null && !booking.getAppointmentTime().isBlank()) {
+            int duration = booking.getDurationMinutes() == null || booking.getDurationMinutes() < 1
+                    ? 30 : booking.getDurationMinutes();
+            staffAvailability.requireWork(booking.getStoreId(), booking.getStaffId(), toLocalDate(booking.getAppointmentDate()),
+                    parseTime(booking.getAppointmentTime()), duration, serviceIds);
         }
         rejectOverlap(booking);
     }

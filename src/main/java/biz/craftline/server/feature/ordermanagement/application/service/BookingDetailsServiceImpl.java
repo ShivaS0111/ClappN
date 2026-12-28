@@ -30,6 +30,7 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
     private final BookingCompletionInvoiceService bookingCompletionInvoiceService;
     private final BookingServiceRepository bookingServiceRepository;
     private final BookingVisitService bookingVisitService;
+    private final biz.craftline.server.feature.sharedops.CustomerNoticeService notices;
 
     @Autowired
     public BookingDetailsServiceImpl(BookingDetailsRepository repository,
@@ -37,13 +38,15 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
                                      SubscriptionBookingService subscriptionBookingService,
                                      BookingCompletionInvoiceService bookingCompletionInvoiceService,
                                      BookingServiceRepository bookingServiceRepository,
-                                     BookingVisitService bookingVisitService) {
+                                     BookingVisitService bookingVisitService,
+                                     biz.craftline.server.feature.sharedops.CustomerNoticeService notices) {
         this.repository = repository;
         this.securityContextService = securityContextService;
         this.subscriptionBookingService = subscriptionBookingService;
         this.bookingCompletionInvoiceService = bookingCompletionInvoiceService;
         this.bookingServiceRepository = bookingServiceRepository;
         this.bookingVisitService = bookingVisitService;
+        this.notices = notices;
     }
 
     @Override
@@ -127,6 +130,9 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
         if (bookingDetails.getServiceIds() == null || bookingDetails.getServiceIds().isEmpty()) {
             bookingDetails.setServiceIds(withServices(BookingDetailsEntityMapper.toModel(existing)).getServiceIds());
             bookingDetails.setServiceId(existing.getServiceId());
+        }
+        if (bookingDetails.getMeetingLink() == null) {
+            bookingDetails.setMeetingLink(existing.getMeetingLink());
         }
         bookingVisitService.validate(bookingDetails);
         entity.setId(id);
@@ -224,6 +230,7 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
             }
             BookingDetailsEntity saved = repository.save(entity);
             subscriptionBookingService.onStatusChange(id, status);
+            notices.notifyBooking(id, canonical);
             return withServices(BookingDetailsEntityMapper.toModel(saved));
         }).orElse(null);
     }

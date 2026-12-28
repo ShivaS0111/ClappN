@@ -37,6 +37,7 @@ public class OrderDTOMapper {
         dto.setCouponCode(order.getCouponCode());
         dto.setNotes(order.getNotes());
         dto.setCustomerPickup(order.isCustomerPickup());
+        dto.setCustomerDelivery(order.isCustomerDelivery());
         if (order.getItems() != null) {
             dto.setItems(order.getItems().stream().map(OrderDTOMapper::toItemDTO).collect(Collectors.toList()));
         }
