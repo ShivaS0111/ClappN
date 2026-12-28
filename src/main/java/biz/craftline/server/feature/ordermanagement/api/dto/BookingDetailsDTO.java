@@ -50,6 +50,7 @@ public class BookingDetailsDTO {
     private String meetingLink;
     /** Staff ID assigned to the service */
     private Long staffId;
+    private java.util.Map<Long, Long> serviceStaff;
     /** Booking status: PENDING, CONFIRMED, IN_PROGRESS, COMPLETED, CANCELLED, NO_SHOW */
     private String bookingStatus;
     /** Notes */

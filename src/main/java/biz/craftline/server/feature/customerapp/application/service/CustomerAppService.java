@@ -162,7 +162,7 @@ public class CustomerAppService {
         return free;
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public BookingDetailsDTO book(CustomerBookingRequest request) {
         if (request != null && request.getStoreId() != null && request.getSubscriptionSeatId() == null) {
             return bookService(request);
@@ -190,6 +190,7 @@ public class CustomerAppService {
         booking.setStaffId(resolveStaff(store, request.getStaffId(), parseDate(request.getAppointmentDate()),
                 parseTime(request.getAppointmentTime()), SLOT_MINUTES, null, request.getServiceIds()));
         subscriptionBookingService.validateNewBooking(booking);
+        bookingVisitService.lockEmployees(booking);
         bookingVisitService.validate(booking);
         BookingDetailsEntity saved = bookingDetailsRepository.save(BookingDetailsEntityMapper.toEntity(booking));
         saveServices(saved.getId(), booking.getServiceIds());
@@ -238,6 +239,7 @@ public class CustomerAppService {
         booking.setDurationMinutes(duration);
         booking.setBookingStatus("BOOKING_PLACED");
         booking.setStaffId(resolveStaff(link.store(), request.getStaffId(), day, time, duration, null, services));
+        bookingVisitService.lockEmployees(booking);
         bookingVisitService.validate(booking, customerMapper.toDomain(link.customer()));
         var saved = bookingDetailsRepository.save(BookingDetailsEntityMapper.toEntity(booking));
         var bookedPrices = new java.util.HashMap<>(staffAvailability.pricesForStaff(storeId, saved.getStaffId()));
@@ -264,8 +266,9 @@ public class CustomerAppService {
             throw new IllegalArgumentException("Choose an available future appointment");
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public BookingDetailsDTO cancel(Long bookingId) {
+        bookingDetailsRepository.lockBooking(bookingId);
         BookingDetailsEntity entity = requireOwnBooking(bookingId);
         requireChangeWindow(entity);
         if (!biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.customerCanChange(entity.getBookingStatus())) {
@@ -281,8 +284,9 @@ public class CustomerAppService {
         return named(withServices(BookingDetailsEntityMapper.toModel(saved)));
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public BookingDetailsDTO reschedule(Long bookingId, CustomerRescheduleRequest request) {
+        bookingDetailsRepository.lockBooking(bookingId);
         BookingDetailsEntity entity = requireOwnBooking(bookingId);
         requireChangeWindow(entity);
         if (!biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.customerCanChange(entity.getBookingStatus())) {
@@ -301,10 +305,18 @@ public class CustomerAppService {
         LocalDate newDay = parseDate(request.getAppointmentDate());
         LocalTime newTime = parseTime(request.getAppointmentTime());
         int length = booking.getDurationMinutes() == null ? SLOT_MINUTES : booking.getDurationMinutes();
-        Long staffId = request.getStaffId() != null
-                ? resolveStaff(store, request.getStaffId(), newDay, newTime, length, booking.getId(), booking.getServiceIds())
-                : keepStaff(store, entity.getStaffId(), newDay, newTime, length, booking.getId(), booking.getServiceIds());
-        booking.setStaffId(staffId);
+        if (booking.getServiceStaff() == null || booking.getServiceStaff().isEmpty()) {
+            booking.setStaffId(request.getStaffId() != null
+                    ? resolveStaff(store, request.getStaffId(), newDay, newTime, length, booking.getId(), booking.getServiceIds())
+                    : keepStaff(store, entity.getStaffId(), newDay, newTime, length, booking.getId(), booking.getServiceIds()));
+        } else {
+            if (request.getStaffId() != null && !request.getStaffId().equals(entity.getStaffId()))
+                throw new IllegalArgumentException("Keep the package professionals when rescheduling");
+            var active = storeEmployees(store.getId()).stream().map(e -> e.getId()).toList();
+            if (!active.containsAll(booking.getServiceStaff().values()))
+                throw new IllegalArgumentException("A package professional is no longer available");
+        }
+        bookingVisitService.lockEmployees(booking);
         if (booking.getSubscriptionId() == null) {
             int minutes = booking.getDurationMinutes() == null ? SLOT_MINUTES : booking.getDurationMinutes();
             checkTime(entity.getStoreId(), parseDate(request.getAppointmentDate()), parseTime(request.getAppointmentTime()), minutes);
@@ -501,7 +513,11 @@ public class CustomerAppService {
     }
 
     private BookingDetails withServices(BookingDetails booking) {
-        List<Long> ids = bookingServiceRepository.findByBookingIdOrderById(booking.getId()).stream()
+        var rows = bookingServiceRepository.findByBookingIdOrderById(booking.getId());
+        var assignments = new java.util.LinkedHashMap<Long,Long>();
+        for (var row : rows) if (row.getStaffId() != null) assignments.put(row.getStoreServiceId(), row.getStaffId());
+        if (!assignments.isEmpty()) booking.setServiceStaff(assignments);
+        List<Long> ids = rows.stream()
                 .map(BookingServiceEntity::getStoreServiceId)
                 .toList();
         if (ids.isEmpty() && booking.getServiceId() != null) {

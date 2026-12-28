@@ -92,11 +92,11 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public BookingDetails addBookingDetails(BookingDetails bookingDetails) {
         securityContextService.validateStoreAccess(bookingDetails.getStoreId());
         securityContextService.requireOperationalStore(bookingDetails.getStoreId());
-        securityContextService.requireBookingStaff(bookingDetails.getStoreId(), bookingDetails.getStaffId());
+        bookingDetails.setId(null);
         if (bookingDetails.getBookingStatus() == null) {
             bookingDetails.setBookingStatus(BookingStatus.BOOKING_PLACED.name());
         }
@@ -111,6 +111,12 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
             ids.addAll(extras.keySet());
             bookingDetails.setServiceIds(ids);
         }
+        var assignments = bookingDetails.getServiceStaff();
+        if (assignments != null && !assignments.isEmpty()) {
+            if (!extras.isEmpty()) throw new IllegalArgumentException("Add-ons share the base professional");
+            bookingDetails.setStaffId(assignments.get(bookingDetails.getServiceId()));
+        }
+        reserveStaff(bookingDetails);
         bookingVisitService.validate(bookingDetails);
         BookingDetailsEntity entity = BookingDetailsEntityMapper.toEntity(bookingDetails);
         BookingDetailsEntity saved = repository.save(entity);
@@ -118,7 +124,16 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
                 ? staffAvailability.pricesForStaff(saved.getStoreId(), saved.getStaffId()) : Map.of();
         var bookedPrices = new java.util.HashMap<>(staffPrices);
         bookedPrices.putAll(extras);
-        saveServices(saved.getId(), bookingDetails.getServiceIds(), bookedPrices);
+        if (assignments != null && !assignments.isEmpty() && saved.getSubscriptionId() == null) {
+            bookedPrices.clear();
+            for (Long member : new java.util.HashSet<>(assignments.values())) {
+                var rates = staffAvailability.pricesForStaff(saved.getStoreId(), member);
+                assignments.forEach((service, employee) -> {
+                    if (member.equals(employee) && rates.containsKey(service)) bookedPrices.put(service, rates.get(service));
+                });
+            }
+        }
+        saveServices(saved.getId(), bookingDetails.getServiceIds(), bookedPrices, assignments);
         if (Boolean.TRUE.equals(bookingDetails.getPayAtBooking())) {
             bookingCompletionInvoiceService.collectAtBooking(saved);
             saved = repository.save(saved);
@@ -129,8 +144,9 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public BookingDetails updateBookingDetails(Long id, BookingDetails bookingDetails) {
+        repository.lockBooking(id);
         BookingDetailsEntity existing = repository.findById(id).orElse(null);
         if (existing == null) return null;
         securityContextService.validateStoreAccess(existing.getStoreId());
@@ -140,8 +156,19 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
             securityContextService.requireOperationalStore(bookingDetails.getStoreId());
             securityContextService.validateStoreAccess(bookingDetails.getStoreId());
         }
+        var stored = withServices(BookingDetailsEntityMapper.toModel(existing));
+        if (bookingDetails.getServiceStaff() != null && !bookingDetails.getServiceStaff().equals(stored.getServiceStaff()))
+            throw new IllegalArgumentException("Rebook to change per-service staff");
+        if (stored.getServiceStaff() != null && !stored.getServiceStaff().isEmpty()) {
+            if (!existing.getStoreId().equals(bookingDetails.getStoreId()))
+                throw new IllegalArgumentException("Cannot move a staffed package to another store");
+            bookingDetails.setServiceStaff(stored.getServiceStaff());
+            bookingDetails.setStaffId(existing.getStaffId());
+            bookingDetails.setServiceId(existing.getServiceId());
+            bookingDetails.setServiceIds(stored.getServiceIds());
+        }
+        reserveStaff(bookingDetails);
         BookingDetailsEntity entity = BookingDetailsEntityMapper.toEntity(bookingDetails);
-        securityContextService.requireBookingStaff(entity.getStoreId(), entity.getStaffId());
         bookingDetails.setId(id);
         if (bookingDetails.getServiceIds() == null || bookingDetails.getServiceIds().isEmpty()) {
             bookingDetails.setServiceIds(withServices(BookingDetailsEntityMapper.toModel(existing)).getServiceIds());
@@ -161,8 +188,34 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public BookingDetails assignPackageStaff(Long id, Map<Long, Long> assignments) {
+        repository.lockBooking(id);
+        var entity = repository.findById(id).orElseThrow(() -> new IllegalArgumentException("Booking not found"));
+        securityContextService.validateStoreAccess(entity.getStoreId());
+        securityContextService.requireOperationalStore(entity.getStoreId());
+        if (entity.getSubscriptionId() == null || !LifecycleStatuses.blocksSlot(entity.getBookingStatus()))
+            throw new IllegalArgumentException("Choose an active package booking");
+        if (assignments == null || assignments.isEmpty())
+            throw new IllegalArgumentException("Assign every service");
+        var booking = withServices(BookingDetailsEntityMapper.toModel(entity));
+        booking.setServiceStaff(assignments);
+        booking.setStaffId(assignments.get(booking.getServiceId()));
+        reserveStaff(booking);
+        bookingVisitService.validate(booking);
+        for (var row : bookingServiceRepository.findByBookingIdOrderById(id)) {
+            row.setStaffId(assignments.get(row.getStoreServiceId()));
+            bookingServiceRepository.save(row);
+        }
+        entity.setStaffId(booking.getStaffId());
+        repository.save(entity);
+        return booking;
+    }
+
+    @Override
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public void deleteBookingDetails(Long id) {
+        repository.lockBooking(id);
         repository.findById(id).ifPresent(entity -> {
             securityContextService.validateStoreAccess(entity.getStoreId());
             securityContextService.requireOperationalStore(entity.getStoreId());
@@ -226,8 +279,9 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public BookingDetails updateBookingStatus(Long id, String status) {
+        repository.lockBooking(id);
         return repository.findById(id).map(entity -> {
             securityContextService.validateStoreAccess(entity.getStoreId());
             securityContextService.requireOperationalStore(entity.getStoreId());
@@ -237,7 +291,12 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
             } catch (IllegalArgumentException ex) {
                 throw new IllegalArgumentException("Invalid booking status: " + status);
             }
-            if (!BookingStatus.CANCELLED.name().equals(canonical)) securityContextService.requireBookingStaff(entity.getStoreId(), entity.getStaffId());
+            if (!BookingStatus.CANCELLED.name().equals(canonical)) {
+                var current = withServices(BookingDetailsEntityMapper.toModel(entity));
+                reserveStaff(current);
+                if (LifecycleStatuses.blocksSlot(canonical) && !LifecycleStatuses.blocksSlot(entity.getBookingStatus()))
+                    bookingVisitService.validate(current);
+            }
             entity.setBookingStatus(canonical);
             if (LifecycleStatuses.closesBookingWork(canonical)) {
                 bookingCompletionInvoiceService.attach(entity);
@@ -251,7 +310,18 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
         }).orElse(null);
     }
 
-    private void saveServices(Long bookingId, List<Long> serviceIds, Map<Long, java.math.BigDecimal> staffPrices) {
+    private void reserveStaff(BookingDetails booking) {
+        bookingVisitService.lockEmployees(booking);
+        if (booking.getServiceStaff() == null || booking.getServiceStaff().isEmpty()) {
+            securityContextService.requireBookingStaff(booking.getStoreId(), booking.getStaffId());
+        } else {
+            for (Long member : new java.util.TreeSet<>(booking.getServiceStaff().values()))
+                securityContextService.requireBookingStaff(booking.getStoreId(), member);
+        }
+    }
+
+    private void saveServices(Long bookingId, List<Long> serviceIds, Map<Long, java.math.BigDecimal> staffPrices,
+                              Map<Long,Long> assignments) {
         if (bookingId == null || serviceIds == null) {
             return;
         }
@@ -260,6 +330,7 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
             row.setBookingId(bookingId);
             row.setStoreServiceId(serviceId);
             row.setStaffPrice(staffPrices.get(serviceId));
+            if (assignments != null) row.setStaffId(assignments.get(serviceId));
             bookingServiceRepository.save(row);
         }
     }
@@ -276,9 +347,12 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
             return bookings;
         }
         List<Long> bookingIds = bookings.stream().map(BookingDetails::getId).filter(java.util.Objects::nonNull).toList();
+        Map<Long, Map<Long,Long>> assignments = new LinkedHashMap<>();
         Map<Long, List<Long>> services = new LinkedHashMap<>();
         if (!bookingIds.isEmpty()) {
             for (BookingServiceEntity row : bookingServiceRepository.findByBookingIdIn(bookingIds)) {
+                if (row.getStaffId() != null)
+                    assignments.computeIfAbsent(row.getBookingId(), key -> new LinkedHashMap<>()).put(row.getStoreServiceId(), row.getStaffId());
                 services.computeIfAbsent(row.getBookingId(), key -> new ArrayList<>()).add(row.getStoreServiceId());
             }
         }
@@ -288,6 +362,7 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
                 ids = List.of(booking.getServiceId());
             }
             booking.setServiceIds(ids);
+            booking.setServiceStaff(assignments.get(booking.getId()));
             if (booking.getServiceId() == null && !ids.isEmpty()) {
                 booking.setServiceId(ids.get(0));
             }

@@ -11,6 +11,7 @@ public interface BookingDetailsService {
     BookingDetails getBookingDetails(Long id);
     BookingDetails addBookingDetails(BookingDetails bookingDetails);
     BookingDetails updateBookingDetails(Long id, BookingDetails bookingDetails);
+    BookingDetails assignPackageStaff(Long id, java.util.Map<Long,Long> assignments);
     void deleteBookingDetails(Long id);
     
     List<BookingDetails> getBookingsByStoreId(Long storeId);

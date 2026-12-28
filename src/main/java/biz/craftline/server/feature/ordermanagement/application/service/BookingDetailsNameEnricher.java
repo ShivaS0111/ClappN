@@ -42,7 +42,8 @@ public class BookingDetailsNameEnricher {
         Map<Long, String> customers = customerRepository.findAllById(ids(dtos.stream().map(BookingDetailsDTO::getCustomerId)))
                 .stream()
                 .collect(Collectors.toMap(CustomerEntity::getId, this::customerName));
-        Map<Long, String> staff = employeeProfileRepository.findByMembership_IdIn(ids(dtos.stream().map(BookingDetailsDTO::getStaffId)))
+        Map<Long, String> staff = employeeProfileRepository.findByMembership_IdIn(ids(dtos.stream().flatMap(dto ->
+                dto.getServiceStaff() == null ? java.util.stream.Stream.of(dto.getStaffId()) : dto.getServiceStaff().values().stream())))
                 .stream()
                 .filter(profile -> profile.getMembership() != null && profile.getMembership().getId() != null)
                 .collect(Collectors.toMap(profile -> profile.getMembership().getId(), this::staffName, (left, right) -> left));
@@ -62,6 +63,13 @@ public class BookingDetailsNameEnricher {
             }
             if (dto.getStaffId() != null) {
                 dto.setStaffName(staff.get(dto.getStaffId()));
+            }
+            if (dto.getServiceStaff() != null && !dto.getServiceStaff().isEmpty()) {
+                dto.setStaffName(dto.getServiceStaff().entrySet().stream().map(entry -> {
+                    var service = offerings.get(entry.getKey());
+                    String label = service == null ? "Service" : service.getAliasName();
+                    return label + " · " + staff.getOrDefault(entry.getValue(), "Staff #" + entry.getValue());
+                }).collect(Collectors.joining(", ")));
             }
             dto.setServiceName(serviceName(dto, offerings));
             if (dto.getInvoiceId() == null && biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.closesBookingWork(dto.getBookingStatus())

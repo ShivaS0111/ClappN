@@ -32,6 +32,42 @@ class BookingVisitServiceTest {
     @InjectMocks BookingVisitService service;
 
     @Test
+    void reservesEveryProfessionalForTheSameWindowAndChecksOnlyTheirServices() {
+        for (long id : List.of(6L,7L)) {
+            var offer = new StoreOfferedServiceEntity();
+            offer.setId(id);
+            offer.setVisitLocation("STORE");
+            when(servicesOfferedByStoreRepository.findById(id)).thenReturn(Optional.of(offer));
+        }
+        var booking = new BookingDetails();
+        booking.setStoreId(1L);
+        booking.setServiceIds(List.of(6L,7L));
+        booking.setLocationType("STORE");
+        booking.setAppointmentDate(new java.util.Date());
+        booking.setAppointmentTime("10:00");
+        booking.setDurationMinutes(60);
+        booking.setServiceStaff(java.util.Map.of(6L,3L));
+        assertThrows(IllegalArgumentException.class, () -> service.validate(booking));
+        booking.setServiceStaff(java.util.Map.of(6L,3L,7L,8L));
+        service.lockEmployees(booking);
+        var order = org.mockito.Mockito.inOrder(bookingDetailsRepository);
+        order.verify(bookingDetailsRepository).lockEmployee(3L);
+        order.verify(bookingDetailsRepository).lockEmployee(8L);
+        var other = new BookingDetailsEntity();
+        other.setAppointmentDate(booking.getAppointmentDate());
+        other.setBookingStatus("BOOKING_PLACED");
+        other.setAppointmentTime("10:59");
+        when(bookingDetailsRepository.findByStaffId(3L)).thenReturn(List.of());
+        when(bookingDetailsRepository.findByStaffId(8L)).thenReturn(List.of(other));
+        assertThrows(IllegalArgumentException.class, () -> service.validate(booking));
+        var day = booking.getAppointmentDate().toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+        org.mockito.Mockito.verify(staffAvailability).requireWork(1L,3L,day,java.time.LocalTime.of(10,0),60,List.of(6L));
+        org.mockito.Mockito.verify(staffAvailability).requireWork(1L,8L,day,java.time.LocalTime.of(10,0),60,List.of(7L));
+        other.setAppointmentTime("11:00");
+        service.validate(booking);
+    }
+
+    @Test
     void rejectsHomeVisitWhenServiceIsStoreOnly() {
         StoreOfferedServiceEntity offering = new StoreOfferedServiceEntity();
         offering.setId(6L);

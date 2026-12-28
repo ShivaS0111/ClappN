@@ -50,9 +50,11 @@ public class BookingVisitService {
         if (serviceIds.isEmpty()) {
             throw new IllegalArgumentException("Select at least one service");
         }
+        var labels = new java.util.HashMap<Long,String>();
         for (Long serviceId : serviceIds) {
             StoreOfferedServiceEntity offering = servicesOfferedByStoreRepository.findById(serviceId)
                     .orElseThrow(() -> new IllegalArgumentException("Service is not offered by this store"));
+            labels.put(serviceId, offering.getAliasName() == null ? "Service " + serviceId : offering.getAliasName());
             if (!VisitLocations.supports(offering.getVisitLocation(), location)) {
                 throw new IllegalArgumentException("HOME".equals(location)
                         ? "This service is not offered as a home visit"
@@ -81,6 +83,28 @@ public class BookingVisitService {
                 throw new IllegalArgumentException("Home visits need a customer phone number");
             }
         }
+        var assignments = booking.getServiceStaff();
+        if (assignments != null && !assignments.isEmpty()) {
+            if (serviceIds.size() < 2 || assignments.size() != serviceIds.size()
+                    || !assignments.keySet().equals(new java.util.HashSet<>(serviceIds))
+                    || assignments.values().stream().anyMatch(java.util.Objects::isNull))
+                throw new IllegalArgumentException("Choose one professional for every selected service");
+            if (booking.getAppointmentDate() == null || booking.getAppointmentTime() == null
+                    || booking.getDurationMinutes() == null || booking.getDurationMinutes() <= 0)
+                throw new IllegalArgumentException("Choose a shared appointment date, time and duration");
+            for (Long member : new java.util.TreeSet<>(assignments.values())) {
+                var assigned = serviceIds.stream().filter(id -> member.equals(assignments.get(id))).toList();
+                try {
+                    staffAvailability.requireWork(booking.getStoreId(), member, toLocalDate(booking.getAppointmentDate()),
+                            parseTime(booking.getAppointmentTime()), booking.getDurationMinutes(), assigned);
+                    rejectOverlap(booking, member);
+                } catch (IllegalArgumentException unavailable) {
+                    String names = String.join(", ", assigned.stream().map(labels::get).toList());
+                    throw new IllegalArgumentException(names + " — " + unavailable.getMessage(), unavailable);
+                }
+            }
+            return;
+        }
         if (booking.getStaffId() != null && booking.getAppointmentDate() != null
                 && booking.getAppointmentTime() != null && !booking.getAppointmentTime().isBlank()) {
             int duration = booking.getDurationMinutes() == null || booking.getDurationMinutes() < 1
@@ -88,20 +112,32 @@ public class BookingVisitService {
             staffAvailability.requireWork(booking.getStoreId(), booking.getStaffId(), toLocalDate(booking.getAppointmentDate()),
                     parseTime(booking.getAppointmentTime()), duration, serviceIds);
         }
-        rejectOverlap(booking);
+        rejectOverlap(booking, booking.getStaffId());
     }
 
     public boolean isStaffFree(BookingDetails booking) {
         try {
-            rejectOverlap(booking);
+            rejectOverlap(booking, booking.getStaffId());
             return true;
         } catch (IllegalArgumentException taken) {
             return false;
         }
     }
 
-    private void rejectOverlap(BookingDetails booking) {
-        if (booking.getStaffId() == null || booking.getAppointmentDate() == null
+    public void lockEmployees(BookingDetails booking) {
+        var members = new java.util.TreeSet<Long>();
+        if (booking.getServiceStaff() != null) {
+            for (Long id : booking.getServiceStaff().values()) {
+                if (id == null) throw new IllegalArgumentException("Select a professional for every service");
+                members.add(id);
+            }
+        }
+        if (booking.getStaffId() != null) members.add(booking.getStaffId());
+        for (Long id : members) bookingDetailsRepository.lockEmployee(id);
+    }
+
+    private void rejectOverlap(BookingDetails booking, Long member) {
+        if (member == null || booking.getAppointmentDate() == null
                 || booking.getAppointmentTime() == null || booking.getAppointmentTime().isBlank()) {
             return;
         }
@@ -109,12 +145,10 @@ public class BookingVisitService {
         LocalTime start = parseTime(booking.getAppointmentTime());
         int duration = booking.getDurationMinutes() == null || booking.getDurationMinutes() < 1
                 ? 30 : booking.getDurationMinutes();
-        LocalTime end = start.plusMinutes(duration);
-        for (BookingDetailsEntity existing : bookingDetailsRepository.findByStaffId(booking.getStaffId())) {
+        var begins = date.atTime(start);
+        var end = begins.plusMinutes(duration);
+        for (BookingDetailsEntity existing : bookingDetailsRepository.findByStaffId(member)) {
             if (booking.getId() != null && Objects.equals(existing.getId(), booking.getId())) {
-                continue;
-            }
-            if (!Objects.equals(existing.getStoreId(), booking.getStoreId())) {
                 continue;
             }
             if (existing.getBookingStatus() == null || !blocks(existing.getBookingStatus())) {
@@ -123,14 +157,11 @@ public class BookingVisitService {
             if (existing.getAppointmentDate() == null || existing.getAppointmentTime() == null) {
                 continue;
             }
-            if (!date.equals(toLocalDate(existing.getAppointmentDate()))) {
-                continue;
-            }
-            LocalTime existingStart = parseTime(existing.getAppointmentTime());
+            var existingStart = toLocalDate(existing.getAppointmentDate()).atTime(parseTime(existing.getAppointmentTime()));
             int existingDuration = existing.getDurationMinutes() == null || existing.getDurationMinutes() < 1
                     ? 30 : existing.getDurationMinutes();
-            LocalTime existingEnd = existingStart.plusMinutes(existingDuration);
-            if (start.isBefore(existingEnd) && existingStart.isBefore(end)) {
+            var existingEnd = existingStart.plusMinutes(existingDuration);
+            if (begins.isBefore(existingEnd) && existingStart.isBefore(end)) {
                 throw new IllegalArgumentException("This employee is already booked in that time slot");
             }
         }

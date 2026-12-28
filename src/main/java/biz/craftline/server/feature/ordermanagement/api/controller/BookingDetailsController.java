@@ -132,6 +132,13 @@ public class BookingDetailsController {
         return APIResponse.success(named(updated), "Booking updated successfully");
     }
 
+    @PutMapping("/{id}/package-staff")
+    @RequirePermission("booking.update")
+    public ResponseEntity<APIResponse<BookingDetailsDTO>> assignPackageStaff(
+            @PathVariable Long id, @RequestBody java.util.Map<Long,Long> assignments) {
+        return APIResponse.success(named(bookingDetailsService.assignPackageStaff(id, assignments)), "Package staff saved");
+    }
+
     @PostMapping("/{id}/status")
     @Operation(summary = "Update booking status")
     @RequirePermission("booking.update")
