@@ -7,4 +7,6 @@ import java.util.List;
 
 public interface CustomerSubscriptionRepository extends JpaRepository<CustomerSubscriptionEntity, Long> {
     List<CustomerSubscriptionEntity> findByStoreIdOrderByIdDesc(Long storeId);
+
+    List<CustomerSubscriptionEntity> findByBuyerCustomerId(Long buyerCustomerId);
 }

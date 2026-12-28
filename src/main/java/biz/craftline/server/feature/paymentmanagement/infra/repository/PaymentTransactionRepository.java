@@ -14,4 +14,6 @@ public interface PaymentTransactionRepository extends JpaRepository<PaymentTrans
     Optional<PaymentTransaction> findByProviderOrderId(String providerOrderId);
 
     List<PaymentTransaction> findByOrderId(String orderId);
+
+    List<PaymentTransaction> findByOrderIdInOrderByIdDesc(java.util.Collection<String> orderIds);
 }

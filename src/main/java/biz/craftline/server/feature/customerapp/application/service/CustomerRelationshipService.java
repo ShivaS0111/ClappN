@@ -16,6 +16,7 @@ import biz.craftline.server.feature.couponmanagement.infra.repository.PromotionR
 import biz.craftline.server.feature.customermanagement.infra.entity.CustomerEntity;
 import biz.craftline.server.feature.customermanagement.infra.repository.CustomerRepository;
 import biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses;
+import biz.craftline.server.feature.ordermanagement.infra.entity.BookingDetailsEntity;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderEntity;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderItemEntity;
 import biz.craftline.server.feature.ordermanagement.infra.repository.BookingDetailsRepository;
@@ -51,6 +52,7 @@ public class CustomerRelationshipService {
     private final PromotionRepository promotions;
     private final PromotionService promotionService;
     private final JdbcTemplate jdbc;
+    private final RelationshipActivity activity;
 
     public record Profile(Long id, String name, String email, String phone, String address, int status,
                           int loyaltyPoints, LocalDateTime joinedAt, boolean hasLogin) {}
@@ -59,8 +61,8 @@ public class CustomerRelationshipService {
     public record Line(Long itemType, Long itemId, String name, int quantity, double unitPrice, BigDecimal discount) {}
     public record OrderRow(Long id, Long storeId, LocalDateTime date, String status, String payment,
                            String paymentMethod, BigDecimal total, BigDecimal discount, String couponCode,
-                           String currency, String fulfilment, List<Line> lines) {}
-    public record BookingRow(Long id, Long storeId, Date date, String time, String status, String location) {}
+                           String currency, String fulfilment, List<Line> lines,
+                           RelationshipActivity.Payment paymentInfo) {}
     public record Coupon(Long id, Long storeId, String name, String code, String benefitType, BigDecimal value,
                          BigDecimal minCart, BigDecimal maxDiscount, LocalDateTime endsAt, String status,
                          long used, Integer limit) {}
@@ -69,7 +71,9 @@ public class CustomerRelationshipService {
     public record Message(Long id, Long storeId, String sender, String body, LocalDateTime at, boolean read) {}
     public record ReadInput(Long storeId, Long upTo) {}
     public record Unread(Long customerId, Long storeId, long count) {}
-    public record Overview(Profile customer, List<Place> places, List<OrderRow> orders, List<BookingRow> bookings,
+    public record Overview(Profile customer, List<Place> places, List<OrderRow> orders,
+                           List<RelationshipActivity.Booking> bookings,
+                           List<RelationshipActivity.Subscription> subscriptions,
                            List<Coupon> coupons, List<Rating> ratings, List<Message> messages) {}
 
     public record CouponInput(Long storeId, String name, String benefitType, BigDecimal value,
@@ -334,20 +338,18 @@ public class CustomerRelationshipService {
                     p.currency(), customer.getId(), p.canMessage(), false));
         }
 
-        List<OrderRow> orderRows = new ArrayList<>();
-        List<BookingRow> bookingRows = new ArrayList<>();
+        List<OrderEntity> orderEntities = new ArrayList<>();
+        List<BookingDetailsEntity> bookingEntities = new ArrayList<>();
         List<Rating> ratings = new ArrayList<>();
         List<Message> messages = new ArrayList<>();
         for (var entry : storesByCustomer.entrySet()) {
             Long id = entry.getKey();
             Set<Long> allowed = entry.getValue();
             for (OrderEntity order : orders.findByCustomerId(id)) {
-                if (allowed.contains(order.getStoreId())) orderRows.add(orderRow(order));
+                if (allowed.contains(order.getStoreId())) orderEntities.add(order);
             }
             for (var booking : bookings.findByCustomerId(id)) {
-                if (allowed.contains(booking.getStoreId())) bookingRows.add(new BookingRow(booking.getId(),
-                        booking.getStoreId(), booking.getAppointmentDate(), booking.getAppointmentTime(),
-                        LifecycleStatuses.booking(booking.getBookingStatus()), booking.getLocationType()));
+                if (allowed.contains(booking.getStoreId())) bookingEntities.add(booking);
             }
             jdbc.query("""
                     SELECT store_id,kind,target_id,target_name,stars,comment,updated_at
@@ -386,12 +388,23 @@ public class CustomerRelationshipService {
             }
         }
 
+        Map<Long, RelationshipActivity.Payment> payments = activity.payments(orderEntities);
+        List<OrderRow> orderRows = new ArrayList<>();
+        for (OrderEntity order : orderEntities) orderRows.add(orderRow(order, payments.get(order.getId())));
+        Map<Long, Set<Long>> subscribed = new LinkedHashMap<>();
+        storesByCustomer.forEach((id, allowed) -> {
+            Set<Long> visible = allowed.stream()
+                    .filter(storeId -> access == null || scopeFor(access, storeId).hasPermission("subscription.read"))
+                    .collect(Collectors.toSet());
+            if (!visible.isEmpty()) subscribed.put(id, visible);
+        });
         orderRows.sort(Comparator.comparing(OrderRow::date).thenComparing(OrderRow::id).reversed());
-        bookingRows.sort(Comparator.comparing(BookingRow::id).reversed());
         coupons.sort(Comparator.comparing(Coupon::id).reversed());
         ratings.sort(Comparator.comparing(Rating::at).reversed());
         messages.sort(Comparator.comparing(Message::id));
-        return new Overview(profile(customer), List.copyOf(places.values()), orderRows, bookingRows,
+        return new Overview(profile(customer), List.copyOf(places.values()), orderRows,
+                activity.bookings(bookingEntities, orderEntities),
+                subscribed.isEmpty() && access != null ? null : activity.subscriptions(subscribed, customer.getUserId()),
                 coupons, ratings, messages);
     }
 
@@ -402,7 +415,7 @@ public class CustomerRelationshipService {
                 c.getUserId() != null);
     }
 
-    private static OrderRow orderRow(OrderEntity order) {
+    private static OrderRow orderRow(OrderEntity order, RelationshipActivity.Payment paymentInfo) {
         boolean pickup = order.isCustomerPickup() || "Customer pickup".equals(order.getNotes());
         var payment = order.getPaymentInfo();
         String fulfilment = pickup ? "PICKUP" : order.getDeliveryInfo() != null ? "DELIVERY" : "STORE";
@@ -416,7 +429,7 @@ public class CustomerRelationshipService {
                 payment == null ? null : PaymentStatuses.canonical(payment.getStatus()),
                 payment == null ? null : payment.getPaymentMethod(),
                 order.getTotalAmount(), order.getTotalDiscount() == null ? BigDecimal.ZERO : order.getTotalDiscount(),
-                order.getCouponCode(), order.getCurrencyCode(), fulfilment, lines);
+                order.getCouponCode(), order.getCurrencyCode(), fulfilment, lines, paymentInfo);
     }
 
     private static Coupon coupon(PromotionEntity p) {

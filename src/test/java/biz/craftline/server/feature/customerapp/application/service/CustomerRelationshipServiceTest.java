@@ -36,9 +36,10 @@ class CustomerRelationshipServiceTest {
     private final CustomerRepository customers = mock(CustomerRepository.class);
     private final StoreRepository stores = mock(StoreRepository.class);
     private final OrderRepository orders = mock(OrderRepository.class);
+    private final RelationshipActivity activity = mock(RelationshipActivity.class);
     private final CustomerRelationshipService service = new CustomerRelationshipService(auth, scopes, catalog,
             customers, stores, orders, mock(BookingDetailsRepository.class), mock(PromotionRepository.class),
-            mock(PromotionService.class), mock(JdbcTemplate.class));
+            mock(PromotionService.class), mock(JdbcTemplate.class), activity);
 
     private final StoreEntity first = store(1L, 10L);
     private final StoreEntity second = store(2L, 20L);
@@ -93,6 +94,16 @@ class CustomerRelationshipServiceTest {
         assertFalse(overview.places().get(0).canIssueCoupon());
         assertThrows(AccessDeniedException.class, () -> service.rate(2L,
                 new CustomerRelationshipService.RatingInput("PRODUCT", 55L, 4, null)));
+    }
+
+    @Test
+    void subscriptionsNeedReadAccessForStaff() {
+        assertNull(service.forVendor(100L).subscriptions());
+        verify(activity, never()).subscriptions(any(), any());
+        when(auth.getCurrentUserId()).thenReturn(7L);
+        when(catalog.requireLink(2L)).thenReturn(new CustomerCatalog.Link(b, second));
+        service.forCustomer(2L);
+        verify(activity).subscriptions(java.util.Map.of(200L, Set.of(2L)), 7L);
     }
 
     private static UserScopeContext scope(Long business, Long store, String role) {
