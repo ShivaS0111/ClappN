@@ -83,6 +83,17 @@ class RbacSeedDataConsistencyTest {
     }
 
     @Test
+    void catalogAccessFollowsCatalogManagement() {
+        RbacSeedData.rolePermissionMap().forEach((role, perms) -> {
+            if (role.equals("CUSTOMER")) return;
+            boolean managesCatalog = perms.stream().anyMatch(p -> p.equals("product.create")
+                    || p.equals("product.update") || p.equals("store_product.create"));
+            assertEquals(managesCatalog, perms.contains("product.read"),
+                    () -> role + " product.read should match its catalog management rights");
+        });
+    }
+
+    @Test
     void businessOwnerCanDelegateCashFirstStaffRoles() {
         var map = RbacSeedData.rolePermissionMap();
         var owner = Set.copyOf(map.get("BUSINESS_OWNER"));

@@ -345,7 +345,7 @@ public final class RbacSeedData {
                 "booking.read",
                 "payment.read",
                 "user.read",
-                "product.read", "product.inventory",
+                "product.inventory",
                 "inventory.read", "inventory.alerts",
                 "customer.read",
                 "reports.sales",
@@ -354,7 +354,6 @@ public final class RbacSeedData {
 
         map.put("SALES_ASSOCIATE", List.of(
                 "store.read",
-                "product.read",
                 "order.create", "order.read", "order.complete",
                 "booking.read", "booking.create",
                 "customer.read", "customer.create",
@@ -366,7 +365,6 @@ public final class RbacSeedData {
         map.put("CASHIER", List.of(
                 "store.read",
                 "order.create", "order.read", "order.complete",
-                "product.read",
                 "store_product.read", "store_service.read", "package.read",
                 "inventory.read",
                 "payment.create", "payment.read",
@@ -377,7 +375,7 @@ public final class RbacSeedData {
 
         map.put("INVENTORY_STAFF", List.of(
                 "store.read",
-                "product.read", "product.inventory",
+                "product.inventory",
                 "inventory.create", "inventory.read", "inventory.update",
                 "inventory.adjust", "inventory.alerts",
                 "reports.inventory",
@@ -401,7 +399,6 @@ public final class RbacSeedData {
                 "store.read",
                 "order.read", "order.update", "order.cancel", "order.refund",
                 "booking.read", "booking.update",
-                "product.read",
                 "customer.read", "customer.update",
                 "returns.create", "returns.read", "returns.approve",
                 "dispute.view", "dispute.resolve",

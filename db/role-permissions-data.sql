@@ -539,7 +539,7 @@ WHERE `name` IN (
   'store.read',
   'order.read', 'order.update',
   'user.read',
-  'product.read', 'product.inventory',
+  'product.inventory',
   'inventory.alerts',
   'reports.sales',
   'analytics.dashboard'
@@ -550,7 +550,6 @@ INSERT INTO `role_permission` (`role_id`, `permission_id`)
 SELECT (SELECT `id` FROM `role` WHERE `name` = 'SALES_ASSOCIATE'), `id` FROM `permission`
 WHERE `name` IN (
   'store.read',
-  'product.read',
   'order.create', 'order.read', 'order.complete',
   'booking.read', 'booking.create',
   'customer.read', 'customer.create',
@@ -565,7 +564,6 @@ SELECT (SELECT `id` FROM `role` WHERE `name` = 'CASHIER'), `id` FROM `permission
 WHERE `name` IN (
   'store.read',
   'order.create', 'order.read', 'order.complete',
-  'product.read',
   'store_product.read', 'store_service.read',
   'inventory.read',
   'payment.create', 'payment.read',
@@ -579,7 +577,7 @@ INSERT INTO `role_permission` (`role_id`, `permission_id`)
 SELECT (SELECT `id` FROM `role` WHERE `name` = 'INVENTORY_STAFF'), `id` FROM `permission`
 WHERE `name` IN (
   'store.read',
-  'product.read', 'product.inventory',
+  'product.inventory',
   'inventory.create', 'inventory.read', 'inventory.update',
   'inventory.adjust', 'inventory.alerts',
   'reports.inventory',
@@ -593,7 +591,6 @@ SELECT (SELECT `id` FROM `role` WHERE `name` = 'CUSTOMER_SERVICE_REP'), `id` FRO
 WHERE `name` IN (
   'store.read',
   'order.read', 'order.update', 'order.cancel', 'order.refund',
-  'product.read',
   'customer.read', 'customer.update',
   'returns.create', 'returns.read', 'returns.approve',
   'dispute.view', 'dispute.resolve',
