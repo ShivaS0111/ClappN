@@ -118,15 +118,21 @@ public class GstComplianceService {
                 && (request.getEnrolmentNumber() == null || request.getEnrolmentNumber().isBlank())) {
             throw new IllegalArgumentException("An unregistered seller needs a GST enrolment number");
         }
+        StoreEntity store = null;
+        if (request.getStoreId() != null) {
+            store = storeRepository.findById(request.getStoreId())
+                    .orElseThrow(() -> new IllegalArgumentException("Store not found"));
+            if (store.getBusiness() == null || !businessId.equals(store.getBusiness().getId())) {
+                throw new IllegalArgumentException("Store does not belong to this business");
+            }
+        }
         business.setTaxpayerType(taxpayerType);
         business.setGstin(gstin);
         business.setGstStateCode(state != null ? state : (gstin == null ? null : gstin.substring(0, 2)));
         business.setEnrolmentNumber(blankToNull(request.getEnrolmentNumber()));
         business.setPan(blankToNull(request.getPan()) == null ? null : request.getPan().trim().toUpperCase());
         businessRepository.save(business);
-        if (request.getStoreId() != null) {
-            StoreEntity store = storeRepository.findById(request.getStoreId())
-                    .orElseThrow(() -> new IllegalArgumentException("Store not found"));
+        if (store != null) {
             store.setGstStateCode(GstRules.normalizeState(request.getStoreStateCode()));
             storeRepository.save(store);
         }
@@ -242,6 +248,7 @@ public class GstComplianceService {
         if (itemId == null) return new LineTax(null, GstRules.TAXABLE);
         if (itemType == null || itemType == ORDER_TYPE_PRODUCT) {
             StoreOfferedProductEntity offering = productsOfferedByStoreRepository.findById(itemId)
+                    .filter(o -> storeId.equals(o.getStoreId()))
                     .or(() -> productsOfferedByStoreRepository.findByStoreIdAndBusinessProductId(storeId, itemId))
                     .orElse(null);
             if (offering == null || offering.getBusinessProductId() == null) {
@@ -253,6 +260,7 @@ public class GstComplianceService {
         }
         if (itemType == ORDER_TYPE_SERVICE) {
             StoreOfferedServiceEntity offering = servicesOfferedByStoreRepository.findById(itemId)
+                    .filter(o -> storeId.equals(o.getStoreId()))
                     .or(() -> servicesOfferedByStoreRepository.findByStoreIdAndBusinessServiceId(storeId, itemId))
                     .orElse(null);
             if (offering == null || offering.getBusinessServiceId() == null) {
@@ -264,7 +272,7 @@ public class GstComplianceService {
         }
         if (itemType == ORDER_TYPE_SUBSCRIPTION) {
             StoreSubscriptionPackageEntity pkg = storeSubscriptionPackageRepository.findById(itemId).orElse(null);
-            if (pkg == null || pkg.getServices() == null || pkg.getServices().isEmpty()) {
+            if (pkg == null || !storeId.equals(pkg.getStoreId()) || pkg.getServices() == null || pkg.getServices().isEmpty()) {
                 return new LineTax(null, GstRules.TAXABLE);
             }
             StoreSubscriptionPackageServiceEntity first = pkg.getServices().get(0);
