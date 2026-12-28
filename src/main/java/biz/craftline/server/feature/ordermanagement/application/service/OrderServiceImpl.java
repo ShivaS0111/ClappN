@@ -24,7 +24,7 @@ import biz.craftline.server.feature.ordermanagement.domain.service.OrderService;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderAllocatedLotEntity;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderEntity;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderItemEntity;
-import biz.craftline.server.feature.ordermanagement.infra.mapper.DeliveryInfoEntityMapper;
+import biz.craftline.server.feature.ordermanagement.domain.model.DeliveryInfo;
 import biz.craftline.server.feature.ordermanagement.infra.mapper.OrderEntityMapper;
 import biz.craftline.server.feature.ordermanagement.infra.mapper.OrderItemEntityMapper;
 import biz.craftline.server.feature.ordermanagement.infra.repository.OrderAllocatedLotRepository;
@@ -191,6 +191,14 @@ public class OrderServiceImpl implements OrderService {
             if (customer.getStatus() != 1 && customer.getStatus() != 2) {
                 throw new IllegalArgumentException("Select an active customer or continue as guest");
             }
+        }
+
+        if (request.getDeliveryInfo() != null) {
+            if (pickup != null || tender == null) {
+                throw new IllegalArgumentException("Home delivery needs a staff checkout order");
+            }
+            request.setDeliveryInfo(DeliveryWorkflow.prepare(request.getDeliveryInfo(), billing,
+                    request.getItems().stream().map(item -> item.getItemType()).toList()));
         }
 
         var manualLineClaims = request.getItems().stream()
@@ -481,7 +489,8 @@ public class OrderServiceImpl implements OrderService {
         if (paymentStatus != null && !paymentStatus.isBlank() && !PaymentStatuses.isPending(paymentStatus)) {
             throw new IllegalStateException("Cash receipt cannot be recorded in payment status: " + paymentStatus);
         }
-        if (!LifecycleStatuses.acceptsCash(order.getStatus(), order.isCustomerPickup())) {
+        if (!LifecycleStatuses.acceptsCash(order.getStatus(), order.isCustomerPickup())
+                && !DeliveryWorkflow.acceptsCash(order)) {
             throw new IllegalStateException("Cash receipt cannot be recorded in order status: " + order.getStatus());
         }
         tender.setAmount(total.doubleValue());
@@ -541,7 +550,7 @@ public class OrderServiceImpl implements OrderService {
             }
             existing.setNotes(order.getNotes());
             if (order.getDeliveryInfo() != null) {
-                existing.setDeliveryInfo(DeliveryInfoEntityMapper.toEntity(order.getDeliveryInfo()));
+                DeliveryWorkflow.attach(existing, order.getDeliveryInfo());
             }
             return OrderEntityMapper.toModel(existing);
         }
@@ -554,6 +563,7 @@ public class OrderServiceImpl implements OrderService {
         entity.setId(id);
         entity.setCurrencyCode(existing.getCurrencyCode());
         entity.setPaymentInfo(existing.getPaymentInfo());
+        entity.setDeliveryInfo(existing.getDeliveryInfo());
         if (entity.getStoreId() == null) {
             entity.setStoreId(existing.getStoreId());
         }
@@ -568,7 +578,8 @@ public class OrderServiceImpl implements OrderService {
             securityContextService.validateStoreAccess(entity.getStoreId());
             rejectPaidCashReversal(entity);
         String status = entity.getStatus() != null ? entity.getStatus() : "";
-        if (LifecycleStatuses.isCancellableOrder(status, entity.isCustomerPickup()) || status.isBlank()) {
+        if (LifecycleStatuses.isCancellableOrder(status, entity.isCustomerPickup()) || status.isBlank()
+                || DeliveryWorkflow.cancellable(entity)) {
             cancelOrder(id);
         }
             repository.deleteById(id);
@@ -590,7 +601,8 @@ public class OrderServiceImpl implements OrderService {
         if (LifecycleStatuses.isTerminalOrder(status, entity.isCustomerPickup())) {
             throw new IllegalStateException("Cannot cancel order in status: " + status);
         }
-        if (!LifecycleStatuses.isCancellableOrder(status, entity.isCustomerPickup()) && !status.isBlank()) {
+        if (!LifecycleStatuses.isCancellableOrder(status, entity.isCustomerPickup()) && !status.isBlank()
+                && !DeliveryWorkflow.cancellable(entity)) {
             throw new IllegalStateException("Cannot cancel order in status: " + status);
         }
         finishCancellation(id, entity);
@@ -675,7 +687,11 @@ public class OrderServiceImpl implements OrderService {
         if (!LifecycleStatuses.isCompletableOrder(status, entity.isCustomerPickup()) && !status.isBlank()) {
             throw new IllegalStateException("Cannot complete order in status: " + status);
         }
+        if (DeliveryWorkflow.isDelivery(entity) && !"OUT_FOR_DELIVERY".equals(LifecycleStatuses.order(status, false))) {
+            throw new IllegalStateException("Send the delivery out before marking it delivered");
+        }
         releaseAllocations(id, true);
+        DeliveryWorkflow.delivered(entity);
         entity.setStatus(LifecycleStatuses.completedSale(entity.isCustomerPickup(), entity.getDeliveryInfo() != null));
         repository.save(entity);
     }
@@ -703,8 +719,39 @@ public class OrderServiceImpl implements OrderService {
         if (LifecycleStatuses.isTerminalOrder(current, entity.isCustomerPickup())) {
             throw new IllegalStateException("Cannot change status from terminal state: " + current);
         }
+        if (DeliveryWorkflow.isDelivery(entity)) {
+            throw new IllegalStateException("Use delivery actions to change a home delivery order");
+        }
         entity.setStatus(parsed.name());
         return OrderEntityMapper.toModel(repository.save(entity));
+    }
+
+    @Override
+    @Transactional
+    public Order saveDelivery(Long id, DeliveryInfo delivery) {
+        OrderEntity entity = deliveryOrder(id);
+        if (entity.getPaymentInfo() == null) {
+            throw new IllegalStateException("Home delivery needs a staff checkout order");
+        }
+        DeliveryWorkflow.attach(entity, delivery);
+        return OrderEntityMapper.toModel(repository.save(entity));
+    }
+
+    @Override
+    @Transactional
+    public Order advanceDelivery(Long id, String status, String courier, String trackingNumber) {
+        OrderEntity entity = deliveryOrder(id);
+        DeliveryWorkflow.advance(entity, status, courier, trackingNumber);
+        return OrderEntityMapper.toModel(repository.save(entity));
+    }
+
+    private OrderEntity deliveryOrder(Long id) {
+        OrderEntity entity = repository.findByIdForUpdate(id)
+                .orElseThrow(() -> new IllegalArgumentException("Order not found: " + id));
+        securityContextService.validateStoreAccess(entity.getStoreId());
+        requireActiveStore(entity.getStoreId());
+        businessAuthorization.require(requireOrderBusiness(entity.getStoreId()), "order.update");
+        return entity;
     }
 
     private boolean isCashOrder(OrderEntity order) {

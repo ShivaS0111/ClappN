@@ -24,4 +24,6 @@ public interface OrderService {
     void completeOrder(Long id);
     void completeBookingOrder(Long id);
     Order updateOrderStatus(Long id, String status);
+    Order saveDelivery(Long id, biz.craftline.server.feature.ordermanagement.domain.model.DeliveryInfo delivery);
+    Order advanceDelivery(Long id, String status, String courier, String trackingNumber);
 }

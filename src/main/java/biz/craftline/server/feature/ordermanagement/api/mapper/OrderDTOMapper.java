@@ -116,6 +116,9 @@ public class OrderDTOMapper {
         dto.setAddress(info.getAddress());
         dto.setDeliveryStatus(info.getDeliveryStatus());
         dto.setTrackingNumber(info.getTrackingNumber());
+        dto.setCourierService(info.getCourierService());
+        if (info.getShippedDate() != null) dto.setShippedDate(info.getShippedDate().toString());
+        if (info.getDeliveryDate() != null) dto.setDeliveryDate(info.getDeliveryDate().toString());
         return dto;
     }
 

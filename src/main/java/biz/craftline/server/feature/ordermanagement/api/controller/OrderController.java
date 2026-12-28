@@ -50,7 +50,11 @@ public class OrderController {
     private OrderDTO withBilling(Order order, OrderDTO dto) {
         var billing = order.getBillingCustomer() == null
                 ? BillingCustomer.legacy(order.getCustomerId()) : order.getBillingCustomer();
-        dto.setBillingCustomer(billing.visibleTo(security.hasPermission("customer.read")));
+        boolean canReadCustomer = security.hasPermission("customer.read");
+        dto.setBillingCustomer(billing.visibleTo(canReadCustomer));
+        if (dto.getDeliveryInfo() != null && !canReadCustomer) {
+            dto.getDeliveryInfo().setAddress(null);
+        }
         if (dto.getPaymentInfo() != null && security.hasPermission("payment.read")) {
             dto.getPaymentInfo().setCashReceivedMinor(order.getPaymentInfo().getCashReceivedMinor());
         }
@@ -178,6 +182,26 @@ public class OrderController {
     public ResponseEntity<APIResponse<Void>> completeOrder(@PathVariable Long id) {
         orderService.completeOrder(id);
         return APIResponse.success(null, "Order completed successfully");
+    }
+
+    @PutMapping("/{id}/delivery")
+    @RequirePermission("order.update")
+    public ResponseEntity<APIResponse<OrderDTO>> saveDelivery(@PathVariable Long id,
+            @RequestBody biz.craftline.server.feature.ordermanagement.api.dto.DeliveryInfoDTO dto) {
+        if (!security.hasPermission("customer.read")) {
+            throw new org.springframework.security.access.AccessDeniedException("Customer access required");
+        }
+        Order saved = orderService.saveDelivery(id, OrderDTOMapper.fromDeliveryInfoDTO(dto));
+        return APIResponse.success(summary(saved), "Delivery details saved");
+    }
+
+    public record DeliveryStep(String status, String courierService, String trackingNumber) {}
+
+    @PostMapping("/{id}/delivery/status")
+    @RequirePermission("order.update")
+    public ResponseEntity<APIResponse<OrderDTO>> advanceDelivery(@PathVariable Long id, @RequestBody DeliveryStep step) {
+        Order saved = orderService.advanceDelivery(id, step.status(), step.courierService(), step.trackingNumber());
+        return APIResponse.success(summary(saved), "Delivery updated to " + saved.getStatus());
     }
 
     /**

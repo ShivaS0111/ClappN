@@ -108,6 +108,7 @@ public class OrderEntityMapper {
                 .tcsAmount(e.getTcsAmount() != null ? e.getTcsAmount().doubleValue() : null)
                 .sellerSettlement(e.getSellerSettlement() != null ? e.getSellerSettlement().doubleValue() : null)
                 .paymentInfo(PaymentInfoEntityMapper.toModel(e.getPaymentInfo()))
+                .deliveryInfo(DeliveryInfoEntityMapper.toModel(e.getDeliveryInfo()))
                 .items(items.stream().map(it -> OrderItem.builder()
                         .id(it.getId())
                         .itemType(it.getItemType())
