@@ -107,6 +107,30 @@ class CustomerAppServiceTest {
     }
 
     @Test
+    void rejectsCustomerCancelOfPrepaidBooking() {
+        when(securityContextService.getCurrentUserId()).thenReturn(10L);
+        when(customerRepository.findByUserId(10L)).thenReturn(List.of(customer(1L, 10L)));
+        BookingDetailsEntity booking = new BookingDetailsEntity();
+        booking.setId(22L);
+        booking.setStoreId(1L);
+        booking.setCustomerId(1L);
+        booking.setOrderItemId(5L);
+        booking.setBookingStatus("BOOKING_PLACED");
+        booking.setAppointmentDate(Date.from(LocalDate.now().plusDays(2).atStartOfDay(ZoneId.systemDefault()).toInstant()));
+        booking.setAppointmentTime("11:00");
+        when(bookingDetailsRepository.findById(22L)).thenReturn(Optional.of(booking));
+        StoreEntity store = new StoreEntity();
+        store.setId(1L);
+        store.setCustomerCancelHours(2);
+        when(storeRepository.findById(1L)).thenReturn(Optional.of(store));
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> service.cancel(22L));
+        assertEquals("This booking is prepaid. Contact the store to cancel it and get a refund.", error.getMessage());
+        assertEquals("BOOKING_PLACED", booking.getBookingStatus());
+        verify(bookingDetailsRepository, never()).save(any());
+    }
+
+    @Test
     void rejectsCancelInsideClosedWindow() {
         when(securityContextService.getCurrentUserId()).thenReturn(10L);
         when(customerRepository.findByUserId(10L)).thenReturn(List.of(customer(1L, 10L)));

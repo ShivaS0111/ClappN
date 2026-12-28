@@ -224,6 +224,9 @@ public class CustomerAppService {
         if (!biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.customerCanChange(entity.getBookingStatus())) {
             throw new IllegalArgumentException("This booking cannot be cancelled");
         }
+        if (entity.getOrderItemId() != null && entity.getInvoiceId() == null) {
+            throw new IllegalArgumentException("This booking is prepaid. Contact the store to cancel it and get a refund.");
+        }
         entity.setBookingStatus("CANCELLED");
         BookingDetailsEntity saved = bookingDetailsRepository.save(entity);
         subscriptionBookingService.onStatusChange(bookingId, "CANCELLED");
