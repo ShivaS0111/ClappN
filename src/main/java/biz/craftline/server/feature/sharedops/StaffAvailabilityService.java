@@ -1,0 +1,240 @@
+package biz.craftline.server.feature.sharedops;
+
+import biz.craftline.server.config.security.SecurityContextService;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class StaffAvailabilityService {
+    private final NamedParameterJdbcTemplate db;
+    private final SecurityContextService security;
+
+    public StaffAvailabilityService(NamedParameterJdbcTemplate db, SecurityContextService security) {
+        this.db = db;
+        this.security = security;
+    }
+
+    public record StaffMember(long id, String name) {}
+    public record Shift(long id, long membershipId, int weekday, String start, String end) {}
+    public record Leave(long id, long membershipId, String date, String reason) {}
+    public record StoreService(long id, String name) {}
+    public record Eligibility(long membershipId, long storeServiceId) {}
+    public record Rota(List<StaffMember> employees, List<Shift> shifts, List<Leave> leave,
+                       List<StoreService> services, List<Eligibility> eligibility) {}
+
+    public Rota rota(Long storeId) {
+        staffStore(storeId);
+        return new Rota(employees(storeId), shifts(storeId), leave(storeId), services(storeId), eligibility(storeId));
+    }
+
+    @Transactional
+    public Shift saveShift(Long storeId, Long membershipId, Integer weekday, String start, String end) {
+        staffStore(storeId);
+        requireEmployee(storeId, membershipId);
+        if (weekday == null || weekday < 1 || weekday > 7) throw new IllegalArgumentException("Choose a weekday from Monday to Sunday");
+        LocalTime from = parseTime(start);
+        LocalTime to = parseTime(end);
+        if (!to.isAfter(from)) throw new IllegalArgumentException("Shift end must be after the start");
+        db.update("""
+                INSERT INTO employee_shift (store_id,membership_id,weekday,start_time,end_time)
+                VALUES (:store,:member,:day,:start,:end)
+                """, new MapSqlParameterSource("store", storeId).addValue("member", membershipId)
+                .addValue("day", weekday).addValue("start", from.toString()).addValue("end", to.toString()));
+        return shifts(storeId).stream()
+                .filter(row -> row.membershipId() == membershipId && row.weekday() == weekday
+                        && row.start().startsWith(from.toString().substring(0, 5)))
+                .findFirst().orElseThrow();
+    }
+
+    @Transactional
+    public void deleteShift(Long storeId, Long id) {
+        staffStore(storeId);
+        db.update("DELETE FROM employee_shift WHERE id=:id AND store_id=:store", Map.of("id", id, "store", storeId));
+    }
+
+    @Transactional
+    public Leave saveLeave(Long storeId, Long membershipId, String date, String reason) {
+        staffStore(storeId);
+        requireEmployee(storeId, membershipId);
+        LocalDate day = LocalDate.parse(date.substring(0, 10));
+        db.update("""
+                INSERT INTO employee_leave (store_id,membership_id,leave_date,reason)
+                VALUES (:store,:member,:day,:reason)
+                ON DUPLICATE KEY UPDATE reason=:reason
+                """, new MapSqlParameterSource("store", storeId).addValue("member", membershipId)
+                .addValue("day", day).addValue("reason", reason));
+        return leave(storeId).stream()
+                .filter(row -> row.membershipId() == membershipId && row.date().equals(day.toString()))
+                .findFirst().orElseThrow();
+    }
+
+    @Transactional
+    public void deleteLeave(Long storeId, Long id) {
+        staffStore(storeId);
+        db.update("DELETE FROM employee_leave WHERE id=:id AND store_id=:store", Map.of("id", id, "store", storeId));
+    }
+
+    @Transactional
+    public List<Eligibility> saveEligibility(Long storeId, Long membershipId, List<Long> serviceIds) {
+        staffStore(storeId);
+        requireEmployee(storeId, membershipId);
+        db.update("DELETE FROM employee_service WHERE store_id=:store AND membership_id=:member",
+                Map.of("store", storeId, "member", membershipId));
+        if (serviceIds != null) {
+            for (Long serviceId : serviceIds) {
+                requireService(storeId, serviceId);
+                db.update("""
+                        INSERT INTO employee_service (store_id,membership_id,store_service_id)
+                        VALUES (:store,:member,:service)
+                        """, Map.of("store", storeId, "member", membershipId, "service", serviceId));
+            }
+        }
+        return eligibility(storeId);
+    }
+
+    public boolean canWork(Long storeId, Long staffId, LocalDate day, LocalTime start, int duration, List<Long> serviceIds) {
+        try {
+            requireWork(storeId, staffId, day, start, duration, serviceIds);
+            return true;
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
+    }
+
+    public void requireWork(Long storeId, Long staffId, LocalDate day, LocalTime start, int duration, List<Long> serviceIds) {
+        if (staffId == null) return;
+        if (onLeave(storeId, staffId, day)) {
+            throw new IllegalArgumentException("This employee is on leave");
+        }
+        if (storeUsesShifts(storeId) && !coversShift(storeId, staffId, day, start, duration)) {
+            throw new IllegalArgumentException("This employee is outside shift hours");
+        }
+        if (serviceIds != null) {
+            for (Long serviceId : serviceIds) {
+                if (!eligible(storeId, staffId, serviceId)) {
+                    throw new IllegalArgumentException("This employee cannot perform this service");
+                }
+            }
+        }
+    }
+
+    static boolean covers(LocalTime start, int duration, LocalTime shiftStart, LocalTime shiftEnd) {
+        LocalTime finish = start.plusMinutes(duration);
+        return !start.isBefore(shiftStart) && !finish.isAfter(shiftEnd);
+    }
+
+    private boolean onLeave(Long storeId, Long staffId, LocalDate day) {
+        Integer count = db.queryForObject("""
+                SELECT COUNT(*) FROM employee_leave
+                WHERE store_id=:store AND membership_id=:member AND leave_date=:day
+                """, Map.of("store", storeId, "member", staffId, "day", day), Integer.class);
+        return count != null && count > 0;
+    }
+
+    private boolean storeUsesShifts(Long storeId) {
+        Integer count = db.queryForObject("SELECT COUNT(*) FROM employee_shift WHERE store_id=:store",
+                Map.of("store", storeId), Integer.class);
+        return count != null && count > 0;
+    }
+
+    private boolean coversShift(Long storeId, Long staffId, LocalDate day, LocalTime start, int duration) {
+        int weekday = day.getDayOfWeek().getValue();
+        List<Shift> rows = db.query("""
+                SELECT id,membership_id,weekday,start_time,end_time FROM employee_shift
+                WHERE store_id=:store AND membership_id=:member AND weekday=:day
+                """, Map.of("store", storeId, "member", staffId, "day", weekday), this::shiftRow);
+        return rows.stream().anyMatch(row -> covers(start, duration, LocalTime.parse(row.start()), LocalTime.parse(row.end())));
+    }
+
+    private boolean eligible(Long storeId, Long staffId, Long serviceId) {
+        if (serviceId == null) return true;
+        Integer mapped = db.queryForObject("""
+                SELECT COUNT(*) FROM employee_service WHERE store_id=:store AND store_service_id=:service
+                """, Map.of("store", storeId, "service", serviceId), Integer.class);
+        if (mapped == null || mapped == 0) return true;
+        Integer own = db.queryForObject("""
+                SELECT COUNT(*) FROM employee_service
+                WHERE store_id=:store AND membership_id=:member AND store_service_id=:service
+                """, Map.of("store", storeId, "member", staffId, "service", serviceId), Integer.class);
+        return own != null && own > 0;
+    }
+
+    private List<StaffMember> employees(Long storeId) {
+        return db.query("""
+                SELECT m.id, COALESCE(NULLIF(p.name,''), CONCAT('Employee ', m.id)) AS name
+                FROM membership m
+                JOIN membership_store_scope s ON s.membership_id=m.id
+                LEFT JOIN employee_profile p ON p.membership_id=m.id
+                WHERE s.store_id=:store AND m.status='ACTIVE'
+                ORDER BY name, m.id
+                """, Map.of("store", storeId), (r, i) -> new StaffMember(r.getLong("id"), r.getString("name")));
+    }
+
+    private List<Shift> shifts(Long storeId) {
+        return db.query("""
+                SELECT id,membership_id,weekday,start_time,end_time FROM employee_shift
+                WHERE store_id=:store ORDER BY membership_id, weekday, start_time
+                """, Map.of("store", storeId), this::shiftRow);
+    }
+
+    private List<Leave> leave(Long storeId) {
+        return db.query("""
+                SELECT id,membership_id,leave_date,reason FROM employee_leave
+                WHERE store_id=:store ORDER BY leave_date, membership_id
+                """, Map.of("store", storeId), (r, i) -> new Leave(r.getLong("id"), r.getLong("membership_id"),
+                r.getDate("leave_date").toLocalDate().toString(), r.getString("reason")));
+    }
+
+    private List<StoreService> services(Long storeId) {
+        return db.query("""
+                SELECT id, COALESCE(NULLIF(alias_name,''), CONCAT('Service ', id)) AS name
+                FROM store_offered_service WHERE store_id=:store ORDER BY id
+                """, Map.of("store", storeId), (r, i) -> new StoreService(r.getLong("id"), r.getString("name")));
+    }
+
+    private List<Eligibility> eligibility(Long storeId) {
+        return db.query("""
+                SELECT membership_id, store_service_id FROM employee_service WHERE store_id=:store
+                """, Map.of("store", storeId),
+                (r, i) -> new Eligibility(r.getLong("membership_id"), r.getLong("store_service_id")));
+    }
+
+    private Shift shiftRow(java.sql.ResultSet r, int i) throws java.sql.SQLException {
+        return new Shift(r.getLong("id"), r.getLong("membership_id"), r.getInt("weekday"),
+                r.getTime("start_time").toLocalTime().toString(), r.getTime("end_time").toLocalTime().toString());
+    }
+
+    private void requireEmployee(Long storeId, Long membershipId) {
+        if (membershipId == null) throw new IllegalArgumentException("Choose an employee");
+        Integer count = db.queryForObject("""
+                SELECT COUNT(*) FROM membership m
+                JOIN membership_store_scope s ON s.membership_id=m.id
+                WHERE m.id=:member AND s.store_id=:store AND m.status='ACTIVE'
+                """, Map.of("member", membershipId, "store", storeId), Integer.class);
+        if (count == null || count == 0) throw new IllegalArgumentException("Choose an active employee assigned to this store");
+    }
+
+    private void requireService(Long storeId, Long serviceId) {
+        Integer count = db.queryForObject(
+                "SELECT COUNT(*) FROM store_offered_service WHERE id=:id AND store_id=:store",
+                Map.of("id", serviceId, "store", storeId), Integer.class);
+        if (count == null || count == 0) throw new IllegalArgumentException("Service is not offered by this store");
+    }
+
+    private void staffStore(Long storeId) {
+        security.validateStoreAccess(storeId);
+        security.requireOperationalStore(storeId);
+    }
+
+    private LocalTime parseTime(String value) {
+        if (value == null || value.isBlank()) throw new IllegalArgumentException("Choose a shift time");
+        return LocalTime.parse(value.substring(0, 5));
+    }
+}
