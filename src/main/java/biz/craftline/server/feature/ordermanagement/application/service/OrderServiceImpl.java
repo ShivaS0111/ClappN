@@ -258,6 +258,8 @@ public class OrderServiceImpl implements OrderService {
         PromotionOrderContext promoCtx = PromotionOrderContext.builder()
                 .storeId(request.getStoreId())
                 .userId(userId)
+                .customerId(pickup != null || (tender != null && request.getCustomerId() != null
+                        && securityContextService.isStaff()) ? request.getCustomerId() : null)
                 .couponCode(request.getCouponCode())
                 .lines(promoLines)
                 .build();

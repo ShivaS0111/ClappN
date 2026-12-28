@@ -1,0 +1,51 @@
+package biz.craftline.server.feature.customerapp.api.controller;
+
+import biz.craftline.server.config.security.RequirePermission;
+import biz.craftline.server.feature.customerapp.application.service.CustomerRelationshipService;
+import biz.craftline.server.feature.customerapp.application.service.CustomerRelationshipService.*;
+import biz.craftline.server.util.APIResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequiredArgsConstructor
+public class CustomerRelationshipController {
+    private final CustomerRelationshipService relationships;
+
+    @GetMapping("/api/customers/{id}/overview")
+    @RequirePermission("customer.read")
+    public ResponseEntity<APIResponse<Overview>> vendorOverview(@PathVariable Long id) {
+        return APIResponse.success(relationships.forVendor(id), "Customer overview");
+    }
+
+    @PostMapping("/api/customers/{id}/coupons")
+    @RequirePermission("coupon.create")
+    public ResponseEntity<APIResponse<Coupon>> issueCoupon(@PathVariable Long id, @RequestBody CouponInput input) {
+        return APIResponse.success(relationships.issueCoupon(id, input), "Coupon issued");
+    }
+
+    @PostMapping("/api/customers/{id}/messages")
+    @RequirePermission("customer.update")
+    public ResponseEntity<APIResponse<Message>> vendorMessage(@PathVariable Long id, @RequestBody MessageInput input) {
+        return APIResponse.success(relationships.vendorMessage(id, input), "Message sent");
+    }
+
+    @GetMapping("/api/customer-app/sellers/{storeId}/overview")
+    @RequirePermission("order.read")
+    public ResponseEntity<APIResponse<Overview>> customerOverview(@PathVariable Long storeId) {
+        return APIResponse.success(relationships.forCustomer(storeId), "Your activity with this seller");
+    }
+
+    @PostMapping("/api/customer-app/sellers/{storeId}/messages")
+    @RequirePermission("customer.preferences")
+    public ResponseEntity<APIResponse<Message>> customerMessage(@PathVariable Long storeId, @RequestBody MessageInput input) {
+        return APIResponse.success(relationships.customerMessage(storeId, input), "Message sent");
+    }
+
+    @PutMapping("/api/customer-app/sellers/{storeId}/ratings")
+    @RequirePermission("customer.preferences")
+    public ResponseEntity<APIResponse<Rating>> rate(@PathVariable Long storeId, @RequestBody RatingInput input) {
+        return APIResponse.success(relationships.rate(storeId, input), "Rating saved");
+    }
+}

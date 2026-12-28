@@ -43,13 +43,13 @@ public class CustomerPickupService {
     public record Request(Long storeId, Long productId, int quantity, BigDecimal unitPrice, String currency) {}
     public record Confirmation(Long id, Double total, String currency) {}
 
-    public record Cart(Long storeId, String currency, List<Item> items) {}
+    public record Cart(Long storeId, String currency, List<Item> items, String couponCode) {}
     public record Item(Long productId, int quantity, BigDecimal unitPrice) {}
 
     @Transactional
     public Confirmation place(Request input) {
         return placeCart(new Cart(input.storeId(), input.currency(),
-                List.of(new Item(input.productId(), input.quantity(), input.unitPrice()))));
+                List.of(new Item(input.productId(), input.quantity(), input.unitPrice())), null));
     }
 
     @Transactional
@@ -77,7 +77,9 @@ public class CustomerPickupService {
         PaymentInfo payment = new PaymentInfo();
         payment.setPaymentMethod("CASH");
         var request = Order.builder().storeId(cart.storeId()).customerId(link.customer().getId())
-                .notes("Customer pickup").paymentInfo(payment).items(lines).build();
+                .notes("Customer pickup").paymentInfo(payment).items(lines)
+                .couponCode(cart.couponCode() == null || cart.couponCode().isBlank() ? null : cart.couponCode().strip())
+                .build();
         var billing = BillingCustomer.capture(mapper.toDomain(link.customer()));
         var order = checkout.checkout(request, billing, this::reserve);
         for (var line : lines) {

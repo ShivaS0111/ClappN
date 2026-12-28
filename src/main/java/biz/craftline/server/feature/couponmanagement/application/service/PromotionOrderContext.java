@@ -13,6 +13,7 @@ public class PromotionOrderContext {
     private Long businessId;
     private Long storeId;
     private Long userId;
+    private Long customerId;
     private String couponCode;
     @Builder.Default
     private List<Line> lines = new ArrayList<>();

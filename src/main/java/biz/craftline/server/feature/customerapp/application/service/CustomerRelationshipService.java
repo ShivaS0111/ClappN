@@ -1,0 +1,412 @@
+package biz.craftline.server.feature.customerapp.application.service;
+
+import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.config.security.UserScopeContext;
+import biz.craftline.server.config.security.UserScopeContextHolder;
+import biz.craftline.server.config.security.UserScopeResolver;
+import biz.craftline.server.feature.businessstore.domain.model.StoreCurrency;
+import biz.craftline.server.feature.businessstore.infra.entity.StoreEntity;
+import biz.craftline.server.feature.businessstore.infra.repository.StoreRepository;
+import biz.craftline.server.feature.couponmanagement.domain.model.Promotion;
+import biz.craftline.server.feature.couponmanagement.domain.model.PromotionTarget;
+import biz.craftline.server.feature.couponmanagement.domain.model.PromotionTargetType;
+import biz.craftline.server.feature.couponmanagement.domain.service.PromotionService;
+import biz.craftline.server.feature.couponmanagement.infra.entity.PromotionEntity;
+import biz.craftline.server.feature.couponmanagement.infra.repository.PromotionRepository;
+import biz.craftline.server.feature.customermanagement.infra.entity.CustomerEntity;
+import biz.craftline.server.feature.customermanagement.infra.repository.CustomerRepository;
+import biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses;
+import biz.craftline.server.feature.ordermanagement.infra.entity.OrderEntity;
+import biz.craftline.server.feature.ordermanagement.infra.entity.OrderItemEntity;
+import biz.craftline.server.feature.ordermanagement.infra.repository.BookingDetailsRepository;
+import biz.craftline.server.feature.ordermanagement.infra.repository.OrderRepository;
+import biz.craftline.server.feature.paymentmanagement.application.PaymentStatuses;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/** Orders, benefits, coupons, ratings and chat between one customer and the stores they use. */
+@Service
+@RequiredArgsConstructor
+public class CustomerRelationshipService {
+    private static final String CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final SecurityContextService auth;
+    private final UserScopeResolver scopes;
+    private final CustomerCatalog catalog;
+    private final CustomerRepository customers;
+    private final StoreRepository stores;
+    private final OrderRepository orders;
+    private final BookingDetailsRepository bookings;
+    private final PromotionRepository promotions;
+    private final PromotionService promotionService;
+    private final JdbcTemplate jdbc;
+
+    public record Profile(Long id, String name, String email, String phone, String address, int status,
+                          int loyaltyPoints, LocalDateTime joinedAt, boolean hasLogin) {}
+    public record Place(Long storeId, String store, Long businessId, String business, String address,
+                        String currency, Long customerId, boolean canMessage, boolean canIssueCoupon) {}
+    public record Line(Long itemType, Long itemId, String name, int quantity, double unitPrice, BigDecimal discount) {}
+    public record OrderRow(Long id, Long storeId, LocalDateTime date, String status, String payment,
+                           String paymentMethod, BigDecimal total, BigDecimal discount, String couponCode,
+                           String currency, String fulfilment, List<Line> lines) {}
+    public record BookingRow(Long id, Long storeId, Date date, String time, String status, String location) {}
+    public record Coupon(Long id, Long storeId, String name, String code, String benefitType, BigDecimal value,
+                         BigDecimal minCart, BigDecimal maxDiscount, LocalDateTime endsAt, String status,
+                         long used, Integer limit) {}
+    public record Rating(Long storeId, String kind, Long targetId, String target, int stars, String comment,
+                         LocalDateTime at) {}
+    public record Message(Long id, Long storeId, String sender, String body, LocalDateTime at) {}
+    public record Overview(Profile customer, List<Place> places, List<OrderRow> orders, List<BookingRow> bookings,
+                           List<Coupon> coupons, List<Rating> ratings, List<Message> messages) {}
+
+    public record CouponInput(Long storeId, String name, String benefitType, BigDecimal value,
+                              BigDecimal minCart, BigDecimal maxDiscount, Integer uses, Integer validDays) {}
+    public record MessageInput(Long storeId, String body) {}
+    public record RatingInput(String kind, Long targetId, Integer stars, String comment) {}
+
+    private record Link(CustomerEntity customer, StoreEntity store) {}
+
+    @Transactional(readOnly = true)
+    public Overview forVendor(Long customerId) {
+        Map<Long, UserScopeContext> access = vendorAccess();
+        CustomerEntity customer = vendorCustomer(customerId, access);
+        return overview(customer, vendorLinks(customer, access), access);
+    }
+
+    @Transactional(readOnly = true)
+    public Overview forCustomer(Long storeId) {
+        var link = catalog.requireLink(storeId);
+        Long user = auth.getCurrentUserId();
+        List<Link> links = customers.findByUserId(user).stream()
+                .filter(c -> CustomerCatalog.matches(c, link.store()))
+                .map(c -> new Link(c, link.store())).toList();
+        return overview(link.customer(), links, null);
+    }
+
+    @Transactional
+    public Coupon issueCoupon(Long customerId, CouponInput input) {
+        Map<Long, UserScopeContext> access = vendorAccess();
+        Link link = vendorLink(vendorCustomer(customerId, access), input.storeId(), access, "coupon.create");
+        if (!canIssue(scopeFor(access, input.storeId()), link.store()))
+            throw new AccessDeniedException("Switch to this business to issue its coupons");
+        if (input.name() == null || input.name().isBlank() || input.name().strip().length() > 120)
+            throw new IllegalArgumentException("Enter a coupon name of up to 120 characters");
+        int uses = input.uses() == null ? 1 : input.uses();
+        if (uses < 1 || uses > 100) throw new IllegalArgumentException("Uses must be between 1 and 100");
+        if (input.validDays() != null && (input.validDays() < 1 || input.validDays() > 365))
+            throw new IllegalArgumentException("Validity must be between 1 and 365 days");
+        if (negative(input.minCart()) || negative(input.maxDiscount()))
+            throw new IllegalArgumentException("Amounts cannot be negative");
+
+        Long businessId = link.store().getBusiness().getId();
+        PromotionTarget target = new PromotionTarget();
+        target.setTargetType(PromotionTargetType.CUSTOMER.name());
+        target.setTargetId(link.customer().getId());
+        Promotion promotion = new Promotion();
+        promotion.setName(input.name().strip());
+        promotion.setCode(newCode(businessId));
+        promotion.setBenefitType(input.benefitType());
+        promotion.setApplicationLevel("CART");
+        promotion.setBenefitValue(input.value());
+        promotion.setBusinessId(businessId);
+        promotion.setStoreId(link.store().getId());
+        promotion.setMinCartAmount(input.minCart());
+        promotion.setMaxDiscountAmount(input.maxDiscount());
+        promotion.setMaxGlobalRedemptions(uses);
+        promotion.setEndAt(input.validDays() == null ? null : LocalDateTime.now().plusDays(input.validDays()));
+        promotion.setStatus("ACTIVE");
+        promotion.setTargets(List.of(target));
+        Promotion saved = promotionService.create(promotion);
+        return coupon(promotions.findById(saved.getId()).orElseThrow());
+    }
+
+    @Transactional
+    public Message vendorMessage(Long customerId, MessageInput input) {
+        Map<Long, UserScopeContext> access = vendorAccess();
+        Link link = vendorLink(vendorCustomer(customerId, access), input.storeId(), access, "customer.update");
+        return post(link.customer().getId(), link.store().getId(), "STORE", input.body());
+    }
+
+    @Transactional
+    public Message customerMessage(Long storeId, MessageInput input) {
+        var link = catalog.requireLink(storeId);
+        return post(link.customer().getId(), storeId, "CUSTOMER", input.body());
+    }
+
+    @Transactional
+    public Rating rate(Long storeId, RatingInput input) {
+        if (input.stars() == null || input.stars() < 1 || input.stars() > 5)
+            throw new IllegalArgumentException("Choose one to five stars");
+        String kind = input.kind() == null ? "" : input.kind().strip().toUpperCase(Locale.ROOT);
+        if (input.targetId() == null) throw new IllegalArgumentException("Choose what to rate");
+        String comment = input.comment() == null || input.comment().isBlank() ? null : input.comment().strip();
+        if (comment != null && comment.length() > 1000)
+            throw new IllegalArgumentException("Comments can be up to 1000 characters");
+        var link = catalog.requireLink(storeId);
+        String target = null;
+        for (CustomerEntity customer : customers.findByUserId(auth.getCurrentUserId())) {
+            if (!CustomerCatalog.matches(customer, link.store())) continue;
+            for (OrderEntity order : orders.findByCustomerId(customer.getId())) {
+                if (!storeId.equals(order.getStoreId())
+                        || !LifecycleStatuses.isSettledSale(order.getStatus(), order.isCustomerPickup())) continue;
+                if ("DELIVERY".equals(kind)) {
+                    if (order.getId().equals(input.targetId()) && order.getDeliveryInfo() != null)
+                        target = "Delivery #" + order.getId();
+                    continue;
+                }
+                for (OrderItemEntity item : order.getItems()) {
+                    if (kind.equals(kindOf(item.getItemType())) && item.getItemId().equals(input.targetId()))
+                        target = itemName(item);
+                }
+            }
+        }
+        if (target == null) throw new AccessDeniedException("You can rate items from completed orders");
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("""
+                INSERT INTO customer_rating(customer_id,store_id,kind,target_id,target_name,stars,comment,updated_at)
+                VALUES(?,?,?,?,?,?,?,?)
+                ON DUPLICATE KEY UPDATE target_name=VALUES(target_name), stars=VALUES(stars),
+                    comment=VALUES(comment), updated_at=VALUES(updated_at)
+                """, link.customer().getId(), storeId, kind, input.targetId(), target, input.stars(), comment, now);
+        return new Rating(storeId, kind, input.targetId(), target, input.stars(), comment, now);
+    }
+
+    private static boolean canIssue(UserScopeContext scope, StoreEntity store) {
+        UserScopeContext actor = UserScopeContextHolder.get();
+        return scope.hasPermission("coupon.create") && actor.hasPermission("coupon.create")
+                && actor.canAccessStore(store.getId()) && actor.canAccessBusiness(store.getBusiness().getId());
+    }
+
+    static String kindOf(Long itemType) {
+        if (itemType == null) return "";
+        return switch (itemType.intValue()) {
+            case 1 -> "PRODUCT";
+            case 3 -> "SERVICE";
+            case 4 -> "PACKAGE";
+            default -> "";
+        };
+    }
+
+    /** Stores the signed-in staff member may inspect, keyed by store, across every business membership. */
+    private Map<Long, UserScopeContext> vendorAccess() {
+        UserScopeContext actor = UserScopeContextHolder.get();
+        if (actor == null) throw new AccessDeniedException("Authenticated workspace context is required");
+        Map<Long, UserScopeContext> access = new HashMap<>();
+        if (actor.isUnrestricted()) {
+            access.put(null, actor);
+            return access;
+        }
+        for (Long businessId : actor.getAccessibleBusinessIds()) {
+            UserScopeContext scope = businessId.equals(actor.getActiveBusinessId())
+                    ? actor : scopes.resolve(actor.getEmail(), null, businessId);
+            boolean staff = scope.getRoles().stream().anyMatch(r -> !"CUSTOMER".equalsIgnoreCase(r) && !"GUEST".equalsIgnoreCase(r));
+            if (!staff || !scope.hasPermission("customer.read") || !scope.hasPermission("order.read")) continue;
+            for (Long storeId : scope.getWorkspaceStoreIds()) access.put(storeId, scope);
+        }
+        if (access.isEmpty()) throw new AccessDeniedException("Customer and order access is required");
+        return access;
+    }
+
+    private static UserScopeContext scopeFor(Map<Long, UserScopeContext> access, Long storeId) {
+        return access.containsKey(null) ? access.get(null) : access.get(storeId);
+    }
+
+    private CustomerEntity vendorCustomer(Long customerId, Map<Long, UserScopeContext> access) {
+        CustomerEntity customer = customers.findById(customerId)
+                .orElseThrow(() -> new AccessDeniedException("Customer unavailable"));
+        if (candidateStores(customer).stream().noneMatch(s -> scopeFor(access, s.getId()) != null))
+            throw new AccessDeniedException("Customer unavailable");
+        return customer;
+    }
+
+    private List<StoreEntity> candidateStores(CustomerEntity customer) {
+        List<StoreEntity> candidates = customer.getStoreId() != null
+                ? stores.findById(customer.getStoreId()).stream().toList()
+                : customer.getBusinessId() == null ? List.of() : stores.findByBusinessId(customer.getBusinessId());
+        return candidates.stream().filter(s -> CustomerCatalog.matches(customer, s)).toList();
+    }
+
+    private List<Link> vendorLinks(CustomerEntity customer, Map<Long, UserScopeContext> access) {
+        List<CustomerEntity> records = customer.getUserId() == null ? List.of(customer)
+                : customers.findByUserId(customer.getUserId());
+        List<Link> links = new ArrayList<>();
+        for (CustomerEntity record : records) {
+            for (StoreEntity store : candidateStores(record)) {
+                if (scopeFor(access, store.getId()) != null) links.add(new Link(record, store));
+            }
+        }
+        // Prefer the active record the customer app uses for the same store.
+        links.sort(Comparator.comparing(l -> l.customer().getStatus() == 1 || l.customer().getStatus() == 2 ? 0 : 1));
+        return links;
+    }
+
+    private Link vendorLink(CustomerEntity customer, Long storeId, Map<Long, UserScopeContext> access, String permission) {
+        UserScopeContext scope = storeId == null ? null : scopeFor(access, storeId);
+        if (scope == null || !scope.hasPermission(permission))
+            throw new AccessDeniedException("Action is not permitted for this store");
+        return vendorLinks(customer, access).stream().filter(l -> storeId.equals(l.store().getId()))
+                .findFirst().orElseThrow(() -> new AccessDeniedException("Customer is not linked to this store"));
+    }
+
+    private Overview overview(CustomerEntity customer, List<Link> links, Map<Long, UserScopeContext> access) {
+        Map<Long, Place> places = new LinkedHashMap<>();
+        Map<Long, Set<Long>> storesByCustomer = new LinkedHashMap<>();
+        for (Link link : links) {
+            StoreEntity store = link.store();
+            storesByCustomer.computeIfAbsent(link.customer().getId(), k -> new HashSet<>()).add(store.getId());
+            UserScopeContext scope = access == null ? null : scopeFor(access, store.getId());
+            places.putIfAbsent(store.getId(), new Place(store.getId(), store.getStoreName(),
+                    store.getBusiness().getId(), store.getBusiness().getBusinessName(), store.getAddress(),
+                    StoreCurrency.code(store.getCountryCode()), link.customer().getId(),
+                    scope == null || scope.hasPermission("customer.update"),
+                    scope != null && canIssue(scope, store)));
+        }
+        if (access == null) {
+            // The customer's own writes use the primary link.
+            places.replaceAll((id, p) -> new Place(p.storeId(), p.store(), p.businessId(), p.business(), p.address(),
+                    p.currency(), customer.getId(), p.canMessage(), false));
+        }
+
+        List<OrderRow> orderRows = new ArrayList<>();
+        List<BookingRow> bookingRows = new ArrayList<>();
+        List<Rating> ratings = new ArrayList<>();
+        List<Message> messages = new ArrayList<>();
+        for (var entry : storesByCustomer.entrySet()) {
+            Long id = entry.getKey();
+            Set<Long> allowed = entry.getValue();
+            for (OrderEntity order : orders.findByCustomerId(id)) {
+                if (allowed.contains(order.getStoreId())) orderRows.add(orderRow(order));
+            }
+            for (var booking : bookings.findByCustomerId(id)) {
+                if (allowed.contains(booking.getStoreId())) bookingRows.add(new BookingRow(booking.getId(),
+                        booking.getStoreId(), booking.getAppointmentDate(), booking.getAppointmentTime(),
+                        LifecycleStatuses.booking(booking.getBookingStatus()), booking.getLocationType()));
+            }
+            jdbc.query("""
+                    SELECT store_id,kind,target_id,target_name,stars,comment,updated_at
+                    FROM customer_rating WHERE customer_id=?
+                    """, rs -> {
+                if (allowed.contains(rs.getLong(1))) ratings.add(new Rating(rs.getLong(1), rs.getString(2),
+                        rs.getLong(3), rs.getString(4), rs.getInt(5), rs.getString(6),
+                        rs.getObject(7, LocalDateTime.class)));
+            }, id);
+            jdbc.query("""
+                    SELECT id,store_id,sender,body,created_at FROM customer_message WHERE customer_id=? ORDER BY id
+                    """, rs -> {
+                if (allowed.contains(rs.getLong(2))) messages.add(new Message(rs.getLong(1), rs.getLong(2),
+                        rs.getString(3), rs.getString(4), rs.getObject(5, LocalDateTime.class)));
+            }, id);
+        }
+        if (customer.getUserId() != null) {
+            jdbc.query("SELECT store_id,stars,updated_at FROM customer_seller_rating WHERE user_id=?", rs -> {
+                Place place = places.get(rs.getLong(1));
+                if (place != null) ratings.add(new Rating(place.storeId(), "STORE", place.storeId(), place.store(),
+                        rs.getInt(2), null, rs.getTimestamp(3).toLocalDateTime()));
+            }, customer.getUserId());
+        }
+
+        List<Coupon> coupons = new ArrayList<>();
+        Set<Long> businesses = places.values().stream().map(Place::businessId).collect(Collectors.toSet());
+        for (Long businessId : businesses) {
+            for (PromotionEntity promotion : promotions.findByBusinessId(businessId)) {
+                Long storeId = promotion.getStoreId();
+                if (storeId == null || !places.containsKey(storeId)) continue;
+                if (access != null && !scopeFor(access, storeId).hasPermission("coupon.read")) continue;
+                boolean mine = promotion.getTargets().stream().anyMatch(t ->
+                        PromotionTargetType.CUSTOMER.name().equals(t.getTargetType())
+                                && storesByCustomer.getOrDefault(t.getTargetId(), Set.of()).contains(storeId));
+                if (mine) coupons.add(coupon(promotion));
+            }
+        }
+
+        orderRows.sort(Comparator.comparing(OrderRow::date).thenComparing(OrderRow::id).reversed());
+        bookingRows.sort(Comparator.comparing(BookingRow::id).reversed());
+        coupons.sort(Comparator.comparing(Coupon::id).reversed());
+        ratings.sort(Comparator.comparing(Rating::at).reversed());
+        messages.sort(Comparator.comparing(Message::id));
+        return new Overview(profile(customer), List.copyOf(places.values()), orderRows, bookingRows,
+                coupons, ratings, messages);
+    }
+
+    private static Profile profile(CustomerEntity c) {
+        return new Profile(c.getId(), join(" ", c.getFirstName(), c.getLastName()), c.getEmail(), c.getPhone(),
+                join(", ", c.getAddress(), c.getCity(), c.getState(), c.getZipCode()), c.getStatus(),
+                c.getLoyaltyPoints(), c.getJoinDate() != null ? c.getJoinDate() : c.getCreatedAt(),
+                c.getUserId() != null);
+    }
+
+    private static OrderRow orderRow(OrderEntity order) {
+        boolean pickup = order.isCustomerPickup() || "Customer pickup".equals(order.getNotes());
+        var payment = order.getPaymentInfo();
+        String fulfilment = pickup ? "PICKUP" : order.getDeliveryInfo() != null ? "DELIVERY" : "STORE";
+        List<Line> lines = order.getItems().stream().map(item -> new Line(item.getItemType(), item.getItemId(),
+                itemName(item), item.getQuantity(), item.getPrice(),
+                BigDecimal.valueOf(item.getDiscountAmount() == null ? 0 : item.getDiscountAmount())
+                        .add(item.getBillDiscountShare() == null ? BigDecimal.ZERO : item.getBillDiscountShare())))
+                .toList();
+        return new OrderRow(order.getId(), order.getStoreId(), order.getOrderDate(),
+                LifecycleStatuses.order(order.getStatus(), order.isCustomerPickup()),
+                payment == null ? null : PaymentStatuses.canonical(payment.getStatus()),
+                payment == null ? null : payment.getPaymentMethod(),
+                order.getTotalAmount(), order.getTotalDiscount() == null ? BigDecimal.ZERO : order.getTotalDiscount(),
+                order.getCouponCode(), order.getCurrencyCode(), fulfilment, lines);
+    }
+
+    private static Coupon coupon(PromotionEntity p) {
+        long used = p.getUsageStats() == null || p.getUsageStats().getRedemptionCount() == null
+                ? 0 : p.getUsageStats().getRedemptionCount();
+        String status = p.getStatus();
+        if ("ACTIVE".equals(status)) {
+            if (p.getEndAt() != null && LocalDateTime.now().isAfter(p.getEndAt())) status = "EXPIRED";
+            else if (p.getMaxGlobalRedemptions() != null && used >= p.getMaxGlobalRedemptions()) status = "USED";
+        }
+        return new Coupon(p.getId(), p.getStoreId(), p.getName(), p.getCode(), p.getBenefitType(),
+                p.getBenefitValue(), p.getMinCartAmount(), p.getMaxDiscountAmount(), p.getEndAt(), status,
+                used, p.getMaxGlobalRedemptions());
+    }
+
+    private Message post(Long customerId, Long storeId, String sender, String body) {
+        String text = body == null ? "" : body.strip();
+        if (text.isEmpty() || text.length() > 2000)
+            throw new IllegalArgumentException("Messages must be 1 to 2000 characters");
+        Long user = auth.getCurrentUserId();
+        if (user == null) throw new AccessDeniedException("Sign in to send messages");
+        LocalDateTime now = LocalDateTime.now();
+        jdbc.update("INSERT INTO customer_message(customer_id,store_id,sender,sender_user_id,body,created_at) VALUES(?,?,?,?,?,?)",
+                customerId, storeId, sender, user, text, now);
+        Long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        return new Message(id, storeId, sender, text, now);
+    }
+
+    private String newCode(Long businessId) {
+        while (true) {
+            StringBuilder code = new StringBuilder("VIP");
+            for (int i = 0; i < 7; i++) code.append(CODE_ALPHABET.charAt(RANDOM.nextInt(CODE_ALPHABET.length())));
+            if (promotions.findByBusinessIdAndCodeIgnoreCase(businessId, code.toString()).isEmpty()) return code.toString();
+        }
+    }
+
+    private static String itemName(OrderItemEntity item) {
+        return item.getItemName() == null || item.getItemName().isBlank() ? "Item #" + item.getItemId() : item.getItemName();
+    }
+
+    private static boolean negative(BigDecimal value) {
+        return value != null && value.signum() < 0;
+    }
+
+    private static String join(String separator, String... values) {
+        return Stream.of(values).filter(v -> v != null && !v.isBlank()).map(String::strip)
+                .collect(Collectors.joining(separator));
+    }
+}

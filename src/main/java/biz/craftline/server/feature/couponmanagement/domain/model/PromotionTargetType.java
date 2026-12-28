@@ -4,6 +4,7 @@ public enum PromotionTargetType {
     BUSINESS,
     STORE,
     USER,
+    CUSTOMER,
     PRODUCT,
     SERVICE,
     PACKAGE;

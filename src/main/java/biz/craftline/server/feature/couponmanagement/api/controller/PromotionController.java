@@ -134,6 +134,8 @@ public class PromotionController {
             }
             PromotionOrderContext ctx = PromotionOrderContext.builder()
                     .storeId(request.getStoreId())
+                    .customerId(request.getCustomerId() != null && securityContextService.isStaff()
+                            && securityContextService.hasPermission("customer.read") ? request.getCustomerId() : null)
                     .couponCode(request.getCouponCode())
                     .lines(lines)
                     .build();

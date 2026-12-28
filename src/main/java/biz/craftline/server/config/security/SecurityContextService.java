@@ -136,6 +136,15 @@ public class SecurityContextService {
         return getCurrentUserRoles().contains(roleName);
     }
 
+    /** True when the caller holds a staff role rather than only customer or guest access. */
+    public boolean isStaff() {
+        UserScopeContext scope = scopeOrNull();
+        if (scope != null && scope.isUnrestricted()) return true;
+        var roles = scope != null ? scope.getRoles() : getCurrentUserRoles();
+        return roles != null && roles.stream()
+                .anyMatch(r -> !"CUSTOMER".equalsIgnoreCase(r) && !"GUEST".equalsIgnoreCase(r));
+    }
+
     public boolean hasPermission(String permission) {
         UserScopeContext scope = scopeOrNull();
         if (scope != null) {

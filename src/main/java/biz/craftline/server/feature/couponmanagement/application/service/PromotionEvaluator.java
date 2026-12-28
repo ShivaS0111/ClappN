@@ -233,7 +233,8 @@ public class PromotionEvaluator {
                 return false;
             }
         }
-        return true;
+        Set<Long> customerTargets = idsOf(targets, PromotionTargetType.CUSTOMER);
+        return customerTargets.isEmpty() || (ctx.getCustomerId() != null && customerTargets.contains(ctx.getCustomerId()));
     }
 
     private boolean lineMatchesCatalog(PromotionEntity promo, PromotionOrderContext.Line line) {

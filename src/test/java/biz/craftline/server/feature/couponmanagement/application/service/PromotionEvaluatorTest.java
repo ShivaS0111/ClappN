@@ -108,6 +108,20 @@ class PromotionEvaluatorTest {
     }
 
     @Test
+    void customerTarget_onlyAppliesToThatCustomer() {
+        PromotionEntity promo = activePromo(14L, "MINE", "CART", "FIXED_OFF", "20");
+        promo.getTargets().add(PromotionTargetEntity.builder()
+                .promotion(promo).targetType("CUSTOMER").targetId(5L).build());
+        when(promotionRepository.findActiveForStore(2L, 1L, "ACTIVE")).thenReturn(List.of(promo));
+
+        assertThrows(IllegalArgumentException.class, () ->
+                evaluator.evaluate(ctx(5L, "MINE", line(1L, 1L, 1, "200")), true));
+        var context = ctx(9L, "MINE", line(1L, 1L, 1, "200"));
+        context.setCustomerId(5L);
+        assertEquals(0, new BigDecimal("20.0000").compareTo(evaluator.evaluate(context, true).getBillDiscount()));
+    }
+
+    @Test
     void catalogTarget_onlyMatchingLines() {
         PromotionEntity promo = activePromo(13L, "P10", "LINE", "PERCENT_OFF", "10");
         promo.getTargets().add(PromotionTargetEntity.builder()

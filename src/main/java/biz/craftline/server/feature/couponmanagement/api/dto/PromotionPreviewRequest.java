@@ -10,6 +10,7 @@ public class PromotionPreviewRequest {
     private Long storeId;
     private Long businessId;
     private Long userId;
+    private Long customerId;
     private String couponCode;
     private String manualBillDiscountType;
     private Double manualBillDiscountValue;
