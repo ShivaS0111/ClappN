@@ -79,6 +79,10 @@ public class CapabilityEngine {
 
     // In an aggregate workspace retain a destination if any authorized active branch uses it.
     public List<String> disabledPaths(UserScopeContext scope) {
+        return disabledCapabilities(scope).stream().flatMap(key -> key.paths.stream()).toList();
+    }
+
+    public List<Capability> disabledCapabilities(UserScopeContext scope) {
         Long business = scope.getActiveBusinessId();
         Long store = scope.getActiveStoreId();
         Collection<Policy> visible;
@@ -91,9 +95,8 @@ public class CapabilityEngine {
         } else {
             return List.of();
         }
-        return Arrays.stream(Capability.values()).filter(key -> !key.paths.isEmpty())
-                .filter(key -> visible.stream().noneMatch(p -> p.enabled(key)))
-                .flatMap(key -> key.paths.stream()).toList();
+        return Arrays.stream(Capability.values()).filter(key -> key.maximum == 1)
+                .filter(key -> visible.stream().noneMatch(p -> p.enabled(key))).toList();
     }
 
     Map<Capability,Integer> overrides(String column, Long id) {

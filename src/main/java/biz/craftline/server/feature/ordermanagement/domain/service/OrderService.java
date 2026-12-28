@@ -13,6 +13,9 @@ public interface OrderService {
     List<Order> getOrdersByCustomerId(Long customerId);
     Order getOrder(Long id);
     Order placeOrder(Order order);
+
+    /** Places a booking order using server-side professional prices keyed by store service. */
+    Order placeBookingOrder(Order order, java.util.Map<Long, java.math.BigDecimal> servicePrices);
     Order recordCashReceipt(Long id, long amountReceivedMinor);
     Order recordBookingCashReceipt(Long id, long amountReceivedMinor);
     Order updateOrder(Long id, Order order);

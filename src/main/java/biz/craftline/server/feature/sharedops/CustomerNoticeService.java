@@ -30,7 +30,7 @@ public class CustomerNoticeService {
                 SELECT b.id, b.store_id, b.customer_id, c.user_id, b.appointment_date, b.appointment_time
                 FROM booking_details b
                 JOIN customers c ON c.id=b.customer_id
-                WHERE b.id=:id
+                WHERE b.id=:id AND c.user_id IS NOT NULL
                 """, Map.of("id", bookingId), rs -> rs.next() ? Map.of(
                 "store", rs.getLong("store_id"),
                 "user", rs.getObject("user_id"),

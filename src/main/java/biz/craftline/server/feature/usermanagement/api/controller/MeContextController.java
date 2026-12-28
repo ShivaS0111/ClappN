@@ -82,6 +82,7 @@ public class MeContextController {
         log.trace("[6-MeContextController] SCOPE: userId={} email={} roles={} unrestricted={}", 
             scope.getUserId(), scope.getEmail(), scope.getRoles(), scope.isUnrestricted());
         
+        var disabled = capabilities.disabledCapabilities(scope);
         MeContextResponse body = MeContextResponse.builder()
                 .workspaceBusinesses(workspaceBusinesses(scope))
                 .activeStoreOptions(activeStoreOptions(scope))
@@ -100,7 +101,8 @@ public class MeContextController {
                         SELECT target.id FROM store target LEFT JOIN business b ON b.id = target.business_id
                         WHERE (target.status <> 1 OR b.status <> 1 OR b.id IS NULL)
                         """, scope.getAccessibleStoreIds(), scope.isUnrestricted()))
-                .disabledPaths(capabilities.disabledPaths(scope))
+                .disabledCapabilities(disabled.stream().map(Enum::name).toList())
+                .disabledPaths(disabled.stream().flatMap(key -> key.paths.stream()).toList())
                 .manageCapabilities(CapabilityEngine.canManage(scope))
                 .employeeStatus(employeeStatus(scope))
                 .build();

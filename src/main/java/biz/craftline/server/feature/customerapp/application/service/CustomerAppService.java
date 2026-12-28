@@ -151,9 +151,12 @@ public class CustomerAppService {
         capabilities.checkBooking(storeId, "STORE", duration);
         List<Long> serviceIds = serviceId == null ? List.of() : List.of(serviceId);
         List<CustomerEmployeeDTO> free = new ArrayList<>();
+        var prices = staffAvailability.pricesForService(storeId, serviceId);
         for (MembershipEntity membership : storeEmployees(storeId)) {
             if (employeeFree(storeId, membership.getId(), day, start, duration, null, serviceIds)) {
-                free.add(new CustomerEmployeeDTO(membership.getId(), employeeName(membership)));
+                var price = prices.get(membership.getId());
+                free.add(new CustomerEmployeeDTO(membership.getId(), employeeName(membership),
+                        price == null ? null : price.doubleValue()));
             }
         }
         return free;
@@ -224,7 +227,7 @@ public class CustomerAppService {
         booking.setStaffId(resolveStaff(link.store(), request.getStaffId(), day, time, duration, null, request.getServiceIds()));
         bookingVisitService.validate(booking, customerMapper.toDomain(link.customer()));
         var saved = bookingDetailsRepository.save(BookingDetailsEntityMapper.toEntity(booking));
-        saveServices(saved.getId(), booking.getServiceIds());
+        saveServices(saved.getId(), booking.getServiceIds(), staffAvailability.pricesForStaff(storeId, saved.getStaffId()));
         notices.notifyBooking(saved.getId(), "BOOKING_PLACED");
         scheduling.releaseOwnHold(storeId);
         return named(withServices(BookingDetailsEntityMapper.toModel(saved)));
@@ -300,6 +303,14 @@ public class CustomerAppService {
         entity.setAppointmentTime(booking.getAppointmentTime());
         entity.setLocationType(booking.getLocationType());
         entity.setAddress(booking.getAddress());
+        if (entity.getSubscriptionId() == null && entity.getOrderItemId() == null
+                && !Objects.equals(entity.getStaffId(), booking.getStaffId())) {
+            var prices = staffAvailability.pricesForStaff(entity.getStoreId(), booking.getStaffId());
+            for (BookingServiceEntity row : bookingServiceRepository.findByBookingIdOrderById(entity.getId())) {
+                row.setStaffPrice(prices.get(row.getStoreServiceId()));
+                bookingServiceRepository.save(row);
+            }
+        }
         entity.setStaffId(booking.getStaffId());
         entity.setBookingStatus("RESCHEDULED");
         BookingDetailsEntity saved = bookingDetailsRepository.save(entity);
@@ -486,6 +497,10 @@ public class CustomerAppService {
     }
 
     private void saveServices(Long bookingId, List<Long> serviceIds) {
+        saveServices(bookingId, serviceIds, java.util.Map.of());
+    }
+
+    private void saveServices(Long bookingId, List<Long> serviceIds, java.util.Map<Long, java.math.BigDecimal> staffPrices) {
         if (bookingId == null || serviceIds == null) {
             return;
         }
@@ -493,6 +508,7 @@ public class CustomerAppService {
             BookingServiceEntity row = new BookingServiceEntity();
             row.setBookingId(bookingId);
             row.setStoreServiceId(serviceId);
+            row.setStaffPrice(staffPrices.get(serviceId));
             bookingServiceRepository.save(row);
         }
     }

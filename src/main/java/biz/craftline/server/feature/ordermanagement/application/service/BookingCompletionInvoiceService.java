@@ -18,8 +18,11 @@ import biz.craftline.server.feature.subscriptionmanagement.infra.repository.Cust
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -111,7 +114,8 @@ public class BookingCompletionInvoiceService {
         }
         order.setItems(items);
 
-        Order placed = orderService.placeOrder(order);
+        Map<Long, BigDecimal> staffPrices = staffPrices(booking);
+        Order placed = staffPrices.isEmpty() ? orderService.placeOrder(order) : orderService.placeBookingOrder(order, staffPrices);
         double total = placed.getTotalAmount() == null ? 0d : placed.getTotalAmount();
         orderService.recordBookingCashReceipt(placed.getId(), Math.round(total * 100));
         booking.setOrderItemId(orderItemId(placed));
@@ -134,6 +138,15 @@ public class BookingCompletionInvoiceService {
                 .map(OrderItemEntity::getId)
                 .findFirst()
                 .orElse(null);
+    }
+
+    private Map<Long, BigDecimal> staffPrices(BookingDetailsEntity booking) {
+        Map<Long, BigDecimal> prices = new HashMap<>();
+        if (booking.getId() == null) return prices;
+        for (BookingServiceEntity row : bookingServiceRepository.findByBookingIdOrderById(booking.getId())) {
+            if (row.getStaffPrice() != null) prices.put(row.getStoreServiceId(), row.getStaffPrice());
+        }
+        return prices;
     }
 
     private List<Long> bookingServices(BookingDetailsEntity booking) {

@@ -31,6 +31,7 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
     private final BookingServiceRepository bookingServiceRepository;
     private final BookingVisitService bookingVisitService;
     private final biz.craftline.server.feature.sharedops.CustomerNoticeService notices;
+    private final biz.craftline.server.feature.sharedops.StaffAvailabilityService staffAvailability;
 
     @Autowired
     public BookingDetailsServiceImpl(BookingDetailsRepository repository,
@@ -39,7 +40,9 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
                                      BookingCompletionInvoiceService bookingCompletionInvoiceService,
                                      BookingServiceRepository bookingServiceRepository,
                                      BookingVisitService bookingVisitService,
-                                     biz.craftline.server.feature.sharedops.CustomerNoticeService notices) {
+                                     biz.craftline.server.feature.sharedops.CustomerNoticeService notices,
+                                     biz.craftline.server.feature.sharedops.StaffAvailabilityService staffAvailability) {
+        this.staffAvailability = staffAvailability;
         this.repository = repository;
         this.securityContextService = securityContextService;
         this.subscriptionBookingService = subscriptionBookingService;
@@ -102,7 +105,9 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
         bookingVisitService.validate(bookingDetails);
         BookingDetailsEntity entity = BookingDetailsEntityMapper.toEntity(bookingDetails);
         BookingDetailsEntity saved = repository.save(entity);
-        saveServices(saved.getId(), bookingDetails.getServiceIds());
+        Map<Long, java.math.BigDecimal> staffPrices = saved.getSubscriptionId() == null
+                ? staffAvailability.pricesForStaff(saved.getStoreId(), saved.getStaffId()) : Map.of();
+        saveServices(saved.getId(), bookingDetails.getServiceIds(), staffPrices);
         if (Boolean.TRUE.equals(bookingDetails.getPayAtBooking())) {
             bookingCompletionInvoiceService.collectAtBooking(saved);
             saved = repository.save(saved);
@@ -235,7 +240,7 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
         }).orElse(null);
     }
 
-    private void saveServices(Long bookingId, List<Long> serviceIds) {
+    private void saveServices(Long bookingId, List<Long> serviceIds, Map<Long, java.math.BigDecimal> staffPrices) {
         if (bookingId == null || serviceIds == null) {
             return;
         }
@@ -243,6 +248,7 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
             BookingServiceEntity row = new BookingServiceEntity();
             row.setBookingId(bookingId);
             row.setStoreServiceId(serviceId);
+            row.setStaffPrice(staffPrices.get(serviceId));
             bookingServiceRepository.save(row);
         }
     }

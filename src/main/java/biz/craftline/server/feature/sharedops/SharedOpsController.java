@@ -14,11 +14,14 @@ public class SharedOpsController {
     private final SharedOpsService ops;
     private final SchedulingService scheduling;
     private final StaffAvailabilityService staff;
+    private final StaffPricingService pricing;
 
-    public SharedOpsController(SharedOpsService ops, SchedulingService scheduling, StaffAvailabilityService staff) {
+    public SharedOpsController(SharedOpsService ops, SchedulingService scheduling, StaffAvailabilityService staff,
+                               StaffPricingService pricing) {
         this.ops = ops;
         this.scheduling = scheduling;
         this.staff = staff;
+        this.pricing = pricing;
     }
 
     public record SerialWrite(Long storeProductId, String serialCode, String reservedUntil, Long targetStoreId) {}
@@ -30,6 +33,7 @@ public class SharedOpsController {
     public record ShiftWrite(Long membershipId, Integer weekday, String start, String end) {}
     public record LeaveWrite(Long membershipId, String date, String reason) {}
     public record EligibilityWrite(Long membershipId, List<Long> serviceIds) {}
+    public record StaffPriceWrite(Long membershipId, Long storeServiceId, java.math.BigDecimal price) {}
 
     @GetMapping("/stores/{storeId}/hours")
     @RequirePermission("booking.read")
@@ -96,6 +100,20 @@ public class SharedOpsController {
     public ResponseEntity<APIResponse<List<StaffAvailabilityService.Eligibility>>> saveEligibility(
             @PathVariable Long storeId, @RequestBody EligibilityWrite body) {
         return APIResponse.success(staff.saveEligibility(storeId, body.membershipId(), body.serviceIds()), "Eligibility saved");
+    }
+
+    @GetMapping("/stores/{storeId}/staff-prices")
+    @RequirePermission("booking.read")
+    public ResponseEntity<APIResponse<StaffPricingService.Pricing>> staffPrices(@PathVariable Long storeId) {
+        return APIResponse.success(pricing.pricing(storeId), "Professional prices");
+    }
+
+    @PostMapping("/stores/{storeId}/staff-prices")
+    @RequirePermission("pricing.update")
+    public ResponseEntity<APIResponse<List<StaffAvailabilityService.ServicePrice>>> saveStaffPrice(
+            @PathVariable Long storeId, @RequestBody StaffPriceWrite body) {
+        return APIResponse.success(staff.savePrice(storeId, body.membershipId(), body.storeServiceId(), body.price()),
+                "Professional price saved");
     }
 
     @GetMapping("/stores/{storeId}/serials")

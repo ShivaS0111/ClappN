@@ -75,7 +75,7 @@ class CustomerAppServiceTest {
         when(membershipRepository.findByStoreScopeIn(List.of(1L))).thenReturn(List.of(employee));
         when(scheduling.window(1L)).thenReturn(new biz.craftline.server.feature.sharedops.StoreHours.Window(
                 LocalTime.of(9, 0), LocalTime.of(18, 0)));
-        when(bookingDetailsRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
         when(bookingDetailsNameEnricher.enrich(any())).thenAnswer(invocation -> invocation.getArgument(0));
         return store;
     }
@@ -98,13 +98,22 @@ class CustomerAppServiceTest {
         request.setAppointmentTime("11:00");
         request.setLocationType("STORE");
         request.setStaffId(7L);
+        var price = new java.math.BigDecimal("150.00");
+        when(staffAvailability.pricesForStaff(1L, 7L)).thenReturn(java.util.Map.of(6L, price));
+        org.mockito.Mockito.doAnswer(invocation -> {
+            BookingDetailsEntity row = invocation.getArgument(0);
+            row.setId(30L);
+            return row;
+        }).when(bookingDetailsRepository).save(any());
 
         assertEquals(7L, service.book(request).getStaffId());
+        verify(bookingServiceRepository).save(org.mockito.ArgumentMatchers.argThat(row -> price.equals(row.getStaffPrice())));
         verify(staffAvailability).requireWork(1L, 7L, day, LocalTime.of(11, 0), 60, List.of(6L));
     }
 
     @Test
     void rescheduleKeepsAFreeEmployeeAndReleasesABusyOne() {
+        when(bookingDetailsRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         StoreEntity store = staffedStore();
         when(securityContextService.getCurrentUserId()).thenReturn(10L);
         when(customerRepository.findByUserId(10L)).thenReturn(List.of(customer(1L, 10L)));

@@ -138,6 +138,34 @@ class BookingCompletionInvoiceServiceTest {
     }
 
     @Test
+    void billsTheAgreedProfessionalPrice() {
+        BookingDetailsEntity booking = new BookingDetailsEntity();
+        booking.setId(14L);
+        booking.setStoreId(1L);
+        booking.setCustomerId(4L);
+        var price = new java.math.BigDecimal("450.00");
+        BookingServiceEntity cut = new BookingServiceEntity();
+        cut.setStoreServiceId(7L);
+        cut.setStaffPrice(price);
+        BookingServiceEntity wash = new BookingServiceEntity();
+        wash.setStoreServiceId(6L);
+        when(bookingServiceRepository.findByBookingIdOrderById(14L)).thenReturn(List.of(cut, wash));
+        Order placed = new Order();
+        placed.setId(21L);
+        placed.setTotalAmount(550d);
+        OrderItem savedItem = new OrderItem();
+        savedItem.setId(42L);
+        placed.setItems(List.of(savedItem));
+        when(orderService.placeBookingOrder(any(), org.mockito.ArgumentMatchers.eq(java.util.Map.of(7L, price))))
+                .thenReturn(placed);
+
+        service.collectAtBooking(booking);
+
+        verify(orderService, never()).placeOrder(any());
+        verify(orderService).recordBookingCashReceipt(21L, 55000L);
+    }
+
+    @Test
     void collectsCashAtBookingAndInvoicesTheSameOrderOnCompletion() {
         BookingDetailsEntity booking = new BookingDetailsEntity();
         booking.setId(12L);

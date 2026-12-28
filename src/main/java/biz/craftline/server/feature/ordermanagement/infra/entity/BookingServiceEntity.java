@@ -16,4 +16,8 @@ public class BookingServiceEntity {
 
     @Column(name = "store_service_id", nullable = false)
     private Long storeServiceId;
+
+    /** Professional-specific price agreed when the booking was made. Null uses the store service price. */
+    @Column(name = "staff_price", precision = 12, scale = 2)
+    private java.math.BigDecimal staffPrice;
 }

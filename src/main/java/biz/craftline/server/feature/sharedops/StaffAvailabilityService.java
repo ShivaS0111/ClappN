@@ -1,13 +1,17 @@
 package biz.craftline.server.feature.sharedops;
 
 import biz.craftline.server.config.security.SecurityContextService;
+import biz.craftline.server.feature.capability.CapabilityEngine;
+import static biz.craftline.server.feature.capability.Capability.PROFESSIONAL_PRICING;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -15,8 +19,10 @@ import java.util.Map;
 public class StaffAvailabilityService {
     private final NamedParameterJdbcTemplate db;
     private final SecurityContextService security;
+    private final CapabilityEngine capabilities;
 
-    public StaffAvailabilityService(NamedParameterJdbcTemplate db, SecurityContextService security) {
+    public StaffAvailabilityService(NamedParameterJdbcTemplate db, SecurityContextService security, CapabilityEngine capabilities) {
+        this.capabilities = capabilities;
         this.db = db;
         this.security = security;
     }
@@ -97,6 +103,75 @@ public class StaffAvailabilityService {
             }
         }
         return eligibility(storeId);
+    }
+
+    public record ServicePrice(long membershipId, long storeServiceId, BigDecimal price) {}
+
+    public List<ServicePrice> prices(Long storeId) {
+        if (!capabilities.store(storeId).enabled(PROFESSIONAL_PRICING)) return List.of();
+        return db.query("""
+                SELECT membership_id, store_service_id, price FROM employee_service_price
+                WHERE store_id=:store ORDER BY membership_id, store_service_id
+                """, Map.of("store", storeId), this::priceRow);
+    }
+
+    /** Professional prices for one service, keyed by employee. */
+    public Map<Long, BigDecimal> pricesForService(Long storeId, Long serviceId) {
+        Map<Long, BigDecimal> prices = new HashMap<>();
+        if (storeId == null || serviceId == null || !capabilities.store(storeId).enabled(PROFESSIONAL_PRICING)) return prices;
+        db.query("""
+                SELECT membership_id, store_service_id, price FROM employee_service_price
+                WHERE store_id=:store AND store_service_id=:service
+                """, Map.of("store", storeId, "service", serviceId), this::priceRow)
+                .forEach(row -> prices.put(row.membershipId(), row.price()));
+        return prices;
+    }
+
+    /** Professional prices for one employee, keyed by store service. */
+    public Map<Long, BigDecimal> pricesForStaff(Long storeId, Long staffId) {
+        Map<Long, BigDecimal> prices = new HashMap<>();
+        if (storeId == null || staffId == null || !capabilities.store(storeId).enabled(PROFESSIONAL_PRICING)) return prices;
+        db.query("""
+                SELECT membership_id, store_service_id, price FROM employee_service_price
+                WHERE store_id=:store AND membership_id=:member
+                """, Map.of("store", storeId, "member", staffId), this::priceRow)
+                .forEach(row -> prices.put(row.storeServiceId(), row.price()));
+        return prices;
+    }
+
+    @Transactional
+    public List<ServicePrice> savePrice(Long storeId, Long membershipId, Long serviceId, BigDecimal price) {
+        staffStore(storeId);
+        capabilities.require(storeId, PROFESSIONAL_PRICING);
+        requireEmployee(storeId, membershipId);
+        if (serviceId == null) throw new IllegalArgumentException("Choose a service");
+        requireService(storeId, serviceId);
+        var params = new MapSqlParameterSource("store", storeId).addValue("member", membershipId).addValue("service", serviceId);
+        if (price == null) {
+            db.update("""
+                    DELETE FROM employee_service_price
+                    WHERE store_id=:store AND membership_id=:member AND store_service_id=:service
+                    """, params);
+        } else {
+            BigDecimal amount = validPrice(price);
+            db.update("""
+                    INSERT INTO employee_service_price (store_id,membership_id,store_service_id,price)
+                    VALUES (:store,:member,:service,:price)
+                    ON DUPLICATE KEY UPDATE price=:price
+                    """, params.addValue("price", amount));
+        }
+        return prices(storeId);
+    }
+
+    static BigDecimal validPrice(BigDecimal price) {
+        if (price.signum() <= 0) throw new IllegalArgumentException("Enter a price above zero");
+        if (price.stripTrailingZeros().scale() > 2) throw new IllegalArgumentException("Use at most two decimal places");
+        if (price.compareTo(new BigDecimal("9999999999.99")) > 0) throw new IllegalArgumentException("Price is too large");
+        return price.setScale(2);
+    }
+
+    private ServicePrice priceRow(java.sql.ResultSet r, int i) throws java.sql.SQLException {
+        return new ServicePrice(r.getLong("membership_id"), r.getLong("store_service_id"), r.getBigDecimal("price"));
     }
 
     public boolean canWork(Long storeId, Long staffId, LocalDate day, LocalTime start, int duration, List<Long> serviceIds) {

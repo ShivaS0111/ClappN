@@ -157,6 +157,13 @@ public class OrderServiceImpl implements OrderService {
         return checkout(request, null, allocationService::allocate);
     }
 
+    @Override
+    @Transactional
+    public Order placeBookingOrder(Order request, java.util.Map<Long, BigDecimal> servicePrices) {
+        securityContextService.validateStoreAccess(request.getStoreId());
+        return checkout(request, null, allocationService::allocate, false, servicePrices);
+    }
+
     @FunctionalInterface
     interface Reservation {
         void reserve(Long storeId, Long productId, int quantity, Long orderItemId);
@@ -169,6 +176,11 @@ public class OrderServiceImpl implements OrderService {
     }
 
     Order checkout(Order request, BillingCustomer customerOrder, Reservation reservation, boolean delivery) {
+        return checkout(request, customerOrder, reservation, delivery, java.util.Map.of());
+    }
+
+    private Order checkout(Order request, BillingCustomer customerOrder, Reservation reservation, boolean delivery,
+                           java.util.Map<Long, BigDecimal> bookingPrices) {
         requireActiveStore(request.getStoreId());
         // basic validation
         if (request.getItems() == null || request.getItems().isEmpty()) {
@@ -239,7 +251,9 @@ public class OrderServiceImpl implements OrderService {
             if (it.getQuantity() <= 0) {
                 throw new IllegalArgumentException("quantity must be positive for itemId=" + it.getItemIId());
             }
-            double unitPrice = orderCatalogPriceResolver.resolveUnitPrice(request.getStoreId(), it)
+            BigDecimal bookingPrice = Long.valueOf(3L).equals(it.getItemType()) ? bookingPrices.get(it.getItemIId()) : null;
+            double unitPrice = bookingPrice != null ? bookingPrice.doubleValue()
+                    : orderCatalogPriceResolver.resolveUnitPrice(request.getStoreId(), it)
                     .orElseThrow(() -> new IllegalArgumentException(
                             "No sell price configured for itemType=" + it.getItemType()
                                     + " itemId=" + it.getItemIId()

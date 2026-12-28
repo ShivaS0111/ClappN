@@ -240,6 +240,28 @@ class OrderServiceImplTest {
     }
 
     @Test
+    void placeBookingOrder_usesProfessionalPriceAndFallsBackToCatalog() {
+        OrderItem cut = OrderItem.builder().itemType(3L).itemIId(10L).quantity(1).build();
+        OrderItem wash = OrderItem.builder().itemType(3L).itemIId(11L).quantity(1).build();
+        Order order = new Order();
+        order.setStoreId(1L);
+        order.setItems(List.of(cut, wash));
+        when(orderCatalogPriceResolver.resolveUnitPrice(1L, wash)).thenReturn(Optional.of(99.0));
+        when(repository.save(any())).thenReturn(entity(1L, 1L));
+        when(orderItemRepository.save(any())).thenAnswer(inv -> {
+            OrderItemEntity e = inv.getArgument(0);
+            e.setId(100L);
+            return e;
+        });
+        when(orderItemRepository.findByOrder_Id(1L)).thenReturn(List.of());
+
+        orderService.placeBookingOrder(order, java.util.Map.of(10L, new java.math.BigDecimal("150.00")));
+
+        assertEquals(150.0, cut.getPrice(), 0.001);
+        assertEquals(99.0, wash.getPrice(), 0.001);
+    }
+
+    @Test
     void placeOrder_mismatchHigherDiscount_notProceedable() {
         OrderItem item = new OrderItem();
         item.setItemType(1L);

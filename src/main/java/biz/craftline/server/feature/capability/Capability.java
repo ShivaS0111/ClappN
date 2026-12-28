@@ -4,6 +4,7 @@ import java.util.List;
 
 public enum Capability {
     POS("Point of sale", "/pos"),
+    PROFESSIONAL_PRICING("Professional-specific service pricing"),
     BOOKINGS("Bookings", "/bookings"),
     HOME_VISITS("Home visits", "/home-visits"),
     LOT_MANAGEMENT("Lot management", "/manage-lots"),

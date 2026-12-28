@@ -90,6 +90,25 @@ class CapabilityEngineTest {
         }
     }
 
+    @Test void disabledProfessionalPricesAreHiddenAndRetained() {
+        jdbc.execute("CREATE TABLE employee_service_price(store_id BIGINT,membership_id BIGINT,store_service_id BIGINT,price DECIMAL(10,2))");
+        jdbc.execute("INSERT INTO employee_service_price VALUES(10,7,3,450)");
+        var staff = new biz.craftline.server.feature.sharedops.StaffAvailabilityService(
+                new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc),
+                mock(SecurityContextService.class), engine);
+        assertEquals(450, staff.pricesForStaff(10L,7L).get(3L).intValue());
+        api.save(BUSINESS,1L,PROFESSIONAL_PRICING,off);
+        assertTrue(engine.disabledCapabilities(owner).contains(PROFESSIONAL_PRICING));
+        assertTrue(staff.prices(10L).isEmpty());
+        assertTrue(staff.pricesForService(10L,3L).isEmpty());
+        assertTrue(staff.pricesForStaff(10L,7L).isEmpty());
+        assertThrows(AccessDeniedException.class, () -> staff.savePrice(10L,7L,3L,null));
+        assertThrows(AccessDeniedException.class, () -> staff.savePrice(10L,7L,3L,java.math.BigDecimal.TEN));
+        api.save(STORE,10L,PROFESSIONAL_PRICING,on);
+        assertEquals(450, staff.pricesForService(10L,3L).get(7L).intValue());
+        assertFalse(engine.store(11L).enabled(PROFESSIONAL_PRICING));
+    }
+
     @Test void targetStoreAndAggregateNavigation() {
         api.save(STORE,10L,POS,off);
         assertThrows(AccessDeniedException.class, () -> engine.require(10L,POS));

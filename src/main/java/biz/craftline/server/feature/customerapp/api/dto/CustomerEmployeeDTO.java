@@ -10,4 +10,10 @@ import lombok.NoArgsConstructor;
 public class CustomerEmployeeDTO {
     private Long id;
     private String name;
+    /** Professional-specific price for the requested service. Null uses the service price. */
+    private Double price;
+
+    public CustomerEmployeeDTO(Long id, String name) {
+        this(id, name, null);
+    }
 }
