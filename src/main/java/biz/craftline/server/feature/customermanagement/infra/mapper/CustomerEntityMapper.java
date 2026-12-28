@@ -34,7 +34,7 @@ public class CustomerEntityMapper {
                 .preferredPayment(entity.getPreferredPayment())
                 .totalOrders(entity.getTotalOrders())
                 .totalSpent(entity.getTotalSpent().doubleValue())
-                .joinDate(entity.getJoinDate())
+                .joinDate(entity.getJoinDate() != null ? entity.getJoinDate() : entity.getCreatedAt())
                 .lastOrderDate(entity.getLastOrderDate())
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())

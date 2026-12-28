@@ -331,6 +331,9 @@ public class StoreController {
         Map<String, Revenue> daily = new TreeMap<>();
         Map<String, Revenue> weekly = new TreeMap<>();
         Map<String, Revenue> monthly = new TreeMap<>();
+        Map<String, Revenue> lastMonth = new TreeMap<>();
+        LocalDate lastMonthStart = monthStart.minusMonths(1);
+        LocalDate lastMonthEnd = today.minusMonths(1);
         for (Order order : orders) {
             if (order.getOrderDate() == null) continue;
             LocalDate date = order.getOrderDate().toLocalDate();
@@ -344,9 +347,14 @@ public class StoreController {
             if (date.equals(today)) daily.merge(code, sale, Revenue::combine);
             if (!date.isBefore(weekStart)) weekly.merge(code, sale, Revenue::combine);
             if (!date.isBefore(monthStart)) monthly.merge(code, sale, Revenue::combine);
+            else if (!date.isBefore(lastMonthStart) && !date.isAfter(lastMonthEnd)) lastMonth.merge(code, sale, Revenue::combine);
         }
         String current = StoreCurrency.code(store.getCountryCode());
         Revenue empty = new Revenue(BigDecimal.ZERO, 0);
+        double monthToDate = monthly.getOrDefault(current, empty).total().doubleValue();
+        double lastMonthToDate = lastMonth.getOrDefault(current, empty).total().doubleValue();
+        double monthlyGrowth = lastMonthToDate > 0
+                ? Math.round((monthToDate - lastMonthToDate) * 1000 / lastMonthToDate) / 10.0 : 0.0;
 
         int totalProducts = productsOfferedByStoreService.findProductsByStoreId(storeId)
                 .orElse(List.of()).size();
@@ -365,7 +373,7 @@ public class StoreController {
                 .lowStockItems((int) lowStockItems)
                 .pendingOrders(pendingOrders)
                 .monthlyRevenue(monthly.getOrDefault(current, empty).total().doubleValue())
-                .monthlyGrowth(0.0)
+                .monthlyGrowth(monthlyGrowth)
                 .totalEmployees(employees.size())
                 .build();
 
