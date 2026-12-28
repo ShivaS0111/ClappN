@@ -89,6 +89,13 @@ class CustomerServiceDiscoveryTest {
     }
 
     @Test
+    void servicesReportWhetherCustomersMayChooseAnEmployee() {
+        assertFalse(catalog.shop(hyderabad).offers().get(0).chooseEmployee());
+        stores.findById(2L).orElseThrow().setCustomerMayChooseEmployee(true);
+        assertTrue(catalog.shop(hyderabad).offers().get(0).chooseEmployee());
+    }
+
+    @Test
     void storeOverrideCanHideACoveredService() {
         covered.setCoverage(new ServiceCoverage("LINKED", null, List.of(), null, null, null));
         assertTrue(catalog.shop(hyderabad).offers().isEmpty());

@@ -62,7 +62,79 @@ class CustomerAppServiceTest {
     @Mock biz.craftline.server.feature.sharedops.SchedulingService scheduling;
     @Mock biz.craftline.server.feature.sharedops.CustomerNoticeService notices;
     @Mock biz.craftline.server.feature.sharedops.StaffAvailabilityService staffAvailability;
+    @Mock CustomerCatalog catalog;
+    @Mock biz.craftline.server.feature.customermanagement.infra.mapper.CustomerEntityMapper customerMapper;
     @InjectMocks CustomerAppService service;
+
+    private StoreEntity staffedStore() {
+        StoreEntity store = new StoreEntity();
+        store.setId(1L);
+        store.setCustomerMayChooseEmployee(true);
+        store.setCustomerCancelHours(2);
+        var employee = biz.craftline.server.feature.membership.infra.entity.MembershipEntity.builder().id(7L).build();
+        when(membershipRepository.findByStoreScopeIn(List.of(1L))).thenReturn(List.of(employee));
+        when(scheduling.window(1L)).thenReturn(new biz.craftline.server.feature.sharedops.StoreHours.Window(
+                LocalTime.of(9, 0), LocalTime.of(18, 0)));
+        when(bookingDetailsRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(bookingDetailsNameEnricher.enrich(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        return store;
+    }
+
+    @Test
+    void catalogBookingKeepsTheChosenEmployee() {
+        StoreEntity store = staffedStore();
+        when(storeRepository.lockSalesStatus(1L)).thenReturn(1);
+        when(catalog.requireServiceCustomer(1L, 6L, null)).thenReturn(new CustomerCatalog.Link(customer(1L, 10L), store));
+        when(catalog.requireOffer(store, "SERVICE", 6L)).thenReturn(new CustomerCatalog.Offer(
+                new CustomerCatalog.Key(1L, "SERVICE", 6L), "Cut", null, "West", null, "INR", 100.0, "STORE", 60,
+                true, false, 6L, "Cut", "Shop", null, List.of(), List.of(), false, false, true, null, null, true));
+        LocalDate day = LocalDate.now().plusDays(2);
+        when(staffAvailability.canWork(1L, 7L, day, LocalTime.of(11, 0), 60, List.of(6L))).thenReturn(true);
+        when(bookingVisitService.isStaffFree(any())).thenReturn(true);
+        CustomerBookingRequest request = new CustomerBookingRequest();
+        request.setStoreId(1L);
+        request.setServiceIds(List.of(6L));
+        request.setAppointmentDate(day.toString());
+        request.setAppointmentTime("11:00");
+        request.setLocationType("STORE");
+        request.setStaffId(7L);
+
+        assertEquals(7L, service.book(request).getStaffId());
+        verify(staffAvailability).requireWork(1L, 7L, day, LocalTime.of(11, 0), 60, List.of(6L));
+    }
+
+    @Test
+    void rescheduleKeepsAFreeEmployeeAndReleasesABusyOne() {
+        StoreEntity store = staffedStore();
+        when(securityContextService.getCurrentUserId()).thenReturn(10L);
+        when(customerRepository.findByUserId(10L)).thenReturn(List.of(customer(1L, 10L)));
+        when(storeRepository.findById(1L)).thenReturn(Optional.of(store));
+        LocalDate day = LocalDate.now().plusDays(2);
+        BookingDetailsEntity booking = new BookingDetailsEntity();
+        booking.setId(23L);
+        booking.setStoreId(1L);
+        booking.setCustomerId(1L);
+        booking.setServiceId(6L);
+        booking.setStaffId(7L);
+        booking.setDurationMinutes(60);
+        booking.setLocationType("STORE");
+        booking.setBookingStatus("BOOKING_PLACED");
+        booking.setAppointmentDate(Date.from(day.atStartOfDay(ZoneId.systemDefault()).toInstant()));
+        booking.setAppointmentTime("10:00");
+        when(bookingDetailsRepository.findById(23L)).thenReturn(Optional.of(booking));
+        var request = new biz.craftline.server.feature.customerapp.api.dto.CustomerRescheduleRequest();
+        request.setAppointmentDate(day.toString());
+        request.setAppointmentTime("11:00");
+        when(staffAvailability.canWork(1L, 7L, day, LocalTime.of(11, 0), 60, List.of(6L))).thenReturn(true);
+        when(bookingVisitService.isStaffFree(any())).thenReturn(true);
+
+        service.reschedule(23L, request);
+        assertEquals(7L, booking.getStaffId());
+
+        request.setAppointmentTime("12:00");
+        service.reschedule(23L, request);
+        assertEquals(null, booking.getStaffId());
+    }
 
     @Test
     void rejectsBookingForAnotherCustomersSeat() {

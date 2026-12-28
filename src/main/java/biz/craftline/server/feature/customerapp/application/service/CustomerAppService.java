@@ -280,9 +280,13 @@ public class CustomerAppService {
         if (request.getAddress() != null) {
             booking.setAddress(request.getAddress());
         }
-        booking.setStaffId(resolveStaff(store, request.getStaffId(), parseDate(request.getAppointmentDate()),
-                parseTime(request.getAppointmentTime()), booking.getDurationMinutes() == null ? SLOT_MINUTES : booking.getDurationMinutes(),
-                booking.getId(), booking.getServiceIds()));
+        LocalDate newDay = parseDate(request.getAppointmentDate());
+        LocalTime newTime = parseTime(request.getAppointmentTime());
+        int length = booking.getDurationMinutes() == null ? SLOT_MINUTES : booking.getDurationMinutes();
+        Long staffId = request.getStaffId() != null
+                ? resolveStaff(store, request.getStaffId(), newDay, newTime, length, booking.getId(), booking.getServiceIds())
+                : keepStaff(store, entity.getStaffId(), newDay, newTime, length, booking.getId(), booking.getServiceIds());
+        booking.setStaffId(staffId);
         if (booking.getSubscriptionId() == null) {
             int minutes = booking.getDurationMinutes() == null ? SLOT_MINUTES : booking.getDurationMinutes();
             checkTime(entity.getStoreId(), parseDate(request.getAppointmentDate()), parseTime(request.getAppointmentTime()), minutes);
@@ -301,6 +305,14 @@ public class CustomerAppService {
         BookingDetailsEntity saved = bookingDetailsRepository.save(entity);
         notices.notifyBooking(saved.getId(), "RESCHEDULED");
         return named(withServices(BookingDetailsEntityMapper.toModel(saved)));
+    }
+
+    /** Keeps the assigned employee on a rescheduled visit when they are still free. */
+    private Long keepStaff(StoreEntity store, Long staffId, LocalDate day, LocalTime start, int duration,
+                           Long bookingId, List<Long> serviceIds) {
+        if (staffId == null || !Boolean.TRUE.equals(store.getCustomerMayChooseEmployee())) return null;
+        boolean assigned = storeEmployees(store.getId()).stream().anyMatch(employee -> Objects.equals(employee.getId(), staffId));
+        return assigned && employeeFree(store.getId(), staffId, day, start, duration, bookingId, serviceIds) ? staffId : null;
     }
 
     private Long resolveStaff(StoreEntity store, Long requestedStaffId, LocalDate day, LocalTime start, int duration,
