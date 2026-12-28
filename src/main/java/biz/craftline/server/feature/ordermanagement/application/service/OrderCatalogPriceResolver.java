@@ -147,11 +147,10 @@ public class OrderCatalogPriceResolver {
     }
 
     private Optional<Double> resolveService(Long storeId, Long catalogOrOfferingId) {
-        Optional<StoreOfferedServiceEntity> offering =
-                servicesOfferedByStoreRepository.findByStoreIdAndBusinessServiceId(storeId, catalogOrOfferingId);
+        Optional<StoreOfferedServiceEntity> offering = servicesOfferedByStoreRepository.findById(catalogOrOfferingId)
+                .filter(o -> storeId.equals(o.getStoreId()));
         if (offering.isEmpty()) {
-            offering = servicesOfferedByStoreRepository.findById(catalogOrOfferingId)
-                    .filter(o -> storeId.equals(o.getStoreId()));
+            offering = servicesOfferedByStoreRepository.findByStoreIdAndBusinessServiceId(storeId, catalogOrOfferingId);
         }
         if (offering.isPresent()) {
             Optional<Double> storePrice = activePrice(offering.get().getId(), Item.SERVICE.getType());

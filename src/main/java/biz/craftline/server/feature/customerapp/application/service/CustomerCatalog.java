@@ -190,7 +190,7 @@ public class CustomerCatalog {
         return serviceMasters.findById(s.getBusinessServiceId())
                 .filter(m -> m.getStatus() == 1 && business.equals(m.getBusinessId())).map(m -> {
                     Double price = prices.resolvePreviewUnitPrice(store.getId(),
-                            OrderItem.builder().itemType(3L).itemIId(m.getId()).build()).orElse(null);
+                            OrderItem.builder().itemType(3L).itemIId(s.getId()).build()).orElse(null);
                     int minutes = m.getDuration() == null || m.getDuration() < 1 || m.getDuration() > 540
                             ? 0 : m.getDuration().intValue();
                     return new Offer(new Key(store.getId(), "SERVICE", s.getId()),

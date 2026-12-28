@@ -72,6 +72,23 @@ class OrderCatalogPriceResolverTest {
     }
 
     @Test
+    void serviceOfferingIdTakesPrecedenceOverMasterId() {
+        var offering = new biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedServiceEntity();
+        offering.setId(6L);
+        offering.setStoreId(1L);
+        offering.setBusinessServiceId(12L);
+        when(servicesOfferedByStoreRepository.findById(6L)).thenReturn(Optional.of(offering));
+        var price = new biz.craftline.server.feature.businessstore.infra.entity.StoreItemPriceEntity();
+        price.setPrice(150.0);
+        when(storeItemPriceHandleRepository.findActivePrices(anyLong(), eq(6L), any())).thenReturn(java.util.List.of(price));
+
+        OrderItem item = OrderItem.builder().itemType(3L).itemIId(6L).build();
+        assertEquals(Optional.of(150.0), resolver.resolveUnitPrice(1L, item));
+        org.mockito.Mockito.verify(servicesOfferedByStoreRepository, org.mockito.Mockito.never())
+                .findByStoreIdAndBusinessServiceId(anyLong(), anyLong());
+    }
+
+    @Test
     void emptyWhenNoCatalogPrice() {
         when(productsOfferedByStoreRepository.findByStoreIdAndBusinessProductId(1L, 10L))
                 .thenReturn(Optional.empty());
