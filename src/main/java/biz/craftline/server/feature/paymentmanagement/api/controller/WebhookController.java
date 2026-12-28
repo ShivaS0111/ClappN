@@ -26,7 +26,7 @@ import java.util.Set;
 @CrossOrigin(origins = "*", maxAge = 3600)
 public class WebhookController {
 
-    private static final Set<String> TERMINAL = Set.of("COMPLETED", "REFUNDED", "FAILED");
+    private static final Set<String> REFUNDS = Set.of("REFUNDED", "PARTIALLY_REFUNDED");
 
     private final PaymentProviderFactory factory;
     private final PaymentTransactionRepository txRepo;
@@ -108,9 +108,10 @@ public class WebhookController {
             String sessionId = text(data, "id");
             String paymentIntent = text(data, "payment_intent");
             txOpt = findTx(sessionId, sessionId);
-            mappedStatus = "COMPLETED";
+            mappedStatus = "unpaid".equals(text(data, "payment_status")) ? "PROCESSING" : "COMPLETED";
+            String next = mappedStatus;
             txOpt.ifPresent(tx -> {
-                if (StringUtils.hasText(paymentIntent)) {
+                if (StringUtils.hasText(paymentIntent) && allowed(tx.getStatus(), next)) {
                     tx.setProviderPaymentId(paymentIntent);
                 }
                 if (!StringUtils.hasText(tx.getProviderOrderId())) {
@@ -130,12 +131,20 @@ public class WebhookController {
             String pi = text(data, "id");
             txOpt = findTx(pi, null);
             mappedStatus = "FAILED";
-        } else if ("charge.refunded".equals(eventType) || "charge.refund.updated".equals(eventType)) {
+        } else if ("charge.refunded".equals(eventType)) {
             String pi = text(data, "payment_intent");
             txOpt = findTx(pi, null);
             boolean full = data.path("refunded").asBoolean(false)
                     || data.path("amount_refunded").asLong(0) >= data.path("amount").asLong(Long.MAX_VALUE);
             mappedStatus = full ? "REFUNDED" : "PARTIALLY_REFUNDED";
+        } else if ("charge.refund.updated".equals(eventType)) {
+            if (!"succeeded".equals(text(data, "status"))) {
+                log.info("Stripe refund update ignored: status={}", text(data, "status"));
+                return;
+            }
+            txOpt = findTx(text(data, "payment_intent"), null);
+            Long paid = txOpt.map(PaymentTransaction::getAmount).orElse(null);
+            mappedStatus = paid != null && data.path("amount").asLong(0) >= paid ? "REFUNDED" : "PARTIALLY_REFUNDED";
         } else {
             log.info("Stripe event ignored: {}", eventType);
             return;
@@ -166,18 +175,25 @@ public class WebhookController {
         }
 
         PaymentTransaction tx = txOpt.get();
+        String mapped;
+        if (eventType != null && eventType.contains("refund")) {
+            if (eventType.endsWith(".failed")) {
+                log.info("Razorpay failed refund ignored: {}", eventType);
+                return;
+            }
+            mapped = "partial".equals(text(paymentEntity, "refund_status")) ? "PARTIALLY_REFUNDED" : "REFUNDED";
+        } else {
+            mapped = mapRazorpayStatus(status);
+        }
+        if (!allowed(tx.getStatus(), mapped)) {
+            log.debug("Ignoring status {} for tx {} in status {}", mapped, tx.getId(), tx.getStatus());
+            return;
+        }
         if (StringUtils.hasText(paymentId)) {
             tx.setProviderPaymentId(paymentId);
         }
         if (StringUtils.hasText(orderId) && !StringUtils.hasText(tx.getProviderOrderId())) {
             tx.setProviderOrderId(orderId);
-        }
-
-        String mapped;
-        if (eventType != null && eventType.contains("refund")) {
-            mapped = "REFUNDED";
-        } else {
-            mapped = mapRazorpayStatus(status);
         }
         applyStatus(tx, mapped);
     }
@@ -204,16 +220,8 @@ public class WebhookController {
     }
 
     private void applyStatus(PaymentTransaction transaction, String txStatus) {
-        if (txStatus == null) {
-            return;
-        }
-        String current = transaction.getStatus() != null ? transaction.getStatus() : "";
-        if (TERMINAL.contains(current.toUpperCase()) && current.equalsIgnoreCase(txStatus)) {
-            log.debug("Idempotent webhook: tx {} already {}", transaction.getId(), current);
-            return;
-        }
-        if ("REFUNDED".equalsIgnoreCase(current) && !"REFUNDED".equalsIgnoreCase(txStatus)) {
-            log.debug("Ignoring status {} for already refunded tx {}", txStatus, transaction.getId());
+        if (txStatus == null || !allowed(transaction.getStatus(), txStatus)) {
+            log.debug("Ignoring status {} for tx {} in status {}", txStatus, transaction.getId(), transaction.getStatus());
             return;
         }
 
@@ -229,10 +237,26 @@ public class WebhookController {
             case "REFUNDED" -> PaymentStatuses.REFUNDED;
             case "PARTIALLY_REFUNDED" -> PaymentStatuses.PARTIALLY_REFUNDED;
             case "FAILED" -> PaymentStatuses.FAILED;
+            case "PROCESSING" -> PaymentStatuses.INITIATED;
+            case "PENDING" -> PaymentStatuses.PENDING;
             default -> txStatus;
         };
         orderSyncService.syncFromTransaction(transaction, orderPaymentStatus);
         log.info("Updated transaction {} to status {} via webhook", transaction.getId(), txStatus);
+    }
+
+    /** Webhooks can arrive late or twice, so a settled payment only moves forward. */
+    private static boolean allowed(String currentStatus, String next) {
+        String current = currentStatus == null ? "" : currentStatus.toUpperCase();
+        if (current.equals(next)) return false;
+        return switch (current) {
+            case "REFUNDED" -> false;
+            case "PARTIALLY_REFUNDED" -> "REFUNDED".equals(next);
+            case "COMPLETED", "SUCCESS" -> REFUNDS.contains(next);
+            case "FAILED" -> "COMPLETED".equals(next) || REFUNDS.contains(next);
+            case "PROCESSING" -> !"PENDING".equals(next);
+            default -> true;
+        };
     }
 
     private static String text(JsonNode node, String field) {

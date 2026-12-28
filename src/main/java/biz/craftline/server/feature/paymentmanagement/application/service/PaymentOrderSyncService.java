@@ -2,6 +2,7 @@ package biz.craftline.server.feature.paymentmanagement.application.service;
 
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderEntity;
 import biz.craftline.server.feature.ordermanagement.infra.repository.OrderRepository;
+import biz.craftline.server.feature.paymentmanagement.application.PaymentStatuses;
 import biz.craftline.server.feature.paymentmanagement.infra.entity.PaymentInfoEntity;
 import biz.craftline.server.feature.paymentmanagement.infra.entity.PaymentTransaction;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,11 @@ public class PaymentOrderSyncService {
     private void apply(OrderEntity order, PaymentTransaction tx, String paymentStatus) {
         PaymentInfoEntity info = order.getPaymentInfo();
         if (info != null && info.isCash()) {
+            return;
+        }
+        if (info != null && (PaymentStatuses.isCompleted(info.getStatus()) || PaymentStatuses.isRefunded(info.getStatus()))
+                && (PaymentStatuses.isPending(paymentStatus) || PaymentStatuses.isFailed(paymentStatus))) {
+            log.debug("Keeping order {} payment status {} over {}", order.getId(), info.getStatus(), paymentStatus);
             return;
         }
         if (info == null) {
