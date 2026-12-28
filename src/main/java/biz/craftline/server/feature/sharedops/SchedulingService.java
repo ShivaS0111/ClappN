@@ -36,7 +36,6 @@ public class SchedulingService {
     }
 
     public boolean occupiedByHold(Long storeId, LocalDate day, LocalTime start, int duration, Long userId) {
-        expireHolds();
         LocalTime finish = start.plusMinutes(duration);
         Integer count = db.queryForObject("""
                 SELECT COUNT(*) FROM slot_hold
@@ -58,6 +57,7 @@ public class SchedulingService {
             throw new IllegalArgumentException("Choose a time inside store hours");
         }
         Long userId = security.getCurrentUserId();
+        expireHolds();
         if (occupiedByHold(storeId, day, start, duration, userId)) {
             throw new IllegalArgumentException("That slot is already held");
         }
@@ -74,7 +74,6 @@ public class SchedulingService {
 
     public List<Hold> holds(Long storeId) {
         security.validateStoreAccess(storeId);
-        expireHolds();
         return db.query("""
                 SELECT id,store_id,hold_date,hold_time,duration_minutes,expires_at
                 FROM slot_hold WHERE store_id=:store AND expires_at>NOW() ORDER BY hold_date, hold_time

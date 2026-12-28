@@ -181,14 +181,20 @@ public class CustomerAppService {
         booking.setSubscriptionId(sold.getId());
         booking.setSubscriptionSeatId(seat.getId());
         booking.setServiceIds(request.getServiceIds());
-        booking.setAppointmentDate(toDate(parseDate(request.getAppointmentDate())));
-        booking.setAppointmentTime(parseTime(request.getAppointmentTime()).toString().substring(0, 5));
+        LocalDate day = parseDate(request.getAppointmentDate());
+        LocalTime start = parseTime(request.getAppointmentTime());
+        checkTime(store.getId(), day, start, SLOT_MINUTES);
+        if (day.isBefore(sold.getStartDate()) || day.isAfter(sold.getEndDate()))
+            throw new IllegalArgumentException("Choose a date within the subscription period");
+        if (scheduling.occupiedByHold(store.getId(), day, start, SLOT_MINUTES, securityContextService.getCurrentUserId()))
+            throw new IllegalArgumentException("Choose another time");
+        booking.setAppointmentDate(toDate(day));
+        booking.setAppointmentTime(start.toString().substring(0, 5));
         booking.setLocationType(request.getLocationType());
         booking.setAddress("HOME".equalsIgnoreCase(request.getLocationType()) ? request.getAddress() : null);
         booking.setDurationMinutes(SLOT_MINUTES);
         booking.setBookingStatus("BOOKING_PLACED");
-        booking.setStaffId(resolveStaff(store, request.getStaffId(), parseDate(request.getAppointmentDate()),
-                parseTime(request.getAppointmentTime()), SLOT_MINUTES, null, request.getServiceIds()));
+        booking.setStaffId(resolveStaff(store, request.getStaffId(), day, start, SLOT_MINUTES, null, request.getServiceIds()));
         subscriptionBookingService.validateNewBooking(booking);
         bookingVisitService.lockEmployees(booking);
         bookingVisitService.validate(booking);
