@@ -99,4 +99,21 @@ class AuditEventServiceTest {
         verify(repository).findVisibleForBusinesses(eq(List.of(252L)), argThat(ids ->
                 ids.contains(206L) && ids.contains(214L)), any(Pageable.class));
     }
+
+    @Test
+    void listVisibleAppliesInclusiveDayRangeWithinScope() {
+        when(securityContextService.isSystemAdmin()).thenReturn(false);
+        when(securityContextService.getAccessibleBusinessIds()).thenReturn(List.of(252L));
+        when(securityContextService.getCurrentUserId()).thenReturn(206L);
+        when(membershipRepository.findByBusinessIdIn(List.of(252L))).thenReturn(List.of());
+        when(repository.findVisibleForBusinessesBetween(eq(List.of(252L)), any(), any(), any(), any(Pageable.class)))
+                .thenReturn(List.of(AuditEventEntity.builder().id(2L).action("AUTH_LOGIN").outcome("SUCCESS").build()));
+
+        var rows = service.listVisible(50, java.time.LocalDate.of(2026, 12, 28), java.time.LocalDate.of(2026, 12, 27));
+        assertEquals(1, rows.size());
+        verify(repository).findVisibleForBusinessesBetween(eq(List.of(252L)), argThat(ids -> ids.contains(206L)),
+                eq(java.time.LocalDateTime.of(2026, 12, 27, 0, 0)), eq(java.time.LocalDateTime.of(2026, 12, 29, 0, 0)),
+                any(Pageable.class));
+        verify(repository, never()).findAllBetween(any(), any(), any());
+    }
 }

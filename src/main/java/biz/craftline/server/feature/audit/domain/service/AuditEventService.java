@@ -18,6 +18,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -116,20 +118,44 @@ public class AuditEventService {
 
     @Transactional(readOnly = true)
     public List<AuditEventDTO> listVisible(int limit) {
+        return listVisible(limit, null, null);
+    }
+
+    /** Lists visible events within the inclusive day range; a missing bound reuses the other one. */
+    public List<AuditEventDTO> listVisible(int limit, LocalDate from, LocalDate to) {
         int size = Math.min(Math.max(limit, 1), 200);
         PageRequest page = PageRequest.of(0, size);
+        boolean dated = from != null || to != null;
+        LocalDate first = from != null ? from : to;
+        LocalDate last = to != null ? to : from;
+        if (dated && first.isAfter(last)) {
+            LocalDate swap = first;
+            first = last;
+            last = swap;
+        }
+        LocalDateTime start = dated ? first.atStartOfDay() : null;
+        LocalDateTime end = dated ? last.plusDays(1).atStartOfDay() : null;
         List<AuditEventEntity> rows;
         if (securityContextService.isSystemAdmin()) {
-            rows = repository.findAllByOrderByOccurredAtDescIdDesc(page);
+            rows = dated ? repository.findAllBetween(start, end, page)
+                    : repository.findAllByOrderByOccurredAtDescIdDesc(page);
         } else {
             List<Long> businessIds = securityContextService.getAccessibleBusinessIds();
             if (businessIds == null) {
-                rows = repository.findAllByOrderByOccurredAtDescIdDesc(page);
+                rows = dated ? repository.findAllBetween(start, end, page)
+                        : repository.findAllByOrderByOccurredAtDescIdDesc(page);
             } else if (businessIds.isEmpty()) {
                 Long userId = currentUserIdOrNull();
-                rows = userId == null ? List.of() : repository.findByActorUserIdOrderByOccurredAtDescIdDesc(userId, page);
+                if (userId == null) {
+                    rows = List.of();
+                } else {
+                    rows = dated ? repository.findByActorBetween(userId, start, end, page)
+                            : repository.findByActorUserIdOrderByOccurredAtDescIdDesc(userId, page);
+                }
             } else {
-                rows = repository.findVisibleForBusinesses(businessIds, visibleActorIds(businessIds), page);
+                rows = dated
+                        ? repository.findVisibleForBusinessesBetween(businessIds, visibleActorIds(businessIds), start, end, page)
+                        : repository.findVisibleForBusinesses(businessIds, visibleActorIds(businessIds), page);
             }
         }
         return rows.stream().map(this::toDto).toList();
