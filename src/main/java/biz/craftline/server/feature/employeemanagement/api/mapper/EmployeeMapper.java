@@ -23,6 +23,10 @@ public class EmployeeMapper {
         var stores = membership.getStoreScopes();
         employee.setRoleIds(roles == null ? List.of() : roles.stream().map(RoleEntity::getId)
                 .filter(Objects::nonNull).sorted().toList());
+        employee.setRoleNames(roles == null ? List.of() : roles.stream()
+                .filter(role -> role.getId() != null)
+                .sorted(java.util.Comparator.comparing(RoleEntity::getId))
+                .map(RoleEntity::getName).toList());
         employee.setStoreIds(stores == null ? List.of() : stores.stream()
                 .filter(Objects::nonNull).sorted().toList());
         employee.getRoleIds().stream().findFirst().ifPresent(employee::setRoleId);
@@ -57,6 +61,7 @@ public class EmployeeMapper {
         resp.setSurName(employee.getSurName());
         resp.setUserId(employee.getUserId());
         resp.setRoleId(employee.getRoleId());
+        resp.setRoleNames(employee.getRoleNames());
         resp.setStoreId(employee.getStoreId());
         resp.setBusinessId(employee.getBusinessId());
         resp.setEmail(employee.getEmail());

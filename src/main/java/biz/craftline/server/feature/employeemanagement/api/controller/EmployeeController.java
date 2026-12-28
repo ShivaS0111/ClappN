@@ -75,9 +75,11 @@ public class EmployeeController {
     @GetMapping("/store/{storeId}")
     @RequirePermission("user.read")
     public ResponseEntity<APIResponse<List<EmployeeResponse>>> getAllEmployeesByStore(@PathVariable Long storeId) {
+        List<Long> accessibleStores = securityContextService.getAccessibleStoreIds();
         List<EmployeeResponse> list = employeeService.getEmployeesByStoreId(storeId)
                 .stream()
-                .map(EmployeeMapper::toResponse).collect(Collectors.toList());
+                .map(employee -> EmployeeMapper.toScopedListResponse(employee, accessibleStores))
+                .collect(Collectors.toList());
         return APIResponse.ok(list);
     }
 

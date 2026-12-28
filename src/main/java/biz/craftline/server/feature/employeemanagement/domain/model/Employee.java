@@ -20,6 +20,8 @@ public class Employee {
     @com.fasterxml.jackson.annotation.JsonIgnore
     private List<Long> roleIds;
     @com.fasterxml.jackson.annotation.JsonIgnore
+    private List<String> roleNames;
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private List<Long> storeIds;
     private Long businessId;
 

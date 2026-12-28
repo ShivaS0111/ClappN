@@ -17,6 +17,7 @@ public class EmployeeResponse {
     private Long roleId;
     private Long storeId;
     private List<Long> roleIds;
+    private List<String> roleNames;
     private List<Long> storeIds;
     private Boolean businessWide;
     private Long businessId;
