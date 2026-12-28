@@ -76,6 +76,15 @@ class CustomerRelationshipServiceTest {
     }
 
     @Test
+    void vendorCanOnlyMarkMessagesReadInTheirStores() {
+        assertEquals(0, service.vendorRead(100L, new CustomerRelationshipService.ReadInput(2L, 9L)));
+        assertThrows(AccessDeniedException.class, () -> service.vendorRead(100L,
+                new CustomerRelationshipService.ReadInput(3L, 9L)));
+        assertThrows(IllegalArgumentException.class, () -> service.vendorRead(100L,
+                new CustomerRelationshipService.ReadInput(1L, null)));
+    }
+
+    @Test
     void customerSeesOnlyTheChosenSeller() {
         when(auth.getCurrentUserId()).thenReturn(7L);
         when(catalog.requireLink(2L)).thenReturn(new CustomerCatalog.Link(b, second));

@@ -31,6 +31,9 @@ public class SellerInboxController {
         List<String> result = new ArrayList<>();
         if (scope.hasPermission("order.read")) result.add("order");
         if (scope.hasPermission("booking.read")) result.add("booking");
+        boolean staff = scope.isUnrestricted() || (scope.getRoles() != null && scope.getRoles().stream()
+                .anyMatch(r -> !"CUSTOMER".equalsIgnoreCase(r) && !"GUEST".equalsIgnoreCase(r)));
+        if (staff && scope.hasPermission("customer.read") && scope.hasPermission("order.read")) result.add("message");
         return result;
     }
 

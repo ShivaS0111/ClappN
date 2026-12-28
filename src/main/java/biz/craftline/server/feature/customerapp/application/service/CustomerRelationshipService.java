@@ -66,7 +66,9 @@ public class CustomerRelationshipService {
                          long used, Integer limit) {}
     public record Rating(Long storeId, String kind, Long targetId, String target, int stars, String comment,
                          LocalDateTime at) {}
-    public record Message(Long id, Long storeId, String sender, String body, LocalDateTime at) {}
+    public record Message(Long id, Long storeId, String sender, String body, LocalDateTime at, boolean read) {}
+    public record ReadInput(Long storeId, Long upTo) {}
+    public record Unread(Long customerId, Long storeId, long count) {}
     public record Overview(Profile customer, List<Place> places, List<OrderRow> orders, List<BookingRow> bookings,
                            List<Coupon> coupons, List<Rating> ratings, List<Message> messages) {}
 
@@ -142,6 +144,60 @@ public class CustomerRelationshipService {
     public Message customerMessage(Long storeId, MessageInput input) {
         var link = catalog.requireLink(storeId);
         return post(link.customer().getId(), storeId, "CUSTOMER", input.body());
+    }
+
+    @Transactional
+    public int vendorRead(Long customerId, ReadInput input) {
+        Map<Long, UserScopeContext> access = vendorAccess();
+        CustomerEntity customer = vendorCustomer(customerId, access);
+        List<Long> ids = vendorLinks(customer, access).stream()
+                .filter(l -> l.store().getId().equals(input.storeId())).map(l -> l.customer().getId()).toList();
+        if (ids.isEmpty()) throw new AccessDeniedException("Customer is not linked to this store");
+        return markRead(ids, input.storeId(), "CUSTOMER", input.upTo());
+    }
+
+    @Transactional
+    public int customerRead(Long storeId, ReadInput input) {
+        var link = catalog.requireLink(storeId);
+        List<Long> ids = customers.findByUserId(auth.getCurrentUserId()).stream()
+                .filter(c -> CustomerCatalog.matches(c, link.store())).map(CustomerEntity::getId).toList();
+        return markRead(ids, storeId, "STORE", input.upTo());
+    }
+
+    @Transactional(readOnly = true)
+    public List<Unread> vendorUnread() {
+        Map<Long, UserScopeContext> access = vendorAccess();
+        String sql = "SELECT customer_id,store_id,COUNT(*) FROM customer_message WHERE sender='CUSTOMER' AND read_at IS NULL";
+        if (access.containsKey(null)) return unread(sql + " GROUP BY customer_id,store_id");
+        return unread(sql + " AND store_id IN (" + placeholders(access.size()) + ") GROUP BY customer_id,store_id",
+                access.keySet().toArray());
+    }
+
+    @Transactional(readOnly = true)
+    public List<Unread> customerUnread() {
+        Long user = auth.getCurrentUserId();
+        if (user == null) throw new AccessDeniedException("Sign in to read messages");
+        return unread("""
+                SELECT m.customer_id,m.store_id,COUNT(*) FROM customer_message m JOIN customers c ON c.id=m.customer_id
+                WHERE c.user_id=? AND m.sender='STORE' AND m.read_at IS NULL GROUP BY m.customer_id,m.store_id
+                """, user);
+    }
+
+    private List<Unread> unread(String sql, Object... args) {
+        return jdbc.query(sql, (rs, i) -> new Unread(rs.getLong(1), rs.getLong(2), rs.getLong(3)), args);
+    }
+
+    private int markRead(List<Long> customerIds, Long storeId, String sender, Long upTo) {
+        if (upTo == null) throw new IllegalArgumentException("Choose the messages to mark as read");
+        if (customerIds.isEmpty()) return 0;
+        List<Object> args = new ArrayList<>(List.of(LocalDateTime.now(), storeId, sender, upTo));
+        args.addAll(customerIds);
+        return jdbc.update("UPDATE customer_message SET read_at=? WHERE store_id=? AND sender=? AND id<=?"
+                + " AND read_at IS NULL AND customer_id IN (" + placeholders(customerIds.size()) + ")", args.toArray());
+    }
+
+    private static String placeholders(int count) {
+        return String.join(",", Collections.nCopies(count, "?"));
     }
 
     @Transactional
@@ -302,10 +358,10 @@ public class CustomerRelationshipService {
                         rs.getObject(7, LocalDateTime.class)));
             }, id);
             jdbc.query("""
-                    SELECT id,store_id,sender,body,created_at FROM customer_message WHERE customer_id=? ORDER BY id
+                    SELECT id,store_id,sender,body,created_at,read_at FROM customer_message WHERE customer_id=? ORDER BY id
                     """, rs -> {
                 if (allowed.contains(rs.getLong(2))) messages.add(new Message(rs.getLong(1), rs.getLong(2),
-                        rs.getString(3), rs.getString(4), rs.getObject(5, LocalDateTime.class)));
+                        rs.getString(3), rs.getString(4), rs.getObject(5, LocalDateTime.class), rs.getObject(6) != null));
             }, id);
         }
         if (customer.getUserId() != null) {
@@ -386,7 +442,7 @@ public class CustomerRelationshipService {
         jdbc.update("INSERT INTO customer_message(customer_id,store_id,sender,sender_user_id,body,created_at) VALUES(?,?,?,?,?,?)",
                 customerId, storeId, sender, user, text, now);
         Long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
-        return new Message(id, storeId, sender, text, now);
+        return new Message(id, storeId, sender, text, now, false);
     }
 
     private String newCode(Long businessId) {
