@@ -53,9 +53,26 @@ public class PackagePricingService {
                     .itemId(line.getItemId())
                     .name(line.getName())
                     .quantity(line.getQuantity())
+                    .unitPrice(value(line.getSellingPrice()))
                     .build());
         }
         return contents;
+    }
+
+    public List<biz.craftline.server.feature.ordermanagement.domain.model.PackageContent> currentContents(
+            Long storeId, Long packageId) {
+        if (storeId == null || packageId == null) return List.of();
+        return packages.findById(packageId)
+                .filter(pkg -> Objects.equals(storeId, pkg.getStoreId()))
+                .map(this::snapshotContents)
+                .orElse(List.of());
+    }
+
+    public double currentSellingPrice(Long storeId, String itemType, Long itemId) {
+        if (storeId == null || itemId == null) return 0d;
+        StoreOfferedPackageItemEntity item = StoreOfferedPackageItemEntity.builder()
+                .itemType(itemType).itemId(itemId).quantity(1).build();
+        return value(priceItem(storeId, item).getSellingPrice());
     }
 
     public void applyLivePrices(StoreOfferedPackageEntity entity, StoreOfferedPackage domain) {

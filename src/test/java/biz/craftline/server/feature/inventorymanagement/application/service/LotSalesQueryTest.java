@@ -28,6 +28,7 @@ class LotSalesQueryTest {
     @Mock private ProductLotService lotService;
     @Mock private OrderAllocatedLotRepository allocatedLotRepository;
     @Mock private OrderItemRepository orderItemRepository;
+    @Mock private biz.craftline.server.feature.businessstore.application.service.PackagePricingService packagePricingService;
 
     @InjectMocks
     private LotSalesQuery lotSalesQuery;
@@ -115,6 +116,66 @@ class LotSalesQueryTest {
 
         assertEquals(0.0, summary.getTotal());
         assertEquals(0, summary.getLines().size());
+    }
+
+    @Test
+    void countsPickupAndDeliveredSales() {
+        when(allocatedLotRepository.findByProductLotId(1L)).thenReturn(List.of(allocation(10L, 1), allocation(11L, 1)));
+        when(orderItemRepository.findById(10L)).thenReturn(Optional.of(item(20, 1, OrderItemStatus.DELIVERED, OrderStatus.PICKUP_COMPLETED)));
+        when(orderItemRepository.findById(11L)).thenReturn(Optional.of(item(30, 1, OrderItemStatus.DELIVERED, OrderStatus.DELIVERED)));
+
+        assertEquals(50, lotSalesQuery.summarize(1L).getTotal());
+    }
+
+    @Test
+    void splitsPackageRevenueByComponentValue() {
+        when(lotService.getLotById(1L)).thenReturn(ProductLot.builder().id(1L).productId(7L).build());
+        when(allocatedLotRepository.findByProductLotId(1L)).thenReturn(List.of(allocation(10L, 4)));
+        OrderItemEntity combo = item(200, 2, OrderItemStatus.DELIVERED, OrderStatus.COMPLETED);
+        combo.setItemType(4L);
+        combo.setBillDiscountShare(BigDecimal.valueOf(40));
+        combo.setPackageContents("[{\"itemType\":\"PRODUCT\",\"itemId\":7,\"quantity\":2,\"unitPrice\":25},"
+                + "{\"itemType\":\"SERVICE\",\"itemId\":8,\"quantity\":1,\"unitPrice\":150}]");
+        when(orderItemRepository.findById(10L)).thenReturn(Optional.of(combo));
+
+        LotSalesSummaryDTO summary = lotSalesQuery.summarize(1L);
+
+        assertEquals(25, summary.getLines().get(0).getUnitPrice());
+        assertEquals(10, summary.getLines().get(0).getDiscount());
+        assertEquals(90, summary.getTotal());
+    }
+
+    @Test
+    void usesCurrentComponentPricesForOlderPackageSales() {
+        when(lotService.getLotById(1L)).thenReturn(ProductLot.builder().id(1L).productId(7L).build());
+        when(allocatedLotRepository.findByProductLotId(1L)).thenReturn(List.of(allocation(10L, 2)));
+        OrderItemEntity combo = item(210, 1, OrderItemStatus.DELIVERED, OrderStatus.COMPLETED);
+        combo.setItemType(4L);
+        combo.getOrder().setStoreId(1L);
+        combo.setPackageContents("[{\"itemType\":\"PRODUCT\",\"itemId\":7,\"quantity\":2},"
+                + "{\"itemType\":\"SERVICE\",\"itemId\":8,\"quantity\":1}]");
+        when(orderItemRepository.findById(10L)).thenReturn(Optional.of(combo));
+        when(packagePricingService.currentSellingPrice(1L, "PRODUCT", 7L)).thenReturn(30d);
+        when(packagePricingService.currentSellingPrice(1L, "SERVICE", 8L)).thenReturn(150d);
+
+        assertEquals(60, lotSalesQuery.summarize(1L).getTotal());
+    }
+
+    @Test
+    void usesCurrentPackageContentsWhenSaleHasNoSnapshot() {
+        when(lotService.getLotById(1L)).thenReturn(ProductLot.builder().id(1L).productId(7L).build());
+        when(allocatedLotRepository.findByProductLotId(1L)).thenReturn(List.of(allocation(10L, 2)));
+        OrderItemEntity combo = item(210, 1, OrderItemStatus.DELIVERED, OrderStatus.COMPLETED);
+        combo.setItemType(4L);
+        combo.setItemId(3L);
+        combo.getOrder().setStoreId(1L);
+        when(orderItemRepository.findById(10L)).thenReturn(Optional.of(combo));
+        when(packagePricingService.currentContents(1L, 3L)).thenReturn(
+                biz.craftline.server.feature.ordermanagement.application.service.PackageContentsJson.read(
+                        "[{\"itemType\":\"PRODUCT\",\"itemId\":7,\"quantity\":2,\"unitPrice\":30},"
+                                + "{\"itemType\":\"SERVICE\",\"itemId\":8,\"quantity\":1,\"unitPrice\":150}]"));
+
+        assertEquals(60, lotSalesQuery.summarize(1L).getTotal());
     }
 
     private static OrderAllocatedLotEntity allocation(Long itemId, int quantity) {

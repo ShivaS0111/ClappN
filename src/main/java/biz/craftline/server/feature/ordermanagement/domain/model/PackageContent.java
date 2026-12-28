@@ -14,4 +14,6 @@ public class PackageContent {
     private Long itemId;
     private String name;
     private Integer quantity;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private Double unitPrice;
 }
