@@ -63,6 +63,7 @@ public class OrderEntityMapper {
         model.setCouponCode(entity.getCouponCode());
         model.setNotes(entity.getNotes());
         model.setCustomerPickup(entity.isCustomerPickup());
+        model.setCustomerDelivery(entity.isCustomerDelivery());
         model.setSellerGstin(entity.getSellerGstin());
         model.setSellerTaxpayerType(entity.getSellerTaxpayerType());
         model.setSellerStateCode(entity.getSellerStateCode());
@@ -98,6 +99,7 @@ public class OrderEntityMapper {
                 .couponCode(e.getCouponCode())
                 .notes(e.getNotes())
                 .customerPickup(e.isCustomerPickup())
+                .customerDelivery(e.isCustomerDelivery())
                 .sellerGstin(e.getSellerGstin())
                 .sellerTaxpayerType(e.getSellerTaxpayerType())
                 .sellerStateCode(e.getSellerStateCode())

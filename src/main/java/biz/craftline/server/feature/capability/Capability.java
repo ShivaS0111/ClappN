@@ -9,6 +9,7 @@ public enum Capability {
     LOT_MANAGEMENT("Lot management", "/manage-lots"),
     PACKAGES("Package sales and management", "/packages"),
     PICKUP("Customer pickup orders"),
+    DELIVERY("Customer home delivery"),
     SUBSCRIPTIONS("Subscription sales and management", "/subscriptions"),
     MAX_BOOKING_MINUTES("Maximum booking duration in minutes", 0, 1440);
 

@@ -162,9 +162,13 @@ public class OrderServiceImpl implements OrderService {
         void reserve(Long storeId, Long productId, int quantity, Long orderItemId);
     }
 
-    // Staff checkout validates workspace access above. CustomerPickupService constructs its own
-    // single-line request and billing identity from an authenticated customer link.
+    // Staff checkout validates workspace access above. Customer pickup and delivery construct
+    // their own request and billing identity from an authenticated customer.
     Order checkout(Order request, BillingCustomer pickup, Reservation reservation) {
+        return checkout(request, pickup, reservation, false);
+    }
+
+    Order checkout(Order request, BillingCustomer customerOrder, Reservation reservation, boolean delivery) {
         requireActiveStore(request.getStoreId());
         // basic validation
         if (request.getItems() == null || request.getItems().isEmpty()) {
@@ -174,8 +178,8 @@ public class OrderServiceImpl implements OrderService {
         if (tender != null && request.getStoreId() == null) {
             throw new IllegalArgumentException("Cash and gateway orders require a store");
         }
-        BillingCustomer billing = pickup != null ? pickup : BillingCustomer.legacy(request.getCustomerId());
-        if (pickup == null && tender != null && request.getCustomerId() != null) {
+        BillingCustomer billing = customerOrder != null ? customerOrder : BillingCustomer.legacy(request.getCustomerId());
+        if (customerOrder == null && tender != null && request.getCustomerId() != null) {
             if (!securityContextService.hasPermission("customer.read")) {
                 throw new AccessDeniedException("Customer access required");
             }
@@ -193,8 +197,11 @@ public class OrderServiceImpl implements OrderService {
             }
         }
 
+        if (delivery && (customerOrder == null || request.getDeliveryInfo() == null)) {
+            throw new IllegalArgumentException("Home delivery needs an address");
+        }
         if (request.getDeliveryInfo() != null) {
-            if (pickup != null || tender == null) {
+            if ((customerOrder != null && !delivery) || tender == null) {
                 throw new IllegalArgumentException("Home delivery needs a staff checkout order");
             }
             request.setDeliveryInfo(DeliveryWorkflow.prepare(request.getDeliveryInfo(), billing,
@@ -258,7 +265,7 @@ public class OrderServiceImpl implements OrderService {
         PromotionOrderContext promoCtx = PromotionOrderContext.builder()
                 .storeId(request.getStoreId())
                 .userId(userId)
-                .customerId(pickup != null || (tender != null && request.getCustomerId() != null
+                .customerId(customerOrder != null || (tender != null && request.getCustomerId() != null
                         && securityContextService.isStaff()) ? request.getCustomerId() : null)
                 .couponCode(request.getCouponCode())
                 .lines(promoLines)
@@ -337,7 +344,8 @@ public class OrderServiceImpl implements OrderService {
 
         // persist order entity (without items first to avoid cascade issues)
         var entity = OrderEntityMapper.toEntity(request);
-        entity.setCustomerPickup(pickup != null);
+        entity.setCustomerPickup(customerOrder != null && !delivery);
+        entity.setCustomerDelivery(customerOrder != null && delivery);
         entity.setCurrencyCode(currencyFor(request.getStoreId()));
         gstComplianceService.applySettlement(entity, settlement);
         entity.setBillingCustomer(billing);
@@ -415,7 +423,7 @@ public class OrderServiceImpl implements OrderService {
             }
         }
 
-        saved.setStatus(LifecycleStatuses.placedReserved(saved.isCustomerPickup()));
+        saved.setStatus(LifecycleStatuses.placedReserved(saved.isCustomerPickup(), saved.isCustomerDelivery()));
         repository.save(saved);
 
         BigDecimal redeemable = hasManual ? nz(promoResult.getTotalDiscount()) : resolved.totalDiscount;
@@ -514,7 +522,7 @@ public class OrderServiceImpl implements OrderService {
         if (actor == null) throw new AccessDeniedException("Refund requires a signed-in staff member");
         var payment = order.getPaymentInfo();
         var total = order.getTotalAmount();
-        if (order.isCustomerPickup() || !LifecycleStatuses.acceptsCash(order.getStatus(), false)
+        if (order.isCustomerPickup() || order.isCustomerDelivery() || !LifecycleStatuses.acceptsCash(order.getStatus(), false)
                 || order.getCashRefundedAt() != null || total == null || total.signum() <= 0
                 || payment == null || !payment.isCash() || !payment.isPaidInFull(total)
                 || payment.getCashReceivedMinor() == null) {
@@ -694,7 +702,8 @@ public class OrderServiceImpl implements OrderService {
         }
         releaseAllocations(id, true);
         DeliveryWorkflow.delivered(entity);
-        entity.setStatus(LifecycleStatuses.completedSale(entity.isCustomerPickup(), entity.getDeliveryInfo() != null));
+        entity.setStatus(LifecycleStatuses.completedSale(entity.isCustomerPickup(),
+                entity.isCustomerDelivery() || entity.getDeliveryInfo() != null));
         repository.save(entity);
     }
 

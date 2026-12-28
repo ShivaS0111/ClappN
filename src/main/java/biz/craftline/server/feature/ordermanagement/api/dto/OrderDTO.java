@@ -56,6 +56,7 @@ public class OrderDTO {
     private Boolean acceptLowerClientDiscount;
     private String notes;
     private boolean customerPickup;
+    private boolean customerDelivery;
 
     /** List of order items */
     private List<OrderItemDTO> items;

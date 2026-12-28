@@ -27,6 +27,13 @@ class CustomerCatalogTest {
     }
 
     @Test
+    void onlineVisitStaysVisibleWhenHomeVisitsAreOff() {
+        assertEquals("ONLINE", CustomerCatalog.catalogVisit("ONLINE", false));
+        assertEquals("STORE", CustomerCatalog.catalogVisit("BOTH", false));
+        assertEquals("BOTH", CustomerCatalog.catalogVisit("BOTH", true));
+    }
+
+    @Test
     void bookingDayMatchesTheLocalSchedulingCalendar() {
         var day = LocalDate.of(2026, 12, 30);
         var dto = new biz.craftline.server.feature.ordermanagement.api.dto.BookingDetailsDTO();

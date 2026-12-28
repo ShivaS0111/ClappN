@@ -56,6 +56,8 @@ public class OrderEntity {
 
     @Column(name = "customer_pickup", nullable = false, updatable = false)
     private boolean customerPickup;
+    @Column(name = "customer_delivery", nullable = false, updatable = false)
+    private boolean customerDelivery;
     private LocalDateTime cashRefundedAt;
     private Long cashRefundedBy;
     private Long cashRefundedMinor;

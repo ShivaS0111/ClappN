@@ -101,5 +101,8 @@ class CapabilityEngineTest {
         engine.checkBooking(11L,"STORE",60);
         assertThrows(IllegalArgumentException.class, () -> engine.checkBooking(10L,"STORE",61));
         engine.checkBooking(20L,"STORE",90);
+        api.save(STORE,10L,HOME_VISITS,off);
+        engine.checkBooking(10L,"ONLINE",30);
+        assertThrows(AccessDeniedException.class, () -> engine.checkBooking(10L,"HOME",30));
     }
 }

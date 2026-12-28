@@ -19,6 +19,7 @@ public class BookingDetailsEntityMapper {
         entity.setAppointmentTime(model.getAppointmentTime());
         entity.setLocationType(model.getLocationType());
         entity.setAddress(model.getAddress());
+        entity.setMeetingLink(model.getMeetingLink());
         entity.setStaffId(model.getStaffId());
         entity.setBookingStatus(model.getBookingStatus());
         entity.setNotes(model.getNotes());
@@ -41,6 +42,7 @@ public class BookingDetailsEntityMapper {
                 .appointmentTime(entity.getAppointmentTime())
                 .locationType(entity.getLocationType())
                 .address(entity.getAddress())
+                .meetingLink(entity.getMeetingLink())
                 .staffId(entity.getStaffId())
                 .bookingStatus(biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.booking(entity.getBookingStatus()))
                 .notes(entity.getNotes())

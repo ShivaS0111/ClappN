@@ -46,7 +46,8 @@ public class CustomerCatalog {
     public record Offer(Key key, String name, String description, String store, String address,
                         String currency, Double price, String location, Integer minutes,
                         boolean available, boolean saved, Long catalogId, String catalogName,
-                        String seller, String thumbnailUrl, List<String> categories, List<String> brands) {}
+                        String seller, String thumbnailUrl, List<String> categories, List<String> brands,
+                        boolean pickup, boolean delivery, boolean linked) {}
 
     static List<String> categories(List<CategoryEntity> rows) {
         // Older catalogs predate the status field. Only explicitly inactive rows are hidden.
@@ -66,18 +67,18 @@ public class CustomerCatalog {
     }
     public record Line(String name, int quantity, double unitPrice) {}
     public record Purchase(Long id, String store, LocalDateTime date, String status, String payment,
-                           BigDecimal total, String currency, boolean pickup, List<Line> lines, Long storeId) {}
+                           BigDecimal total, String currency, boolean pickup, boolean delivery, List<Line> lines, Long storeId) {}
     public record Seller(Long storeId, String store, String business, String address,
-                         long ratingCount, Double averageRating, Integer myRating) {}
+                         long ratingCount, Double averageRating, Integer myRating, boolean linked) {}
     public record Shop(List<Offer> offers, List<Purchase> purchases, List<Seller> sellers) {}
     public record Rating(Integer stars) {}
 
-    private Seller seller(StoreEntity store, Long user) {
+    private Seller seller(StoreEntity store, Long user, boolean linked) {
         return jdbc.queryForObject("""
                 SELECT COUNT(*), AVG(stars), MAX(CASE WHEN user_id=? THEN stars END)
                 FROM customer_seller_rating WHERE store_id=?
                 """, (rs, n) -> new Seller(store.getId(), store.getStoreName(), store.getBusiness().getBusinessName(),
-                store.getAddress(), rs.getLong(1), rs.getObject(2, Double.class), rs.getObject(3, Integer.class)),
+                store.getAddress(), rs.getLong(1), rs.getObject(2, Double.class), rs.getObject(3, Integer.class), linked),
                 user, store.getId());
     }
 
@@ -85,7 +86,7 @@ public class CustomerCatalog {
     public Seller rate(Long storeId, Rating rating) {
         if (rating.stars() == null || rating.stars() < 1 || rating.stars() > 5)
             throw new IllegalArgumentException("Choose one to five stars");
-        var store = requireLink(storeId).store();
+        var store = requireRatingStore(storeId);
         Long user = auth.getCurrentUserId();
         Integer count = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM orders o JOIN customers c ON c.id=o.customer_id
@@ -96,7 +97,7 @@ public class CustomerCatalog {
                 INSERT INTO customer_seller_rating(store_id,user_id,stars) VALUES(?,?,?)
                 ON DUPLICATE KEY UPDATE stars=?
                 """, storeId, user, rating.stars(), rating.stars());
-        return seller(store, user);
+        return seller(store, user, true);
     }
     public record Link(CustomerEntity customer, StoreEntity store) {}
 
@@ -120,6 +121,52 @@ public class CustomerCatalog {
                 .map(c -> new Link(c, store)).findFirst().orElseThrow(() -> new AccessDeniedException("Store unavailable"));
     }
 
+    public Link requireDeliveryCustomer(Long storeId, String address) {
+        if (address == null || address.isBlank()) throw new IllegalArgumentException("Home delivery needs an address");
+        if (storeId == null) throw new IllegalArgumentException("Choose a store");
+        StoreEntity store = stores.findById(storeId).orElseThrow(() -> new AccessDeniedException("Store unavailable"));
+        if (!activeStore(store)) throw new AccessDeniedException("Store unavailable");
+        Long user = auth.getCurrentUserId();
+        List<CustomerEntity> mine = customers.findByUserId(user);
+        String phone = mine.stream().map(CustomerEntity::getPhone).filter(value -> value != null && !value.isBlank())
+                .findFirst().orElseThrow(() -> new IllegalArgumentException("Home delivery needs a customer phone number"));
+        CustomerEntity linked = mine.stream().filter(c -> active(c, store)).findFirst().orElse(null);
+        if (linked != null) {
+            if (linked.getPhone() == null || linked.getPhone().isBlank()) {
+                linked.setPhone(phone);
+                customers.save(linked);
+            }
+            return new Link(linked, store);
+        }
+        CustomerEntity source = mine.stream().filter(c -> c.getStatus() == 1 || c.getStatus() == 2).findFirst()
+                .orElseThrow(() -> new AccessDeniedException("Store unavailable"));
+        CustomerEntity created = CustomerEntity.builder()
+                .storeId(store.getId())
+                .businessId(store.getBusiness().getId())
+                .userId(user)
+                .firstName(source.getFirstName())
+                .lastName(source.getLastName())
+                .phone(phone)
+                .address(address.strip())
+                .status(1)
+                .loyaltyPoints(0)
+                .totalSpent(java.math.BigDecimal.ZERO)
+                .build();
+        return new Link(customers.save(created), store);
+    }
+
+    private StoreEntity requireRatingStore(Long storeId) {
+        try {
+            return requireLink(storeId).store();
+        } catch (AccessDeniedException ex) {
+            throw new AccessDeniedException("Complete a purchase before rating this seller");
+        }
+    }
+
+    private boolean activeStore(StoreEntity store) {
+        return store.getStatus() == 1 && store.getBusiness() != null && store.getBusiness().getStatus() == 1;
+    }
+
     @Transactional(readOnly = true)
     public Shop shop() {
         Long user = auth.getCurrentUserId();
@@ -133,11 +180,12 @@ public class CustomerCatalog {
                 var store = order.getStoreId() == null ? null : stores.findById(order.getStoreId()).orElse(null);
                 var payment = order.getPaymentInfo();
                 boolean pickup = order.isCustomerPickup() || "Customer pickup".equals(order.getNotes());
+                boolean delivery = order.isCustomerDelivery() || "Customer delivery".equals(order.getNotes());
                 history.add(new Purchase(order.getId(), store == null ? "Store" : store.getStoreName(),
                         order.getOrderDate(),
                         biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.order(order.getStatus(), pickup),
                         payment == null ? null : biz.craftline.server.feature.paymentmanagement.application.PaymentStatuses.canonical(payment.getStatus()),
-                        order.getTotalAmount(), order.getCurrencyCode(), pickup,
+                        order.getTotalAmount(), order.getCurrencyCode(), pickup, delivery,
                         order.getItems().stream().map(i -> new Line(i.getItemName(), i.getQuantity(), i.getPrice())).toList(), order.getStoreId()));
             }
             List<StoreEntity> candidates = customer.getStoreId() != null
@@ -146,22 +194,32 @@ public class CustomerCatalog {
             for (var store : candidates) if (active(customer, store)) linked.put(store.getId(), store);
         }
         history.sort(Comparator.comparing(Purchase::id).reversed());
+        Map<Long, StoreEntity> visible = new LinkedHashMap<>(linked);
+        for (var store : stores.findAll()) {
+            if (activeStore(store) && capabilities.store(store.getId()).enabled(Capability.DELIVERY))
+                visible.putIfAbsent(store.getId(), store);
+        }
         List<Offer> offers = new ArrayList<>();
-        for (var store : linked.values()) {
+        for (var store : visible.values()) {
             var policy = capabilities.store(store.getId());
-            if (policy.enabled(Capability.PICKUP)) for (var p : products.findProductsByStoreId(store.getId()).orElse(List.of())) {
+            boolean linkedStore = linked.containsKey(store.getId());
+            boolean pickup = linkedStore && policy.enabled(Capability.PICKUP);
+            boolean delivery = policy.enabled(Capability.DELIVERY);
+            if (pickup || delivery) for (var p : products.findProductsByStoreId(store.getId()).orElse(List.of())) {
                 Key key = new Key(store.getId(), "PRODUCT", p.getId());
-                product(store, p, saved.contains(key)).ifPresent(offers::add);
+                product(store, p, saved.contains(key), pickup, delivery, linkedStore).ifPresent(offers::add);
             }
-            for (var s : services.findByStoreId(store.getId()).orElse(List.of())) {
+            if (linkedStore) for (var s : services.findByStoreId(store.getId()).orElse(List.of())) {
                 Key key = new Key(store.getId(), "SERVICE", s.getId());
                 service(store, s, saved.contains(key), policy).ifPresent(offers::add);
             }
         }
-        return new Shop(offers, history, linked.values().stream().map(store -> seller(store, user)).toList());
+        return new Shop(offers, history, visible.values().stream()
+                .map(store -> seller(store, user, linked.containsKey(store.getId()))).toList());
     }
 
-    private Optional<Offer> product(StoreEntity store, StoreOfferedProductEntity p, boolean saved) {
+    private Optional<Offer> product(StoreEntity store, StoreOfferedProductEntity p, boolean saved,
+                                    boolean pickup, boolean delivery, boolean linked) {
         Long business = store.getBusiness().getId();
         if (p.getStatus() != 1 || !store.getId().equals(p.getStoreId()) || !business.equals(p.getBusinessId())
                 || p.getBusinessProductId() == null) return Optional.empty();
@@ -175,7 +233,7 @@ public class CustomerCatalog {
                             StoreCurrency.code(store.getCountryCode()), price, "STORE", null,
                             price != null && price > 0 && stock, saved, m.getId(), m.getName(),
                             store.getBusiness().getBusinessName(), title(p.getThumbnailUrl(), m.getThumbnailUrl()),
-                            categories(m.getCategories()), brands(m.getBrands(), m.getBrand()));
+                            categories(m.getCategories()), brands(m.getBrands(), m.getBrand()), pickup, delivery, linked);
                 });
     }
 
@@ -184,6 +242,7 @@ public class CustomerCatalog {
         if (!policy.enabled(Capability.BOOKINGS)) return Optional.empty();
         boolean home = policy.enabled(Capability.HOME_VISITS);
         if (!home && "HOME".equals(s.getVisitLocation())) return Optional.empty();
+        String visit = catalogVisit(s.getVisitLocation(), home);
         Long business = store.getBusiness().getId();
         if (s.getStatus() != 1 || !store.getId().equals(s.getStoreId()) || !business.equals(s.getBusinessId())
                 || s.getBusinessServiceId() == null) return Optional.empty();
@@ -196,11 +255,18 @@ public class CustomerCatalog {
                     return new Offer(new Key(store.getId(), "SERVICE", s.getId()),
                             title(s.getAliasName(), m.getServiceName()), title(s.getDescription(), m.getDescription()), store.getStoreName(),
                             store.getAddress(), StoreCurrency.code(store.getCountryCode()), price,
-                            !home || s.getVisitLocation() == null ? "STORE" : s.getVisitLocation(), minutes,
+                            visit, minutes,
                             minutes > 0 && policy.allowsDuration(minutes) && price != null && price > 0, saved, m.getId(), m.getServiceName(),
                             store.getBusiness().getBusinessName(), title(s.getThumbnailUrl(), m.getThumbnailUrl()),
-                            categories(m.getCategories()), brands(m.getBrands(), null));
+                            categories(m.getCategories()), brands(m.getBrands(), null),
+                            false, false, true);
                 });
+    }
+
+    static String catalogVisit(String visitLocation, boolean homeVisits) {
+        String location = visitLocation == null || visitLocation.isBlank() ? "STORE" : visitLocation;
+        if (!homeVisits && "BOTH".equals(location)) return "STORE";
+        return location;
     }
 
     private String title(String alias, String fallback) {
@@ -209,9 +275,11 @@ public class CustomerCatalog {
 
     public Offer requireOffer(StoreEntity store, String kind, Long id) {
         if (id == null) throw new IllegalArgumentException("Select an item");
+        var policy = capabilities.store(store.getId());
         Optional<Offer> offer = "PRODUCT".equals(kind)
-                ? products.findById(id).flatMap(p -> product(store, p, false))
-                : "SERVICE".equals(kind) ? services.findById(id).flatMap(s -> service(store, s, false, capabilities.store(store.getId()))) : Optional.empty();
+                ? products.findById(id).flatMap(p -> product(store, p, false, policy.enabled(Capability.PICKUP),
+                        policy.enabled(Capability.DELIVERY), true))
+                : "SERVICE".equals(kind) ? services.findById(id).flatMap(s -> service(store, s, false, policy)) : Optional.empty();
         return offer.orElseThrow(() -> new IllegalArgumentException("Item unavailable at this store"));
     }
 

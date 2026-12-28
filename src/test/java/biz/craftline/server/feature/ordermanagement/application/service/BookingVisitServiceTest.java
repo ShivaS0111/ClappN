@@ -28,6 +28,7 @@ class BookingVisitServiceTest {
     @Mock CustomerService customerService;
     @Mock BookingDetailsRepository bookingDetailsRepository;
     @Mock biz.craftline.server.feature.capability.CapabilityEngine capabilities;
+    @Mock biz.craftline.server.feature.sharedops.StaffAvailabilityService staffAvailability;
     @InjectMocks BookingVisitService service;
 
     @Test
@@ -122,5 +123,39 @@ class BookingVisitServiceTest {
 
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> service.validate(booking));
         assertEquals("Home visits need a customer phone number", error.getMessage());
+    }
+
+    @Test
+    void acceptsOnlineBookingWithoutAddress() {
+        StoreOfferedServiceEntity offering = new StoreOfferedServiceEntity();
+        offering.setId(6L);
+        offering.setVisitLocation("ONLINE");
+        when(servicesOfferedByStoreRepository.findById(6L)).thenReturn(Optional.of(offering));
+
+        BookingDetails booking = new BookingDetails();
+        booking.setServiceId(6L);
+        booking.setLocationType("ONLINE");
+        booking.setMeetingLink("  Join with the store link  ");
+
+        service.validate(booking);
+
+        assertEquals("ONLINE", booking.getLocationType());
+        assertEquals("Join with the store link", booking.getMeetingLink());
+        assertEquals(null, booking.getAddress());
+    }
+
+    @Test
+    void rejectsOnlineBookingWhenServiceIsStoreOnly() {
+        StoreOfferedServiceEntity offering = new StoreOfferedServiceEntity();
+        offering.setId(6L);
+        offering.setVisitLocation("STORE");
+        when(servicesOfferedByStoreRepository.findById(6L)).thenReturn(Optional.of(offering));
+
+        BookingDetails booking = new BookingDetails();
+        booking.setServiceId(6L);
+        booking.setLocationType("ONLINE");
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> service.validate(booking));
+        assertEquals("This service is not offered online", error.getMessage());
     }
 }

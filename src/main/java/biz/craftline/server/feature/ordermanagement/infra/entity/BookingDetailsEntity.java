@@ -41,10 +41,13 @@ public class BookingDetailsEntity {
     private String appointmentTime;
 
     @Column
-    private String locationType; // STORE, HOME
+    private String locationType; // STORE, HOME, ONLINE
 
     @Column
     private String address;
+
+    @Column(name = "meeting_link", length = 500)
+    private String meetingLink;
 
     @Column
     private Long staffId;
