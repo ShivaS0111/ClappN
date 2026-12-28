@@ -80,16 +80,16 @@ class PaymentServiceImplTest {
     }
 
     @Test
-    void confirm_pending_marksCompletedAndSyncsOrder() {
+    void confirm_pending_requiresProviderVerification() {
         PaymentTransaction tx = PaymentTransaction.builder()
                 .id(1L).providerPaymentId("pi_1").status("PENDING")
                 .orderId("10").gateway("STRIPE").amount(1000L).build();
         when(txRepo.findByProviderPaymentId("pi_1")).thenReturn(Optional.of(tx));
-        when(txRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        PaymentTransaction result = paymentService.confirm("pi_1");
-        assertEquals("COMPLETED", result.getStatus());
-        verify(orderSyncService).syncFromTransaction(any(), eq("PAYMENT_COMPLETED"));
+        assertThrows(IllegalStateException.class, () -> paymentService.confirm("pi_1"));
+        assertEquals("PENDING", tx.getStatus());
+        verify(txRepo, never()).save(any());
+        verify(orderSyncService, never()).syncFromTransaction(any(), any());
     }
 
     @Test
@@ -149,16 +149,28 @@ class PaymentServiceImplTest {
     }
 
     @Test
-    void confirm_invalidOrderId_stillCompletes() {
+    void settleStripeSession_refunded_staysRefunded() {
         PaymentTransaction tx = PaymentTransaction.builder()
-                .id(1L).providerPaymentId("pi_1").status("PENDING")
-                .orderId("bad").gateway("STRIPE").amount(1000L).build();
-        when(txRepo.findByProviderPaymentId("pi_1")).thenReturn(Optional.of(tx));
-        when(txRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+                .id(1L).providerOrderId("cs_1").status("REFUNDED")
+                .orderId("10").gateway("STRIPE").amount(1000L).build();
+        when(txRepo.findByProviderOrderId("cs_1")).thenReturn(Optional.of(tx));
 
-        PaymentTransaction result = paymentService.confirm("pi_1");
-        assertEquals("COMPLETED", result.getStatus());
-        verify(orderSyncService).syncFromTransaction(any(), eq("PAYMENT_COMPLETED"));
+        assertThrows(IllegalStateException.class, () -> paymentService.settleStripeSession(10L, "cs_1"));
+        assertEquals("REFUNDED", tx.getStatus());
+        verify(txRepo, never()).save(any());
+    }
+
+    @Test
+    void settleRazorpay_refunded_staysRefunded() {
+        when(razorpayPaymentProvider.matchesCheckoutSignature("order_1", "pay_1", "sig")).thenReturn(true);
+        PaymentTransaction tx = PaymentTransaction.builder()
+                .id(1L).providerOrderId("order_1").status("PARTIALLY_REFUNDED")
+                .orderId("10").gateway("RAZORPAY").amount(1000L).build();
+        when(txRepo.findByProviderOrderId("order_1")).thenReturn(Optional.of(tx));
+
+        assertThrows(IllegalStateException.class, () -> paymentService.settleRazorpay(10L, "order_1", "pay_1", "sig"));
+        assertEquals("PARTIALLY_REFUNDED", tx.getStatus());
+        verify(txRepo, never()).save(any());
     }
 
     @Test

@@ -62,20 +62,16 @@ public class PaymentServiceImpl implements PaymentService {
     public PaymentTransaction confirm(String providerPaymentId) {
         PaymentTransaction tx = findTx(providerPaymentId);
 
-        if ("REFUNDED".equalsIgnoreCase(tx.getStatus()) || "FAILED".equalsIgnoreCase(tx.getStatus())) {
-            throw new IllegalStateException("Cannot confirm payment in status: " + tx.getStatus());
-        }
         if ("COMPLETED".equalsIgnoreCase(tx.getStatus()) || "SUCCESS".equalsIgnoreCase(tx.getStatus())) {
             return tx;
         }
+        throw new IllegalStateException("Gateway payments are confirmed only after provider verification");
+    }
 
-        tx.setStatus("COMPLETED");
-        tx.setUpdatedAt(LocalDateTime.now());
-        tx.setCompletedAt(LocalDateTime.now());
-        PaymentTransaction saved = txRepo.save(tx);
-        orderSyncService.syncFromTransaction(saved, PaymentStatuses.COMPLETED);
-        log.info("Payment confirmed locally: providerPaymentId={}", providerPaymentId);
-        return saved;
+    private static void requireSettleable(PaymentTransaction tx) {
+        if ("REFUNDED".equalsIgnoreCase(tx.getStatus()) || "PARTIALLY_REFUNDED".equalsIgnoreCase(tx.getStatus())) {
+            throw new IllegalStateException("Cannot confirm payment in status: " + tx.getStatus());
+        }
     }
 
     @Override
@@ -92,6 +88,7 @@ public class PaymentServiceImpl implements PaymentService {
         if ("COMPLETED".equalsIgnoreCase(tx.getStatus()) || "SUCCESS".equalsIgnoreCase(tx.getStatus())) {
             return tx;
         }
+        requireSettleable(tx);
         RazorpayPaymentProvider.CapturedPayment captured;
         try {
             captured = razorpayPaymentProvider.fetchPayment(paymentId);
@@ -125,6 +122,7 @@ public class PaymentServiceImpl implements PaymentService {
         if ("COMPLETED".equalsIgnoreCase(tx.getStatus()) || "SUCCESS".equalsIgnoreCase(tx.getStatus())) {
             return tx;
         }
+        requireSettleable(tx);
         Session session;
         try {
             session = stripePaymentProvider.retrieveSession(sessionId);
