@@ -9,6 +9,7 @@ public class CustomerBookingRequest {
     private Long storeId;
     private Long subscriptionSeatId;
     private List<Long> serviceIds;
+    private List<Long> addOnIds;
     private String appointmentDate;
     private String appointmentTime;
     private String locationType;

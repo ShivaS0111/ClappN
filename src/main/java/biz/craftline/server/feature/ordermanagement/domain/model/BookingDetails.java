@@ -27,6 +27,7 @@ public class BookingDetails {
     /** Service ID being booked */
     private Long serviceId;
     private List<Long> serviceIds;
+    private List<Long> addOnIds;
     /** Order item ID this booking belongs to */
     private Long orderItemId;
     private Long subscriptionId;

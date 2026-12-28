@@ -23,6 +23,7 @@ public class BookingDetailsDTO {
     private Long customerId;
     private Long serviceId;
     private List<Long> serviceIds;
+    private List<Long> addOnIds;
     private Long orderItemId;
     private Long subscriptionId;
     private Long subscriptionSeatId;

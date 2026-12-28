@@ -170,6 +170,8 @@ public class CustomerAppService {
         if (request == null || request.getSubscriptionSeatId() == null) {
             throw new IllegalArgumentException("subscriptionSeatId is required");
         }
+        if (request.getAddOnIds() != null && !request.getAddOnIds().isEmpty())
+            throw new IllegalArgumentException("Add-ons require a paid service booking");
         CustomerSubscriptionSeatEntity seat = requireOwnSeat(request.getSubscriptionSeatId());
         CustomerSubscriptionEntity sold = seat.getSubscription();
         StoreEntity store = requireStore(sold.getStoreId());
@@ -198,6 +200,11 @@ public class CustomerAppService {
         return named(created);
     }
 
+    public List<biz.craftline.server.feature.sharedops.StaffAvailabilityService.AddOn> addOns(Long storeId, Long serviceId) {
+        requireBookableStore(storeId, serviceId);
+        return staffAvailability.addOns(storeId, serviceId);
+    }
+
     private BookingDetailsDTO bookService(CustomerBookingRequest request) {
         if (request.getServiceIds() == null || request.getServiceIds().size() != 1)
             throw new IllegalArgumentException("Choose one service");
@@ -209,25 +216,33 @@ public class CustomerAppService {
         if (!offer.available()) throw new IllegalArgumentException("Service unavailable");
         LocalDate day = parseDate(request.getAppointmentDate());
         LocalTime time = parseTime(request.getAppointmentTime());
+        var services = new ArrayList<>(request.getServiceIds());
+        java.util.Map<Long,java.math.BigDecimal> extras = java.util.Map.of();
+        if (request.getAddOnIds() != null && !request.getAddOnIds().isEmpty()) {
+            extras = staffAvailability.addOnPrices(storeId, services, request.getAddOnIds());
+            services.addAll(extras.keySet());
+        }
         int duration = offer.minutes();
         checkTime(storeId, day, time, duration);
-        if (!slotAvailable(storeId, day, time, duration, null, request.getServiceIds()))
+        if (!slotAvailable(storeId, day, time, duration, null, services))
             throw new IllegalArgumentException("Choose another time");
         BookingDetails booking = new BookingDetails();
         booking.setStoreId(storeId);
         booking.setCustomerId(link.customer().getId());
         booking.setServiceId(offer.key().id());
-        booking.setServiceIds(List.of(offer.key().id()));
+        booking.setServiceIds(services);
         booking.setAppointmentDate(toDate(day));
         booking.setAppointmentTime(time.toString());
         booking.setLocationType(request.getLocationType());
         booking.setAddress("HOME".equalsIgnoreCase(request.getLocationType()) ? request.getAddress() : null);
         booking.setDurationMinutes(duration);
         booking.setBookingStatus("BOOKING_PLACED");
-        booking.setStaffId(resolveStaff(link.store(), request.getStaffId(), day, time, duration, null, request.getServiceIds()));
+        booking.setStaffId(resolveStaff(link.store(), request.getStaffId(), day, time, duration, null, services));
         bookingVisitService.validate(booking, customerMapper.toDomain(link.customer()));
         var saved = bookingDetailsRepository.save(BookingDetailsEntityMapper.toEntity(booking));
-        saveServices(saved.getId(), booking.getServiceIds(), staffAvailability.pricesForStaff(storeId, saved.getStaffId()));
+        var bookedPrices = new java.util.HashMap<>(staffAvailability.pricesForStaff(storeId, saved.getStaffId()));
+        bookedPrices.putAll(extras);
+        saveServices(saved.getId(), booking.getServiceIds(), bookedPrices);
         notices.notifyBooking(saved.getId(), "BOOKING_PLACED");
         scheduling.releaseOwnHold(storeId);
         return named(withServices(BookingDetailsEntityMapper.toModel(saved)));

@@ -102,12 +102,23 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
         }
         bookingDetails.setInvoiceId(null);
         subscriptionBookingService.validateNewBooking(bookingDetails);
+        Map<Long, java.math.BigDecimal> extras = Map.of();
+        if (bookingDetails.getAddOnIds() != null && !bookingDetails.getAddOnIds().isEmpty()) {
+            if (bookingDetails.getSubscriptionId() != null || bookingDetails.getSubscriptionSeatId() != null)
+                throw new IllegalArgumentException("Add-ons require a paid service booking");
+            extras = staffAvailability.addOnPrices(bookingDetails.getStoreId(), bookingDetails.getServiceIds(), bookingDetails.getAddOnIds());
+            var ids = new java.util.ArrayList<>(bookingDetails.getServiceIds());
+            ids.addAll(extras.keySet());
+            bookingDetails.setServiceIds(ids);
+        }
         bookingVisitService.validate(bookingDetails);
         BookingDetailsEntity entity = BookingDetailsEntityMapper.toEntity(bookingDetails);
         BookingDetailsEntity saved = repository.save(entity);
         Map<Long, java.math.BigDecimal> staffPrices = saved.getSubscriptionId() == null
                 ? staffAvailability.pricesForStaff(saved.getStoreId(), saved.getStaffId()) : Map.of();
-        saveServices(saved.getId(), bookingDetails.getServiceIds(), staffPrices);
+        var bookedPrices = new java.util.HashMap<>(staffPrices);
+        bookedPrices.putAll(extras);
+        saveServices(saved.getId(), bookingDetails.getServiceIds(), bookedPrices);
         if (Boolean.TRUE.equals(bookingDetails.getPayAtBooking())) {
             bookingCompletionInvoiceService.collectAtBooking(saved);
             saved = repository.save(saved);

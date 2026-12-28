@@ -3,6 +3,7 @@ package biz.craftline.server.feature.sharedops;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.capability.CapabilityEngine;
 import static biz.craftline.server.feature.capability.Capability.PROFESSIONAL_PRICING;
+import static biz.craftline.server.feature.capability.Capability.SERVICE_ADD_ONS;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -294,6 +295,61 @@ public class StaffAvailabilityService {
                 WHERE m.id=:member AND s.store_id=:store AND m.status='ACTIVE'
                 """, Map.of("member", membershipId, "store", storeId), Integer.class);
         if (count == null || count == 0) throw new IllegalArgumentException("Choose an active employee assigned to this store");
+    }
+
+    public record AddOn(long parentId, long extraId, String name, BigDecimal price) {}
+
+    public List<AddOn> addOns(Long storeId, Long parentId) {
+        if (!capabilities.store(storeId).enabled(SERVICE_ADD_ONS)) return List.of();
+        return db.query("""
+                SELECT a.parent_id, a.extra_id, COALESCE(NULLIF(e.alias_name,''), CONCAT('Service ', e.id)), a.price
+                FROM service_add_on a
+                JOIN store_offered_service p ON p.id=a.parent_id AND p.store_id=a.store_id AND p.status=1
+                JOIN store_offered_service e ON e.id=a.extra_id AND e.store_id=a.store_id AND e.status=1
+                WHERE a.store_id=:store AND (:parent IS NULL OR a.parent_id=:parent)
+                ORDER BY a.parent_id, e.alias_name
+                """, new MapSqlParameterSource("store", storeId).addValue("parent", parentId),
+                (r,i) -> new AddOn(r.getLong(1), r.getLong(2), r.getString(3), r.getBigDecimal(4)));
+    }
+
+    public List<AddOn> storeAddOns(Long storeId) {
+        security.validateStoreAccess(storeId);
+        return addOns(storeId, null);
+    }
+
+    @Transactional
+    public List<AddOn> saveAddOn(Long storeId, long parent, long extra, BigDecimal price, boolean remove) {
+        security.validateStoreAccess(storeId);
+        capabilities.require(storeId, SERVICE_ADD_ONS);
+        if (parent == extra) throw new IllegalArgumentException("Choose two different services");
+        requireService(storeId, parent);
+        requireService(storeId, extra);
+        var args = new MapSqlParameterSource("store", storeId).addValue("parent", parent).addValue("extra", extra);
+        if (remove) {
+            db.update("DELETE FROM service_add_on WHERE store_id=:store AND parent_id=:parent AND extra_id=:extra", args);
+        } else {
+            if (price == null || price.signum() <= 0 || price.scale() > 2 || price.precision()-price.scale() > 10)
+                throw new IllegalArgumentException("Enter a positive price with at most two decimal places");
+            if (db.queryForObject("SELECT COUNT(*) FROM store_offered_service WHERE store_id=:store AND status=1 AND id IN (:parent,:extra)", args, Integer.class) != 2)
+                throw new IllegalArgumentException("Choose active services");
+            db.update("""
+                    INSERT INTO service_add_on(store_id,parent_id,extra_id,price) VALUES (:store,:parent,:extra,:price)
+                    ON DUPLICATE KEY UPDATE price=:price
+                    """, args.addValue("price", price));
+        }
+        return addOns(storeId, null);
+    }
+
+    public Map<Long,BigDecimal> addOnPrices(Long store, List<Long> base, List<Long> extras) {
+        capabilities.require(store, SERVICE_ADD_ONS);
+        if (base == null || base.size() != 1 || base.get(0) == null)
+            throw new IllegalArgumentException("Choose one base service for add-ons");
+        var prices = new java.util.LinkedHashMap<Long,BigDecimal>();
+        for (var row : addOns(store, base.get(0))) {
+            if (extras.contains(row.extraId())) prices.put(row.extraId(), row.price());
+        }
+        if (prices.size() != extras.size()) throw new IllegalArgumentException("Invalid or duplicate service add-on");
+        return prices;
     }
 
     private void requireService(Long storeId, Long serviceId) {

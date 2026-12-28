@@ -90,6 +90,30 @@ class CapabilityEngineTest {
         }
     }
 
+    @Test void addOnsArePairedScopedAndRetainedWhileDisabled() {
+        jdbc.execute("CREATE TABLE store_offered_service(id BIGINT, store_id BIGINT, alias_name VARCHAR(64), status INT)");
+        jdbc.execute("INSERT INTO store_offered_service VALUES(3,10,'Cut',1),(4,10,'Wash',1),(5,11,'Style',1)");
+        jdbc.execute("CREATE TABLE service_add_on(store_id BIGINT,parent_id BIGINT,extra_id BIGINT,price DECIMAL(12,2))");
+        jdbc.execute("INSERT INTO service_add_on VALUES(10,3,4,75)");
+        var staff = new biz.craftline.server.feature.sharedops.StaffAvailabilityService(
+                new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc),
+                mock(SecurityContextService.class), engine);
+        var base = java.util.List.of(3L);
+        var extra = java.util.List.of(4L);
+        assertEquals(75, staff.addOnPrices(10L, base, extra).get(4L).intValue());
+        assertThrows(IllegalArgumentException.class, () -> staff.addOnPrices(10L, base, java.util.List.of(4L,4L)));
+        assertThrows(IllegalArgumentException.class, () -> staff.addOnPrices(11L, base, extra));
+        assertThrows(IllegalArgumentException.class, () -> staff.saveAddOn(10L,3,5,java.math.BigDecimal.TEN,false));
+        api.save(STORE,10L,SERVICE_ADD_ONS,off);
+        assertTrue(staff.storeAddOns(10L).isEmpty());
+        assertThrows(AccessDeniedException.class, () -> staff.addOnPrices(10L, base, extra));
+        assertThrows(AccessDeniedException.class, () -> staff.saveAddOn(10L,3,4,null,true));
+        api.save(STORE,10L,SERVICE_ADD_ONS,new CapabilityController.Change("INHERIT",null));
+        assertEquals(1, staff.storeAddOns(10L).size());
+        jdbc.execute("UPDATE store_offered_service SET status=0 WHERE id=4");
+        assertTrue(staff.storeAddOns(10L).isEmpty());
+    }
+
     @Test void disabledProfessionalPricesAreHiddenAndRetained() {
         jdbc.execute("CREATE TABLE employee_service_price(store_id BIGINT,membership_id BIGINT,store_service_id BIGINT,price DECIMAL(10,2))");
         jdbc.execute("INSERT INTO employee_service_price VALUES(10,7,3,450)");

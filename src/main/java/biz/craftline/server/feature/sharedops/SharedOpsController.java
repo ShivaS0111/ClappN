@@ -102,6 +102,21 @@ public class SharedOpsController {
         return APIResponse.success(staff.saveEligibility(storeId, body.membershipId(), body.serviceIds()), "Eligibility saved");
     }
 
+    public record AddOnWrite(long parentId, long extraId, java.math.BigDecimal price, boolean remove) {}
+
+    @GetMapping("/stores/{storeId}/add-ons")
+    @RequirePermission("booking.read")
+    public ResponseEntity<APIResponse<List<StaffAvailabilityService.AddOn>>> addOns(@PathVariable Long storeId) {
+        return APIResponse.success(staff.storeAddOns(storeId), "Service add-ons");
+    }
+
+    @PostMapping("/stores/{storeId}/add-ons")
+    @RequirePermission("pricing.update")
+    public ResponseEntity<APIResponse<List<StaffAvailabilityService.AddOn>>> saveAddOn(
+            @PathVariable Long storeId, @RequestBody AddOnWrite body) {
+        return APIResponse.success(staff.saveAddOn(storeId, body.parentId(), body.extraId(), body.price(), body.remove()), "Add-ons saved");
+    }
+
     @GetMapping("/stores/{storeId}/staff-prices")
     @RequirePermission("booking.read")
     public ResponseEntity<APIResponse<StaffPricingService.Pricing>> staffPrices(@PathVariable Long storeId) {

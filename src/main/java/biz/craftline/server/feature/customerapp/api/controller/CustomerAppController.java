@@ -96,6 +96,13 @@ public class CustomerAppController {
         return APIResponse.success(customerAppService.slots(storeId, date, durationMinutes, serviceId), "Free slots retrieved");
     }
 
+    @GetMapping("/add-ons")
+    @RequirePermission("booking.read")
+    public ResponseEntity<APIResponse<List<biz.craftline.server.feature.sharedops.StaffAvailabilityService.AddOn>>> addOns(
+            @RequestParam Long storeId, @RequestParam Long serviceId) {
+        return APIResponse.success(customerAppService.addOns(storeId, serviceId), "Service add-ons");
+    }
+
     @GetMapping("/employees")
     @RequirePermission("booking.read")
     public ResponseEntity<APIResponse<List<CustomerEmployeeDTO>>> employees(
