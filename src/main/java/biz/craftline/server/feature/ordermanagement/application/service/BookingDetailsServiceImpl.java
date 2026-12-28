@@ -176,7 +176,7 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
     @Override
     public List<BookingDetails> getBookingsByStoreAndStatus(Long storeId, String status) {
         securityContextService.validateStoreAccess(storeId);
-        return withServices(repository.findByStoreIdAndBookingStatus(storeId, status).stream()
+        return withServices(repository.findByStoreIdAndBookingStatus(storeId, LifecycleStatuses.booking(status)).stream()
                 .map(BookingDetailsEntityMapper::toModel)
                 .collect(Collectors.toList()));
     }
