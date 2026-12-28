@@ -76,6 +76,10 @@ public class BusinessServiceEntity {
     private String visitLocation = "STORE";
 
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "coverage", columnDefinition = "json")
+    private biz.craftline.server.feature.businesstype.domain.model.ServiceCoverage coverage;
+
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
     @Column(name = "gst_defaults", columnDefinition = "json")
     private GstDefaults gstDefaults;
 

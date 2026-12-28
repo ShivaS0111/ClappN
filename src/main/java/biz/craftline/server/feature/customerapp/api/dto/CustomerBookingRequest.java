@@ -14,4 +14,5 @@ public class CustomerBookingRequest {
     private String locationType;
     private String address;
     private Long staffId;
+    private biz.craftline.server.feature.businesstype.domain.model.ServiceCoverage.Search search;
 }

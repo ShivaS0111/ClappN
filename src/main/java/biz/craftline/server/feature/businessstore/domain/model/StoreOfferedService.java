@@ -29,6 +29,7 @@ public class StoreOfferedService {
 
     private Long businessServiceId;
     private String visitLocation;
+    private biz.craftline.server.feature.businesstype.domain.model.ServiceCoverage coverage;
     private GstDefaults gstDefaults;
     private Double mrp;
     private Double minCost;

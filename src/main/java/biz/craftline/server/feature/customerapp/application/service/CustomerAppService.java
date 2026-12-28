@@ -114,8 +114,9 @@ public class CustomerAppService {
         return slots(storeId, date, durationMinutes, null);
     }
 
+    @Transactional(readOnly = true)
     public List<CustomerSlotDTO> slots(Long storeId, String date, Integer durationMinutes, Long serviceId) {
-        requireLinkedStore(storeId);
+        requireBookableStore(storeId, serviceId);
         LocalDate day = parseDate(date);
         int duration = durationMinutes == null || durationMinutes < 1 ? SLOT_MINUTES : durationMinutes;
         capabilities.checkBooking(storeId, "STORE", duration);
@@ -137,8 +138,9 @@ public class CustomerAppService {
         return employees(storeId, date, time, durationMinutes, null);
     }
 
+    @Transactional(readOnly = true)
     public List<CustomerEmployeeDTO> employees(Long storeId, String date, String time, Integer durationMinutes, Long serviceId) {
-        requireLinkedStore(storeId);
+        requireBookableStore(storeId, serviceId);
         StoreEntity store = requireStore(storeId);
         if (!Boolean.TRUE.equals(store.getCustomerMayChooseEmployee())) {
             return List.of();
@@ -199,7 +201,7 @@ public class CustomerAppService {
         Long storeId = request.getStoreId();
         if (!Integer.valueOf(1).equals(storeRepository.lockSalesStatus(storeId)))
             throw new IllegalArgumentException("Store unavailable");
-        var link = catalog.requireLink(storeId);
+        var link = catalog.requireServiceCustomer(storeId, request.getServiceIds().get(0), request.getSearch());
         var offer = catalog.requireOffer(link.store(), "SERVICE", request.getServiceIds().get(0));
         if (!offer.available()) throw new IllegalArgumentException("Service unavailable");
         LocalDate day = parseDate(request.getAppointmentDate());
@@ -376,6 +378,15 @@ public class CustomerAppService {
             throw new AccessDeniedException("This booking belongs to another customer");
         }
         return entity;
+    }
+
+    private void requireBookableStore(Long storeId, Long serviceId) {
+        try {
+            requireLinkedStore(storeId);
+        } catch (AccessDeniedException ex) {
+            if (serviceId == null) throw ex;
+            catalog.requireDiscoverableService(storeId, serviceId);
+        }
     }
 
     private void requireLinkedStore(Long storeId) {

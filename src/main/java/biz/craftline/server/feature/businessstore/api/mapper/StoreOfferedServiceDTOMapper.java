@@ -21,6 +21,7 @@ public class StoreOfferedServiceDTOMapper {
         service.setBusinessId(dto.getBusinessId());
         service.setBusinessServiceId(dto.getBusinessServiceId());
         service.setVisitLocation(dto.getVisitLocation());
+        service.setCoverage(dto.getCoverage());
         service.setCreatedBy(dto.getCreatedBy());
         service.setCreatedAt(dto.getCreatedAt());
         service.setUpdatedAt(dto.getUpdatedAt());
@@ -40,6 +41,7 @@ public class StoreOfferedServiceDTOMapper {
         dto.setBusinessId(service.getBusinessId());
         dto.setBusinessServiceId(service.getBusinessServiceId());
         dto.setVisitLocation(service.getVisitLocation());
+        dto.setCoverage(service.getCoverage());
         dto.setGstDefaults(service.getGstDefaults());
         dto.setMrp(service.getMrp());
         dto.setMinCost(service.getMinCost());
@@ -63,6 +65,7 @@ public class StoreOfferedServiceDTOMapper {
         service.setBusinessId(req.getBusinessId());
         service.setBusinessServiceId(req.getBusinessServiceId());
         service.setVisitLocation(req.getVisitLocation());
+        service.setCoverage(req.getCoverage());
         service.setThumbnailUrl(req.getThumbnailUrl());
         service.setGalleryUrls(req.getGalleryUrls());
         return service;

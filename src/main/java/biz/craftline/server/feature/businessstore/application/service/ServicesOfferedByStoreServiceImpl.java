@@ -129,6 +129,7 @@ public class ServicesOfferedByStoreServiceImpl implements ServicesOfferedByStore
         if (domain.getVisitLocation() == null || domain.getVisitLocation().isBlank()) {
             domain.setVisitLocation(existing.getVisitLocation());
         }
+        if (domain.getCoverage() == null) domain.setCoverage(existing.getCoverage());
         prepareForAssign(domain, id);
 
         long userId = getCurrentUserId();
@@ -348,6 +349,9 @@ public class ServicesOfferedByStoreServiceImpl implements ServicesOfferedByStore
         }
         domain.setVisitLocation(biz.craftline.server.feature.ordermanagement.application.service.VisitLocations
                 .normalizeService(domain.getVisitLocation()));
+        var coverage = biz.craftline.server.feature.businesstype.domain.model.ServiceCoverage
+                .normalize(domain.getCoverage(), true);
+        domain.setCoverage(coverage != null && "INHERIT".equals(coverage.mode()) ? null : coverage);
     }
 
     private Long getCurrentUserId() {

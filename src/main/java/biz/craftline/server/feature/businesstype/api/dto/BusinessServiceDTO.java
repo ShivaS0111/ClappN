@@ -2,6 +2,7 @@ package biz.craftline.server.feature.businesstype.api.dto;
 
 import biz.craftline.server.feature.businesstype.domain.model.Brand;
 import biz.craftline.server.feature.businesstype.domain.model.GstDefaults;
+import biz.craftline.server.feature.businesstype.domain.model.ServiceCoverage;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -40,6 +41,7 @@ public class BusinessServiceDTO {
     /** Minimum service cost used as the package analog of product purchase cost. */
     private Float minCost;
     private String visitLocation;
+    private ServiceCoverage coverage;
 
     private GstDefaults gstDefaults;
     private String sacCode;

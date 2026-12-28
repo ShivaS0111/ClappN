@@ -19,6 +19,7 @@ public class AddNewStoreOfferedServiceRequest {
 
     private long businessServiceId;
     private String visitLocation;
+    private biz.craftline.server.feature.businesstype.domain.model.ServiceCoverage coverage;
 
     private long storeId;
     private Long businessId;

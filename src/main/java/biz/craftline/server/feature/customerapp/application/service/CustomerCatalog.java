@@ -20,6 +20,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import biz.craftline.server.feature.businesstype.domain.model.ServiceCoverage;
 import biz.craftline.server.feature.businesstype.infra.entity.CategoryEntity;
 import biz.craftline.server.feature.businesstype.infra.entity.BrandEntity;
 import java.math.BigDecimal;
@@ -47,7 +48,7 @@ public class CustomerCatalog {
                         String currency, Double price, String location, Integer minutes,
                         boolean available, boolean saved, Long catalogId, String catalogName,
                         String seller, String thumbnailUrl, List<String> categories, List<String> brands,
-                        boolean pickup, boolean delivery, boolean linked) {}
+                        boolean pickup, boolean delivery, boolean linked, String coverage, Double distanceKm) {}
 
     static List<String> categories(List<CategoryEntity> rows) {
         // Older catalogs predate the status field. Only explicitly inactive rows are hidden.
@@ -167,8 +168,73 @@ public class CustomerCatalog {
         return store.getStatus() == 1 && store.getBusiness() != null && store.getBusiness().getStatus() == 1;
     }
 
+    public boolean hasLink(Long storeId) {
+        if (storeId == null) return false;
+        StoreEntity store = stores.findById(storeId).orElse(null);
+        return store != null && customers.findByUserId(auth.getCurrentUserId()).stream().anyMatch(c -> active(c, store));
+    }
+
+    /** Returns a store whose service is open to customers beyond its linked ones. */
+    public StoreEntity requireDiscoverableService(Long storeId, Long serviceId) {
+        if (storeId == null || serviceId == null) throw new AccessDeniedException("Store unavailable");
+        StoreEntity store = stores.findById(storeId).filter(this::activeStore)
+                .orElseThrow(() -> new AccessDeniedException("Store unavailable"));
+        ServiceCoverage coverage = coverage(store, serviceId);
+        if (coverage == null || !coverage.discoverable()) throw new AccessDeniedException("Store unavailable");
+        List<CustomerEntity> mine = customers.findByUserId(auth.getCurrentUserId());
+        if (mine.stream().anyMatch(c -> matches(c, store))
+                || mine.stream().noneMatch(c -> c.getStatus() == 1 || c.getStatus() == 2))
+            throw new AccessDeniedException("Store unavailable");
+        return store;
+    }
+
+    /** Links a shopper to a store when the chosen service covers their search location. */
+    public Link requireServiceCustomer(Long storeId, Long serviceId, ServiceCoverage.Search search) {
+        if (hasLink(storeId)) return requireLink(storeId);
+        StoreEntity store = requireDiscoverableService(storeId, serviceId);
+        if (!coverage(store, serviceId).covers(search))
+            throw new IllegalArgumentException("This service does not operate in your search location");
+        Long user = auth.getCurrentUserId();
+        List<CustomerEntity> mine = customers.findByUserId(user);
+        CustomerEntity source = mine.stream().filter(c -> c.getStatus() == 1 || c.getStatus() == 2).findFirst()
+                .orElseThrow(() -> new AccessDeniedException("Store unavailable"));
+        String phone = mine.stream().map(CustomerEntity::getPhone).filter(value -> value != null && !value.isBlank())
+                .findFirst().orElse(null);
+        CustomerEntity created = CustomerEntity.builder()
+                .storeId(store.getId())
+                .businessId(store.getBusiness().getId())
+                .userId(user)
+                .firstName(source.getFirstName())
+                .lastName(source.getLastName())
+                .phone(phone)
+                .address(source.getAddress())
+                .city(source.getCity())
+                .state(source.getState())
+                .zipCode(source.getZipCode())
+                .country(source.getCountry())
+                .status(1)
+                .loyaltyPoints(0)
+                .totalSpent(BigDecimal.ZERO)
+                .build();
+        return new Link(customers.save(created), store);
+    }
+
+    private ServiceCoverage coverage(StoreEntity store, Long serviceId) {
+        return services.findById(serviceId)
+                .filter(s -> s.getStatus() == 1 && store.getId().equals(s.getStoreId()) && s.getBusinessServiceId() != null)
+                .flatMap(s -> serviceMasters.findById(s.getBusinessServiceId())
+                        .filter(m -> m.getStatus() == 1 && store.getBusiness().getId().equals(m.getBusinessId()))
+                        .map(m -> ServiceCoverage.effective(s.getCoverage(), m.getCoverage())))
+                .orElse(null);
+    }
+
     @Transactional(readOnly = true)
     public Shop shop() {
+        return shop(null);
+    }
+
+    @Transactional(readOnly = true)
+    public Shop shop(ServiceCoverage.Search search) {
         Long user = auth.getCurrentUserId();
         Set<Key> saved = new HashSet<>(jdbc.query(
                 "SELECT store_id,item_kind,offering_id FROM customer_wishlist WHERE user_id=?",
@@ -195,7 +261,8 @@ public class CustomerCatalog {
         }
         history.sort(Comparator.comparing(Purchase::id).reversed());
         Map<Long, StoreEntity> visible = new LinkedHashMap<>(linked);
-        for (var store : stores.findAll()) {
+        List<StoreEntity> all = stores.findAll();
+        for (var store : all) {
             if (activeStore(store) && capabilities.store(store.getId()).enabled(Capability.DELIVERY))
                 visible.putIfAbsent(store.getId(), store);
         }
@@ -211,7 +278,23 @@ public class CustomerCatalog {
             }
             if (linkedStore) for (var s : services.findByStoreId(store.getId()).orElse(List.of())) {
                 Key key = new Key(store.getId(), "SERVICE", s.getId());
-                service(store, s, saved.contains(key), policy).ifPresent(offers::add);
+                service(store, s, saved.contains(key), policy, true, search).ifPresent(offers::add);
+            }
+        }
+        if (search != null && search.present()) {
+            List<CustomerEntity> mine = customers.findByUserId(user);
+            boolean shopper = mine.stream().anyMatch(c -> c.getStatus() == 1 || c.getStatus() == 2);
+            if (shopper) for (var store : all) {
+                if (linked.containsKey(store.getId()) || !activeStore(store)
+                        || mine.stream().anyMatch(c -> matches(c, store))) continue;
+                var policy = capabilities.store(store.getId());
+                if (!policy.enabled(Capability.BOOKINGS)) continue;
+                for (var s : services.findByStoreId(store.getId()).orElse(List.of())) {
+                    service(store, s, false, policy, false, search).ifPresent(offer -> {
+                        offers.add(offer);
+                        visible.putIfAbsent(store.getId(), store);
+                    });
+                }
             }
         }
         return new Shop(offers, history, visible.values().stream()
@@ -233,12 +316,12 @@ public class CustomerCatalog {
                             StoreCurrency.code(store.getCountryCode()), price, "STORE", null,
                             price != null && price > 0 && stock, saved, m.getId(), m.getName(),
                             store.getBusiness().getBusinessName(), title(p.getThumbnailUrl(), m.getThumbnailUrl()),
-                            categories(m.getCategories()), brands(m.getBrands(), m.getBrand()), pickup, delivery, linked);
+                            categories(m.getCategories()), brands(m.getBrands(), m.getBrand()), pickup, delivery, linked, null, null);
                 });
     }
 
     private Optional<Offer> service(StoreEntity store, StoreOfferedServiceEntity s, boolean saved,
-                                    CapabilityEngine.Policy policy) {
+                                    CapabilityEngine.Policy policy, boolean linked, ServiceCoverage.Search search) {
         if (!policy.enabled(Capability.BOOKINGS)) return Optional.empty();
         boolean home = policy.enabled(Capability.HOME_VISITS);
         if (!home && "HOME".equals(s.getVisitLocation())) return Optional.empty();
@@ -247,7 +330,14 @@ public class CustomerCatalog {
         if (s.getStatus() != 1 || !store.getId().equals(s.getStoreId()) || !business.equals(s.getBusinessId())
                 || s.getBusinessServiceId() == null) return Optional.empty();
         return serviceMasters.findById(s.getBusinessServiceId())
-                .filter(m -> m.getStatus() == 1 && business.equals(m.getBusinessId())).map(m -> {
+                .filter(m -> m.getStatus() == 1 && business.equals(m.getBusinessId()))
+                .filter(m -> {
+                    if (linked) return true;
+                    ServiceCoverage coverage = ServiceCoverage.effective(s.getCoverage(), m.getCoverage());
+                    return coverage != null && coverage.covers(search);
+                }).map(m -> {
+                    ServiceCoverage coverage = ServiceCoverage.effective(s.getCoverage(), m.getCoverage());
+                    Double distance = coverage == null ? null : coverage.distanceKm(search);
                     Double price = prices.resolvePreviewUnitPrice(store.getId(),
                             OrderItem.builder().itemType(3L).itemIId(s.getId()).build()).orElse(null);
                     int minutes = m.getDuration() == null || m.getDuration() < 1 || m.getDuration() > 540
@@ -259,8 +349,18 @@ public class CustomerCatalog {
                             minutes > 0 && policy.allowsDuration(minutes) && price != null && price > 0, saved, m.getId(), m.getServiceName(),
                             store.getBusiness().getBusinessName(), title(s.getThumbnailUrl(), m.getThumbnailUrl()),
                             categories(m.getCategories()), brands(m.getBrands(), null),
-                            false, false, true);
+                            false, false, linked, coverageLabel(coverage),
+                            distance == null ? null : Math.round(distance * 10) / 10.0);
                 });
+    }
+
+    static String coverageLabel(ServiceCoverage coverage) {
+        if (coverage == null || !coverage.discoverable()) return null;
+        return switch (coverage.mode()) {
+            case ServiceCoverage.CITY -> coverage.city();
+            case ServiceCoverage.AREA -> String.join(", ", coverage.areas());
+            default -> "Within " + BigDecimal.valueOf(coverage.radiusKm()).stripTrailingZeros().toPlainString() + " km";
+        };
     }
 
     static String catalogVisit(String visitLocation, boolean homeVisits) {
@@ -279,7 +379,7 @@ public class CustomerCatalog {
         Optional<Offer> offer = "PRODUCT".equals(kind)
                 ? products.findById(id).flatMap(p -> product(store, p, false, policy.enabled(Capability.PICKUP),
                         policy.enabled(Capability.DELIVERY), true))
-                : "SERVICE".equals(kind) ? services.findById(id).flatMap(s -> service(store, s, false, policy)) : Optional.empty();
+                : "SERVICE".equals(kind) ? services.findById(id).flatMap(s -> service(store, s, false, policy, true, null)) : Optional.empty();
         return offer.orElseThrow(() -> new IllegalArgumentException("Item unavailable at this store"));
     }
 

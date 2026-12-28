@@ -25,6 +25,7 @@ public class BusinessService {
     private Float mrp;
     private Float minCost;
     private String visitLocation;
+    private ServiceCoverage coverage;
 
     private GstDefaults gstDefaults;
     private String sacCode;

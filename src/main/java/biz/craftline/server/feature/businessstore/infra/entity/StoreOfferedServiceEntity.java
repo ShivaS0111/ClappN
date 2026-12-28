@@ -42,6 +42,10 @@ public class StoreOfferedServiceEntity {
     @Column(name = "visit_location", length = 16)
     private String visitLocation = "STORE";
 
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "coverage", columnDefinition = "json")
+    private biz.craftline.server.feature.businesstype.domain.model.ServiceCoverage coverage;
+
     @Column(name = "created_by")
     private Long createdBy;
 

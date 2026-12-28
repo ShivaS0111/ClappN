@@ -1,6 +1,7 @@
 package biz.craftline.server.feature.businesstype.api.request;
 
 import biz.craftline.server.feature.businesstype.domain.model.GstDefaults;
+import biz.craftline.server.feature.businesstype.domain.model.ServiceCoverage;
 
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
@@ -42,6 +43,7 @@ public class AddNewBusinessServiceRequest {
     /** Minimum service cost; omit if unset. */
     private Float minCost;
     private String visitLocation;
+    private ServiceCoverage coverage;
 
     private GstDefaults gstDefaults;
     private String sacCode;

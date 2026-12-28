@@ -86,6 +86,8 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
         businessService.setVisitLocation(
                 biz.craftline.server.feature.ordermanagement.application.service.VisitLocations
                         .normalizeService(businessService.getVisitLocation()));
+        businessService.setCoverage(biz.craftline.server.feature.businesstype.domain.model.ServiceCoverage
+                .normalize(businessService.getCoverage(), false));
         if (businessService.getMinCost() != null && businessService.getMinCost() < 0)
             throw new IllegalArgumentException("Minimum cost cannot be negative");
         if (businessService.getMinCost() != null && businessService.getAmount() != null
@@ -222,6 +224,9 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
         if (businessService.getVisitLocation() != null)
             service.setVisitLocation(biz.craftline.server.feature.ordermanagement.application.service.VisitLocations
                     .normalizeService(businessService.getVisitLocation()));
+        if (businessService.getCoverage() != null)
+            service.setCoverage(biz.craftline.server.feature.businesstype.domain.model.ServiceCoverage
+                    .normalize(businessService.getCoverage(), false));
         CatalogMrp.validate(service.getMrp(), service.getAmount());
         if (service.getMinCost() != null && service.getMinCost() < 0)
             throw new IllegalArgumentException("Minimum cost cannot be negative");

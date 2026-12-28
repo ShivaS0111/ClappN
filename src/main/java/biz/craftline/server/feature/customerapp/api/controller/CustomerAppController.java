@@ -29,8 +29,15 @@ public class CustomerAppController {
 
     @GetMapping("/shop")
     @RequirePermission("order.read")
-    public ResponseEntity<APIResponse<CustomerCatalog.Shop>> shop() {
-        return APIResponse.success(catalog.shop(), "Your catalog and purchases");
+    public ResponseEntity<APIResponse<CustomerCatalog.Shop>> shop(
+            @RequestParam(required = false) String city,
+            @RequestParam(required = false) String area,
+            @RequestParam(required = false) Double latitude,
+            @RequestParam(required = false) Double longitude,
+            @RequestParam(required = false) Double maxDistanceKm) {
+        var search = new biz.craftline.server.feature.businesstype.domain.model.ServiceCoverage.Search(
+                city, area, latitude, longitude, maxDistanceKm);
+        return APIResponse.success(catalog.shop(search), "Your catalog and purchases");
     }
 
     @PutMapping("/sellers/{storeId}/rating")
