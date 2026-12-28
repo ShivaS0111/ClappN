@@ -113,7 +113,7 @@ public final class RbacSeedData {
             "address.create", "address.read", "address.update", "address.delete",
             "file.upload", "file.delete",
             // Coupons / offers / packages
-            "coupon.create", "coupon.read", "coupon.update", "coupon.delete",
+            "coupon.create", "coupon.read", "coupon.update", "coupon.delete", "coupon.assign",
             "offer.create", "offer.read", "offer.update", "offer.delete",
             "package.create", "package.read", "package.update", "package.delete",
             // Approvals / reports
@@ -186,7 +186,7 @@ public final class RbacSeedData {
                 "store_service.create", "store_service.read", "store_service.update", "store_service.delete",
                 "package.create", "package.read", "package.update", "package.delete",
                 "subscription.create", "subscription.read", "subscription.manage", "subscription.cancel",
-                "coupon.create", "coupon.read", "coupon.update",
+                "coupon.create", "coupon.read", "coupon.update", "coupon.assign",
                 "inventory.read", "inventory.create", "inventory.update", "inventory.adjust", "inventory.alerts", "inventory.audit",
                 "customer.read", "customer.create", "customer.update",
                 "finance.view", "finance.pricing", "finance.reports",
@@ -200,7 +200,7 @@ public final class RbacSeedData {
         ));
 
         map.put("BUSINESS_ADMIN", List.of(
-                "business.read",
+                "coupon.assign", "business.read",
                 "store.read", "store.update", "store.metrics",
                 "product.read", "product.create", "product.update",
                 "service.read", "service.create", "service.update",
@@ -245,7 +245,7 @@ public final class RbacSeedData {
         ));
 
         map.put("STORE_OWNER", List.of(
-                "store.read", "store.update", "store.metrics", "store.settings",
+                "coupon.assign", "store.read", "store.update", "store.metrics", "store.settings",
                 "product.read", "product.create", "product.update", "product.inventory",
                 "service.read", "service.create", "service.update",
                 "category.read", "brand.read", "brand.create",
@@ -270,7 +270,7 @@ public final class RbacSeedData {
         ));
 
         map.put("STORE_ADMIN", List.of(
-                "store.read", "store.update", "store.metrics", "store.settings",
+                "coupon.assign", "store.read", "store.update", "store.metrics", "store.settings",
                 "product.read", "product.create", "product.update", "product.inventory",
                 "service.read", "service.create", "service.update",
                 "category.read", "brand.read",
@@ -294,7 +294,7 @@ public final class RbacSeedData {
         ));
 
         map.put("STORE_MANAGER", List.of(
-                "store.read", "store.update", "store.metrics",
+                "coupon.assign", "store.read", "store.update", "store.metrics",
                 "product.read", "product.create", "product.update", "product.inventory",
                 "service.read", "service.update",
                 "category.read", "brand.read",

@@ -77,6 +77,9 @@ class RbacSeedDataConsistencyTest {
         assertFalse(map.get("STORE_OWNER").contains("store.delete"));
         assertFalse(map.get("STORE_OWNER").contains("product.delete"));
         assertFalse(map.get("STORE_OWNER").contains("coupon.create"));
+        for (String role : List.of("BUSINESS_OWNER", "BUSINESS_ADMIN", "STORE_OWNER", "STORE_ADMIN", "STORE_MANAGER"))
+            assertTrue(map.get(role).contains("coupon.assign"), role);
+        assertFalse(map.get("CASHIER").contains("coupon.assign"));
         assertFalse(map.get("STORE_OWNER").contains("user.permissions"));
         assertFalse(map.get("INVENTORY_STAFF").contains("payment.refund"));
         assertFalse(map.containsKey("HR"));

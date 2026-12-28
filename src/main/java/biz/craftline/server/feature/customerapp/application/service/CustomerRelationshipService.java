@@ -41,6 +41,7 @@ import java.util.stream.Stream;
 public class CustomerRelationshipService {
     private static final String CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String ASSIGN = "coupon.assign";
 
     private final SecurityContextService auth;
     private final UserScopeResolver scopes;
@@ -57,7 +58,8 @@ public class CustomerRelationshipService {
     public record Profile(Long id, String name, String email, String phone, String address, int status,
                           int loyaltyPoints, LocalDateTime joinedAt, boolean hasLogin) {}
     public record Place(Long storeId, String store, Long businessId, String business, String address,
-                        String currency, Long customerId, boolean canMessage, boolean canIssueCoupon) {}
+                        String currency, Long customerId, boolean canMessage, boolean canIssueCoupon,
+                        boolean canAssignCoupon) {}
     public record Line(Long itemType, Long itemId, String name, int quantity, double unitPrice, BigDecimal discount) {}
     public record OrderRow(Long id, Long storeId, LocalDateTime date, String status, String payment,
                            String paymentMethod, BigDecimal total, BigDecimal discount, String couponCode,
@@ -78,6 +80,10 @@ public class CustomerRelationshipService {
 
     public record CouponInput(Long storeId, String name, String benefitType, BigDecimal value,
                               BigDecimal minCart, BigDecimal maxDiscount, Integer uses, Integer validDays) {}
+    public record Offer(Long id, String name, String code, String benefitType, BigDecimal value,
+                        String applicationLevel, BigDecimal minCart, BigDecimal maxDiscount, LocalDateTime endsAt,
+                        String status, int maxUses, boolean assigned) {}
+    public record AssignInput(Long storeId, Long promotionId, Integer uses, Integer validDays) {}
     public record MessageInput(Long storeId, String body) {}
     public record RatingInput(String kind, Long targetId, Integer stars, String comment) {}
 
@@ -135,6 +141,125 @@ public class CustomerRelationshipService {
         promotion.setTargets(List.of(target));
         Promotion saved = promotionService.create(promotion);
         return coupon(promotions.findById(saved.getId()).orElseThrow());
+    }
+
+    /** Coupons and promotions that can be given to this customer at one store. */
+    @Transactional(readOnly = true)
+    public List<Offer> assignableOffers(Long customerId, Long storeId) {
+        Map<Long, UserScopeContext> access = vendorAccess();
+        Link link = assignLink(customerId, storeId, access);
+        UserScopeContext scope = scopeFor(access, storeId);
+        List<PromotionEntity> all = promotions.findByBusinessId(link.store().getBusiness().getId());
+        return all.stream().filter(p -> assignable(p, link.store(), scope))
+                .sorted(Comparator.comparing(PromotionEntity::getId).reversed())
+                .map(p -> new Offer(p.getId(), p.getName(), p.getCode(), p.getBenefitType(), p.getBenefitValue(),
+                        p.getApplicationLevel(), p.getMinCartAmount(), p.getMaxDiscountAmount(), p.getEndAt(),
+                        p.getStatus(), maxUses(p), assigned(all, p, link)))
+                .toList();
+    }
+
+    /** Gives the customer a personal copy of an existing promotion, leaving the original unchanged. */
+    @Transactional
+    public Coupon assignCoupon(Long customerId, AssignInput input) {
+        Map<Long, UserScopeContext> access = vendorAccess();
+        Link link = assignLink(customerId, input.storeId(), access);
+        UserScopeContext scope = scopeFor(access, input.storeId());
+        Long businessId = link.store().getBusiness().getId();
+        PromotionEntity source = input.promotionId() == null ? null
+                : promotions.findByIdForUpdate(input.promotionId()).orElse(null);
+        if (source == null || !businessId.equals(source.getBusinessId()) || !assignable(source, link.store(), scope))
+            throw new IllegalArgumentException("This coupon or promotion is not available for this store");
+        if (assigned(promotions.findByBusinessId(businessId), source, link))
+            throw new IllegalArgumentException("This customer already has this coupon or promotion at this store");
+        int uses = input.uses() == null ? 1 : input.uses();
+        int limit = maxUses(source);
+        if (uses < 1 || uses > limit) throw new IllegalArgumentException("Uses must be between 1 and " + limit);
+        if (input.validDays() != null && (input.validDays() < 1 || input.validDays() > 365))
+            throw new IllegalArgumentException("Validity must be between 1 and 365 days");
+
+        LocalDateTime endsAt = source.getEndAt();
+        if (input.validDays() != null) {
+            LocalDateTime now = LocalDateTime.now();
+            LocalDateTime from = source.getStartAt() != null && source.getStartAt().isAfter(now) ? source.getStartAt() : now;
+            LocalDateTime chosen = from.plusDays(input.validDays());
+            if (endsAt == null || chosen.isBefore(endsAt)) endsAt = chosen;
+        }
+        List<PromotionTarget> targets = new ArrayList<>();
+        for (var t : source.getTargets()) {
+            if (PromotionTargetType.STORE.name().equals(t.getTargetType())) continue;
+            targets.add(target(t.getTargetType(), t.getTargetId()));
+        }
+        targets.add(target(PromotionTargetType.CUSTOMER.name(), link.customer().getId()));
+
+        Promotion copy = new Promotion();
+        copy.setName(source.getName());
+        copy.setCode(source.getCode() == null || source.getCode().isBlank() ? null : newCode(businessId));
+        copy.setBenefitType(source.getBenefitType());
+        copy.setApplicationLevel(source.getApplicationLevel());
+        copy.setBenefitValue(source.getBenefitValue());
+        copy.setBusinessId(businessId);
+        copy.setStoreId(link.store().getId());
+        copy.setMinCartAmount(source.getMinCartAmount());
+        copy.setMaxDiscountAmount(source.getMaxDiscountAmount());
+        copy.setMaxGlobalRedemptions(uses);
+        copy.setStartAt(source.getStartAt());
+        copy.setEndAt(endsAt);
+        copy.setPriority(source.getPriority());
+        copy.setStatus("ACTIVE");
+        copy.setTargets(targets);
+        Promotion saved = promotionService.create(copy);
+        return coupon(promotions.findById(saved.getId()).orElseThrow());
+    }
+
+    private Link assignLink(Long customerId, Long storeId, Map<Long, UserScopeContext> access) {
+        Link link = vendorLink(vendorCustomer(customerId, access), storeId, access, ASSIGN);
+        if (!can(ASSIGN, scopeFor(access, storeId), link.store()))
+            throw new AccessDeniedException("Switch to this business to assign its coupons");
+        return link;
+    }
+
+    private static boolean assignable(PromotionEntity p, StoreEntity store, UserScopeContext scope) {
+        boolean status = "ACTIVE".equals(p.getStatus())
+                || ("DRAFT".equals(p.getStatus()) && scope.hasPermission("coupon.update"));
+        if (!status) return false;
+        if (p.getStoreId() != null && !p.getStoreId().equals(store.getId())) return false;
+        if (p.getEndAt() != null && LocalDateTime.now().isAfter(p.getEndAt())) return false;
+        long used = p.getUsageStats() == null || p.getUsageStats().getRedemptionCount() == null
+                ? 0 : p.getUsageStats().getRedemptionCount();
+        if (p.getMaxGlobalRedemptions() != null && used >= p.getMaxGlobalRedemptions()) return false;
+        Set<Long> storeTargets = new HashSet<>();
+        Set<Long> businessTargets = new HashSet<>();
+        for (var t : p.getTargets()) {
+            String type = t.getTargetType();
+            if (PromotionTargetType.CUSTOMER.name().equals(type) || PromotionTargetType.USER.name().equals(type))
+                return false;
+            if (PromotionTargetType.STORE.name().equals(type)) storeTargets.add(t.getTargetId());
+            if (PromotionTargetType.BUSINESS.name().equals(type)) businessTargets.add(t.getTargetId());
+        }
+        return (storeTargets.isEmpty() || storeTargets.contains(store.getId()))
+                && (businessTargets.isEmpty() || businessTargets.contains(store.getBusiness().getId()));
+    }
+
+    private static boolean assigned(List<PromotionEntity> all, PromotionEntity source, Link link) {
+        return all.stream().anyMatch(p -> link.store().getId().equals(p.getStoreId())
+                && Objects.equals(p.getName(), source.getName())
+                && Objects.equals(p.getBenefitType(), source.getBenefitType())
+                && Objects.equals(p.getApplicationLevel(), source.getApplicationLevel())
+                && p.getBenefitValue().compareTo(source.getBenefitValue()) == 0
+                && p.getTargets().stream().anyMatch(t -> PromotionTargetType.CUSTOMER.name().equals(t.getTargetType())
+                        && link.customer().getId().equals(t.getTargetId()))
+                && "ACTIVE".equals(coupon(p).status()));
+    }
+
+    private static int maxUses(PromotionEntity p) {
+        return p.getMaxPerUser() != null && p.getMaxPerUser() > 0 ? Math.min(100, p.getMaxPerUser()) : 100;
+    }
+
+    private static PromotionTarget target(String type, Long id) {
+        PromotionTarget target = new PromotionTarget();
+        target.setTargetType(type);
+        target.setTargetId(id);
+        return target;
     }
 
     @Transactional
@@ -243,8 +368,12 @@ public class CustomerRelationshipService {
     }
 
     private static boolean canIssue(UserScopeContext scope, StoreEntity store) {
+        return can("coupon.create", scope, store);
+    }
+
+    private static boolean can(String permission, UserScopeContext scope, StoreEntity store) {
         UserScopeContext actor = UserScopeContextHolder.get();
-        return scope.hasPermission("coupon.create") && actor.hasPermission("coupon.create")
+        return scope.hasPermission(permission) && actor.hasPermission(permission)
                 && actor.canAccessStore(store.getId()) && actor.canAccessBusiness(store.getBusiness().getId());
     }
 
@@ -330,12 +459,13 @@ public class CustomerRelationshipService {
                     store.getBusiness().getId(), store.getBusiness().getBusinessName(), store.getAddress(),
                     StoreCurrency.code(store.getCountryCode()), link.customer().getId(),
                     scope == null || scope.hasPermission("customer.update"),
-                    scope != null && canIssue(scope, store)));
+                    scope != null && canIssue(scope, store),
+                    scope != null && can(ASSIGN, scope, store)));
         }
         if (access == null) {
             // The customer's own writes use the primary link.
             places.replaceAll((id, p) -> new Place(p.storeId(), p.store(), p.businessId(), p.business(), p.address(),
-                    p.currency(), customer.getId(), p.canMessage(), false));
+                    p.currency(), customer.getId(), p.canMessage(), false, false));
         }
 
         List<OrderEntity> orderEntities = new ArrayList<>();
@@ -380,7 +510,10 @@ public class CustomerRelationshipService {
             for (PromotionEntity promotion : promotions.findByBusinessId(businessId)) {
                 Long storeId = promotion.getStoreId();
                 if (storeId == null || !places.containsKey(storeId)) continue;
-                if (access != null && !scopeFor(access, storeId).hasPermission("coupon.read")) continue;
+                if (access != null) {
+                    UserScopeContext scope = scopeFor(access, storeId);
+                    if (!scope.hasPermission("coupon.read") && !scope.hasPermission(ASSIGN)) continue;
+                }
                 boolean mine = promotion.getTargets().stream().anyMatch(t ->
                         PromotionTargetType.CUSTOMER.name().equals(t.getTargetType())
                                 && storesByCustomer.getOrDefault(t.getTargetId(), Set.of()).contains(storeId));

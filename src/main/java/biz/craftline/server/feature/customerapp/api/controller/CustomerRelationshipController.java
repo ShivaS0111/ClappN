@@ -27,6 +27,18 @@ public class CustomerRelationshipController {
         return APIResponse.success(relationships.issueCoupon(id, input), "Coupon issued");
     }
 
+    @GetMapping("/api/customers/{id}/coupons/available")
+    @RequirePermission("coupon.assign")
+    public ResponseEntity<APIResponse<List<Offer>>> assignableOffers(@PathVariable Long id, @RequestParam Long storeId) {
+        return APIResponse.success(relationships.assignableOffers(id, storeId), "Available coupons and promotions");
+    }
+
+    @PostMapping("/api/customers/{id}/coupons/assign")
+    @RequirePermission("coupon.assign")
+    public ResponseEntity<APIResponse<Coupon>> assignCoupon(@PathVariable Long id, @RequestBody AssignInput input) {
+        return APIResponse.success(relationships.assignCoupon(id, input), "Coupon assigned");
+    }
+
     @PostMapping("/api/customers/{id}/messages")
     @RequirePermission("customer.update")
     public ResponseEntity<APIResponse<Message>> vendorMessage(@PathVariable Long id, @RequestBody MessageInput input) {

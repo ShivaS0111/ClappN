@@ -93,11 +93,12 @@ INSERT INTO `permission` (`name`) VALUES
 ('category.update'),
 ('category.delete'),
 
--- Coupon Management (4)
+-- Coupon Management (5)
 ('coupon.create'),
 ('coupon.read'),
 ('coupon.update'),
 ('coupon.delete'),
+('coupon.assign'),
 
 -- Offer Management (4)
 ('offer.create'),
@@ -367,7 +368,7 @@ WHERE `name` IN (
   'pricing.read', 'pricing.create', 'pricing.update',
   'store_product.create', 'store_product.read', 'store_product.update', 'store_product.delete',
   'store_service.create', 'store_service.read', 'store_service.update', 'store_service.delete',
-  'coupon.create', 'coupon.read', 'coupon.update',
+  'coupon.create', 'coupon.read', 'coupon.update', 'coupon.assign',
   'inventory.read', 'inventory.create', 'inventory.update', 'inventory.adjust', 'inventory.alerts', 'inventory.audit',
   'customer.read', 'customer.create', 'customer.update',
   'finance.view', 'finance.pricing', 'finance.reports',
@@ -384,7 +385,7 @@ WHERE `name` IN (
 INSERT INTO `role_permission` (`role_id`, `permission_id`)
 SELECT (SELECT `id` FROM `role` WHERE `name` = 'BUSINESS_ADMIN'), `id` FROM `permission`
 WHERE `name` IN (
-  'store.read', 'store.update', 'store.metrics',
+  'coupon.assign', 'store.read', 'store.update', 'store.metrics',
   'product.read', 'product.create', 'product.update',
   'service.read', 'service.create', 'service.update',
   'category.read', 'brand.read',
@@ -437,7 +438,7 @@ WHERE `name` IN (
 INSERT INTO `role_permission` (`role_id`, `permission_id`)
 SELECT (SELECT `id` FROM `role` WHERE `name` = 'STORE_OWNER'), `id` FROM `permission`
 WHERE `name` IN (
-  'store.read', 'store.update', 'store.metrics', 'store.settings',
+  'coupon.assign', 'store.read', 'store.update', 'store.metrics', 'store.settings',
   'product.read', 'product.create', 'product.update', 'product.inventory',
   'service.read', 'service.create', 'service.update',
   'category.read', 'brand.read', 'brand.create',
@@ -464,7 +465,7 @@ WHERE `name` IN (
 INSERT INTO `role_permission` (`role_id`, `permission_id`)
 SELECT (SELECT `id` FROM `role` WHERE `name` = 'STORE_ADMIN'), `id` FROM `permission`
 WHERE `name` IN (
-  'store.read', 'store.update', 'store.metrics', 'store.settings',
+  'coupon.assign', 'store.read', 'store.update', 'store.metrics', 'store.settings',
   'product.read', 'product.create', 'product.update', 'product.inventory',
   'service.read', 'service.create', 'service.update',
   'category.read', 'brand.read',
@@ -490,7 +491,7 @@ WHERE `name` IN (
 INSERT INTO `role_permission` (`role_id`, `permission_id`)
 SELECT (SELECT `id` FROM `role` WHERE `name` = 'STORE_MANAGER'), `id` FROM `permission`
 WHERE `name` IN (
-  'store.read', 'store.update', 'store.metrics',
+  'coupon.assign', 'store.read', 'store.update', 'store.metrics',
   'product.read', 'product.create', 'product.update', 'product.inventory',
   'service.read', 'service.update',
   'category.read', 'brand.read',
