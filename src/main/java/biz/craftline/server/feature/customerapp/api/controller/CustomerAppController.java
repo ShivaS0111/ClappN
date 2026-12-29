@@ -120,6 +120,12 @@ public class CustomerAppController {
         return APIResponse.success(customerAppService.book(request), "Booking created");
     }
 
+    @PutMapping("/bookings/{id}/feedback")
+    public ResponseEntity<APIResponse<CustomerHomeDTO.VisitFeedback>> feedback(
+            @PathVariable Long id, @RequestBody CustomerHomeDTO.VisitFeedback feedback) {
+        return APIResponse.success(customerAppService.saveFeedback(id, feedback), "Visit feedback saved");
+    }
+
     @PostMapping("/bookings/{id}/cancel")
     @RequirePermission("booking.create")
     public ResponseEntity<APIResponse<BookingDetailsDTO>> cancel(@PathVariable Long id) {

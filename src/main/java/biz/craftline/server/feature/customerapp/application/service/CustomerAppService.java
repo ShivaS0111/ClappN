@@ -69,6 +69,7 @@ public class CustomerAppService {
     private final StoreRepository storeRepository;
     private final ServicesOfferedByStoreRepository servicesOfferedByStoreRepository;
     private final MembershipRepository membershipRepository;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final BookingDetailsRepository bookingDetailsRepository;
     private final BookingServiceRepository bookingServiceRepository;
     private final BookingDetailsNameEnricher bookingDetailsNameEnricher;
@@ -112,6 +113,16 @@ public class CustomerAppService {
         }
         bookings.sort(java.util.Comparator.comparing(BookingDetailsDTO::getId).reversed());
         home.setBookings(bookings);
+        if (!bookings.isEmpty()) {
+            var visible = bookings.stream().map(BookingDetailsDTO::getId).collect(java.util.stream.Collectors.toSet());
+            jdbc.query("SELECT booking_id, rating, feedback FROM customer_visit_feedback WHERE user_id = ?", rs -> {
+                long id = rs.getLong("booking_id");
+                if (visible.contains(id)) {
+                    home.getVisitFeedback().put(id, new CustomerHomeDTO.VisitFeedback(
+                            rs.getInt("rating"), rs.getString("feedback")));
+                }
+            }, userId);
+        }
         return home;
     }
 
@@ -429,6 +440,34 @@ public class CustomerAppService {
             throw new AccessDeniedException("This subscription belongs to another customer");
         }
         return seat;
+    }
+
+    @Transactional
+    public CustomerHomeDTO.VisitFeedback saveFeedback(Long bookingId, CustomerHomeDTO.VisitFeedback input) {
+        bookingDetailsRepository.lockBooking(bookingId);
+        var booking = requireOwnBooking(bookingId);
+        if (!biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses
+                .closesBookingWork(booking.getBookingStatus())) {
+            throw new IllegalArgumentException("Only completed visits can be rated");
+        }
+        if (input == null || input.rating() == null || input.rating() < 1 || input.rating() > 5) {
+            throw new IllegalArgumentException("Choose a rating from 1 to 5");
+        }
+        String comment = input.comment() == null ? "" : input.comment().strip();
+        if (comment.length() > 1000) throw new IllegalArgumentException("Feedback exceeds 1000 characters");
+        Long userId = securityContextService.getCurrentUserId();
+        // The booking lock serializes first submissions and edits, including concurrent tabs.
+        var authors = jdbc.queryForList("SELECT user_id FROM customer_visit_feedback WHERE booking_id = ?",
+                Long.class, bookingId);
+        if (authors.isEmpty()) {
+            jdbc.update("INSERT INTO customer_visit_feedback (booking_id,user_id,rating,feedback) VALUES (?,?,?,?)",
+                    bookingId, userId, input.rating(), comment);
+        } else {
+            if (!userId.equals(authors.get(0))) throw new AccessDeniedException("Feedback belongs to another customer");
+            jdbc.update("UPDATE customer_visit_feedback SET rating = ?, feedback = ? WHERE booking_id = ? AND user_id = ?",
+                    input.rating(), comment, bookingId, userId);
+        }
+        return new CustomerHomeDTO.VisitFeedback(input.rating(), comment);
     }
 
     private BookingDetailsEntity requireOwnBooking(Long bookingId) {

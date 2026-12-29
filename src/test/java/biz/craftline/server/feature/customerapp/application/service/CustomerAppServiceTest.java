@@ -46,6 +46,7 @@ class CustomerAppServiceTest {
 
     @Mock SecurityContextService securityContextService;
     @Mock CustomerRepository customerRepository;
+    @Mock org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Mock CustomerSubscriptionSeatRepository seatRepository;
     @Mock CustomerSubscriptionEntitlementRepository entitlementRepository;
     @Mock CustomerSubscriptionVisitRepository visitRepository;
@@ -65,6 +66,29 @@ class CustomerAppServiceTest {
     @Mock CustomerCatalog catalog;
     @Mock biz.craftline.server.feature.customermanagement.infra.mapper.CustomerEntityMapper customerMapper;
     @InjectMocks CustomerAppService service;
+
+    @Test
+    void onlyTheCustomerCanRateACompletedVisit() {
+        var booking = new BookingDetailsEntity();
+        booking.setCustomerId(1L);
+        when(bookingDetailsRepository.findById(22L)).thenReturn(java.util.Optional.of(booking));
+        when(securityContextService.getCurrentUserId()).thenReturn(10L);
+        var input = new biz.craftline.server.feature.customerapp.api.dto.CustomerHomeDTO.VisitFeedback(4, " Great ");
+        booking.setBookingStatus("SERVICE_COMPLETED");
+        assertThrows(AccessDeniedException.class, () -> service.saveFeedback(22L, input));
+        when(customerRepository.findByUserId(10L)).thenReturn(List.of(customer(1L, 10L)));
+        for (String status : List.of("CANCELLED", "BOOKING_PLACED", "CUSTOMER_NO_SHOW")) {
+            booking.setBookingStatus(status);
+            assertThrows(IllegalArgumentException.class, () -> service.saveFeedback(22L, input));
+        }
+        booking.setBookingStatus("SESSION_COMPLETED");
+        assertThrows(IllegalArgumentException.class, () -> service.saveFeedback(22L,
+                new biz.craftline.server.feature.customerapp.api.dto.CustomerHomeDTO.VisitFeedback(6, null)));
+        assertThrows(IllegalArgumentException.class, () -> service.saveFeedback(22L,
+                new biz.craftline.server.feature.customerapp.api.dto.CustomerHomeDTO.VisitFeedback(3, "x".repeat(1001))));
+        org.mockito.Mockito.verifyNoInteractions(jdbc);
+        assertEquals("Great", service.saveFeedback(22L, input).comment());
+    }
 
     @Test
     void membershipBalancesAreSharedButVisitReferencesArePersonal() {

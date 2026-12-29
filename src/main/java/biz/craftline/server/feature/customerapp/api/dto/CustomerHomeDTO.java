@@ -11,6 +11,8 @@ import java.util.List;
 public class CustomerHomeDTO {
     private String customerName;
     private List<CustomerSubscriptionViewDTO> subscriptions = new ArrayList<>();
+    public record VisitFeedback(Integer rating, String comment) {}
+    private java.util.Map<Long, VisitFeedback> visitFeedback = new java.util.HashMap<>();
     private List<BookingDetailsDTO> bookings = new ArrayList<>();
 
     @Data
