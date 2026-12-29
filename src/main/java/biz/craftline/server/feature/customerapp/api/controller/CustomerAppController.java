@@ -92,8 +92,9 @@ public class CustomerAppController {
             @RequestParam Long storeId,
             @RequestParam String date,
             @RequestParam(required = false) Integer durationMinutes,
-            @RequestParam(required = false) Long serviceId) {
-        return APIResponse.success(customerAppService.slots(storeId, date, durationMinutes, serviceId), "Free slots retrieved");
+            @RequestParam(required = false) Long serviceId,
+            @RequestParam(required = false) List<Long> addOnIds) {
+        return APIResponse.success(customerAppService.slots(storeId, date, durationMinutes, serviceId, addOnIds), "Free slots retrieved");
     }
 
     @GetMapping("/add-ons")
@@ -110,8 +111,9 @@ public class CustomerAppController {
             @RequestParam String date,
             @RequestParam String time,
             @RequestParam(required = false) Integer durationMinutes,
-            @RequestParam(required = false) Long serviceId) {
-        return APIResponse.success(customerAppService.employees(storeId, date, time, durationMinutes, serviceId), "Free employees retrieved");
+            @RequestParam(required = false) Long serviceId,
+            @RequestParam(required = false) List<Long> addOnIds) {
+        return APIResponse.success(customerAppService.employees(storeId, date, time, durationMinutes, serviceId, addOnIds), "Free employees retrieved");
     }
 
     @PostMapping("/bookings")

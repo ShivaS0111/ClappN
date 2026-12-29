@@ -128,18 +128,23 @@ public class CustomerAppService {
 
     @Transactional(readOnly = true)
     public List<CustomerSlotDTO> slots(Long storeId, String date, Integer durationMinutes) {
-        return slots(storeId, date, durationMinutes, null);
+        return slots(storeId, date, durationMinutes, null, null);
     }
 
     @Transactional(readOnly = true)
     public List<CustomerSlotDTO> slots(Long storeId, String date, Integer durationMinutes, Long serviceId) {
+        return slots(storeId, date, durationMinutes, serviceId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CustomerSlotDTO> slots(Long storeId, String date, Integer durationMinutes, Long serviceId, List<Long> addOnIds) {
         requireBookableStore(storeId, serviceId);
         LocalDate day = parseDate(date);
-        int duration = durationMinutes == null || durationMinutes < 1 ? SLOT_MINUTES : durationMinutes;
+        int duration = visitMinutes(storeId, serviceId, addOnIds, durationMinutes);
         capabilities.checkBooking(storeId, "STORE", duration);
         if (duration > 540 || day.isBefore(LocalDate.now())) return List.of();
         var hours = scheduling.window(storeId);
-        List<Long> serviceIds = serviceId == null ? List.of() : List.of(serviceId);
+        List<Long> serviceIds = visitServices(serviceId, addOnIds);
         List<CustomerSlotDTO> slots = new ArrayList<>();
         for (int second = hours.start().toSecondOfDay(); second + duration * 60 <= hours.end().toSecondOfDay();
                 second += SLOT_MINUTES * 60) {
@@ -154,11 +159,16 @@ public class CustomerAppService {
 
     @Transactional(readOnly = true)
     public List<CustomerEmployeeDTO> employees(Long storeId, String date, String time, Integer durationMinutes) {
-        return employees(storeId, date, time, durationMinutes, null);
+        return employees(storeId, date, time, durationMinutes, null, null);
     }
 
     @Transactional(readOnly = true)
     public List<CustomerEmployeeDTO> employees(Long storeId, String date, String time, Integer durationMinutes, Long serviceId) {
+        return employees(storeId, date, time, durationMinutes, serviceId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CustomerEmployeeDTO> employees(Long storeId, String date, String time, Integer durationMinutes, Long serviceId, List<Long> addOnIds) {
         requireBookableStore(storeId, serviceId);
         StoreEntity store = requireStore(storeId);
         if (!Boolean.TRUE.equals(store.getCustomerMayChooseEmployee())) {
@@ -166,9 +176,9 @@ public class CustomerAppService {
         }
         LocalDate day = parseDate(date);
         LocalTime start = parseTime(time);
-        int duration = durationMinutes == null || durationMinutes < 1 ? SLOT_MINUTES : durationMinutes;
+        int duration = visitMinutes(storeId, serviceId, addOnIds, durationMinutes);
         capabilities.checkBooking(storeId, "STORE", duration);
-        List<Long> serviceIds = serviceId == null ? List.of() : List.of(serviceId);
+        List<Long> serviceIds = visitServices(serviceId, addOnIds);
         List<CustomerEmployeeDTO> free = new ArrayList<>();
         var prices = staffAvailability.pricesForService(storeId, serviceId);
         for (MembershipEntity membership : storeEmployees(storeId)) {
@@ -232,6 +242,22 @@ public class CustomerAppService {
         return staffAvailability.addOns(storeId, serviceId);
     }
 
+    private List<Long> visitServices(Long serviceId, List<Long> addOnIds) {
+        if (serviceId == null) return List.of();
+        var ids = new ArrayList<Long>();
+        ids.add(serviceId);
+        if (addOnIds != null) ids.addAll(addOnIds);
+        return ids;
+    }
+
+    private int visitMinutes(Long storeId, Long serviceId, List<Long> addOnIds, Integer durationMinutes) {
+        int duration = durationMinutes == null || durationMinutes < 1 ? SLOT_MINUTES : durationMinutes;
+        if (serviceId != null && addOnIds != null && !addOnIds.isEmpty()) {
+            duration = staffAvailability.paidMinutes(storeId, serviceId, addOnIds, serviceMinutes(storeId, serviceId));
+        }
+        return duration;
+    }
+
     private int serviceMinutes(Long storeId, Long serviceId) {
         var minutes = jdbc.queryForList("""
                 SELECT b.duration FROM store_offered_service s
@@ -280,6 +306,8 @@ public class CustomerAppService {
             services.addAll(extras.keySet());
         }
         int duration = offer.minutes();
+        if (request.getAddOnIds() != null && !request.getAddOnIds().isEmpty())
+            duration = staffAvailability.paidMinutes(storeId, offer.key().id(), request.getAddOnIds(), duration);
         checkTime(storeId, day, time, duration);
         if (!slotAvailable(storeId, day, time, duration, null, services))
             throw new IllegalArgumentException("Choose another time");

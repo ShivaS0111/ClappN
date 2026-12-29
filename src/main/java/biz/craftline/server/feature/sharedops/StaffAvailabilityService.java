@@ -2,6 +2,7 @@ package biz.craftline.server.feature.sharedops;
 
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.capability.CapabilityEngine;
+import static biz.craftline.server.feature.capability.Capability.ADD_ON_EXTENDS_DURATION;
 import static biz.craftline.server.feature.capability.Capability.PROFESSIONAL_PRICING;
 import static biz.craftline.server.feature.capability.Capability.SERVICE_ADD_ONS;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -303,19 +304,68 @@ public class StaffAvailabilityService {
         if (count == null || count == 0) throw new IllegalArgumentException("Choose an active employee assigned to this store");
     }
 
-    public record AddOn(long parentId, long extraId, String name, BigDecimal price) {}
+    public record AddOn(long parentId, long extraId, String name, BigDecimal price, int minutes, int parentMinutes) {}
 
     public List<AddOn> addOns(Long storeId, Long parentId) {
         if (!capabilities.store(storeId).enabled(SERVICE_ADD_ONS)) return List.of();
         return db.query("""
-                SELECT a.parent_id, a.extra_id, COALESCE(NULLIF(e.alias_name,''), CONCAT('Service ', e.id)), a.price
+                SELECT a.parent_id, a.extra_id, COALESCE(NULLIF(e.alias_name,''), CONCAT('Service ', e.id)), a.price,
+                       CASE WHEN extra.duration IS NULL OR extra.duration < 1 THEN 30 ELSE LEAST(extra.duration, 540) END,
+                       CASE WHEN parent.duration IS NULL OR parent.duration < 1 THEN 30 ELSE LEAST(parent.duration, 540) END
                 FROM service_add_on a
                 JOIN store_offered_service p ON p.id=a.parent_id AND p.store_id=a.store_id AND p.status=1
                 JOIN store_offered_service e ON e.id=a.extra_id AND e.store_id=a.store_id AND e.status=1
+                LEFT JOIN business_service parent ON parent.id=p.business_service_id
+                LEFT JOIN business_service extra ON extra.id=e.business_service_id
                 WHERE a.store_id=:store AND (:parent IS NULL OR a.parent_id=:parent)
                 ORDER BY a.parent_id, e.alias_name
                 """, new MapSqlParameterSource("store", storeId).addValue("parent", parentId),
-                (r,i) -> new AddOn(r.getLong(1), r.getLong(2), r.getString(3), r.getBigDecimal(4)));
+                (r,i) -> new AddOn(r.getLong(1), r.getLong(2), r.getString(3), r.getBigDecimal(4), r.getInt(5), r.getInt(6)));
+    }
+
+    public boolean extendsAddOnDuration(Long storeId) {
+        return capabilities.store(storeId).enabled(ADD_ON_EXTENDS_DURATION);
+    }
+
+    public int serviceMinutes(Long storeId, Long serviceId) {
+        var minutes = db.query("""
+                SELECT b.duration FROM store_offered_service s
+                JOIN business_service b ON b.id=s.business_service_id AND b.business_id=s.business_id
+                WHERE s.store_id=:store AND s.id=:service
+                """, Map.of("store", storeId, "service", serviceId),
+                (r,i) -> r.getObject(1) == null ? null : r.getLong(1));
+        if (minutes.isEmpty() || minutes.get(0) == null || minutes.get(0) < 1) return 30;
+        return (int) Math.min(minutes.get(0), 541L);
+    }
+
+    public int paidMinutes(Long storeId, long parentId, List<Long> addOnIds, int parentMinutes) {
+        if (addOnIds == null || addOnIds.isEmpty() || !extendsAddOnDuration(storeId)) return parentMinutes;
+        addOnPrices(storeId, List.of(parentId), addOnIds);
+        int extra = 0;
+        for (var row : addOns(storeId, parentId)) {
+            if (addOnIds.contains(row.extraId())) extra += Math.max(row.minutes(), 1);
+        }
+        return parentMinutes + extra;
+    }
+
+    public void applyStaffDuration(biz.craftline.server.feature.ordermanagement.domain.model.BookingDetails booking,
+                                   List<Long> storedServiceIds, Long storedServiceId, Integer storedDuration) {
+        if (booking.getSubscriptionId() != null || booking.getSubscriptionSeatId() != null) return;
+        Long storeId = booking.getStoreId();
+        Long parent = booking.getServiceId() != null ? booking.getServiceId() : storedServiceId;
+        List<Long> extras = booking.getAddOnIds();
+        if ((extras == null || extras.isEmpty()) && storedServiceIds != null && parent != null) {
+            extras = storedServiceIds.stream().filter(id -> !parent.equals(id)).toList();
+            var paired = addOns(storeId, parent).stream().map(AddOn::extraId).collect(java.util.stream.Collectors.toSet());
+            if (extras.isEmpty() || !paired.containsAll(extras)) extras = List.of();
+        }
+        if (parent == null || extras == null || extras.isEmpty()) return;
+        int parentMinutes = serviceMinutes(storeId, parent);
+        int window = paidMinutes(storeId, parent, extras, parentMinutes);
+        int requested = booking.getDurationMinutes() == null || booking.getDurationMinutes() < 1
+                ? (storedDuration == null || storedDuration < 1 ? parentMinutes : storedDuration)
+                : booking.getDurationMinutes();
+        booking.setDurationMinutes(extendsAddOnDuration(storeId) ? Math.max(requested, window) : requested);
     }
 
     public List<AddOn> storeAddOns(Long storeId) {

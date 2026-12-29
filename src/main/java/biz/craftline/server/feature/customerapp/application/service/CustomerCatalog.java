@@ -49,7 +49,7 @@ public class CustomerCatalog {
                         boolean available, boolean saved, Long catalogId, String catalogName,
                         String seller, String thumbnailUrl, List<String> categories, List<String> brands,
                         boolean pickup, boolean delivery, boolean linked, String coverage, Double distanceKm,
-                        boolean chooseEmployee) {}
+                        boolean chooseEmployee, boolean addOnExtendsDuration) {}
 
     static List<String> categories(List<CategoryEntity> rows) {
         // Older catalogs predate the status field. Only explicitly inactive rows are hidden.
@@ -317,7 +317,7 @@ public class CustomerCatalog {
                             StoreCurrency.code(store.getCountryCode()), price, "STORE", null,
                             price != null && price > 0 && stock, saved, m.getId(), m.getName(),
                             store.getBusiness().getBusinessName(), title(p.getThumbnailUrl(), m.getThumbnailUrl()),
-                            categories(m.getCategories()), brands(m.getBrands(), m.getBrand()), pickup, delivery, linked, null, null, false);
+                            categories(m.getCategories()), brands(m.getBrands(), m.getBrand()), pickup, delivery, linked, null, null, false, false);
                 });
     }
 
@@ -352,7 +352,8 @@ public class CustomerCatalog {
                             categories(m.getCategories()), brands(m.getBrands(), null),
                             false, false, linked, coverageLabel(coverage),
                             distance == null ? null : Math.round(distance * 10) / 10.0,
-                            Boolean.TRUE.equals(store.getCustomerMayChooseEmployee()));
+                            Boolean.TRUE.equals(store.getCustomerMayChooseEmployee()),
+                            policy.enabled(Capability.ADD_ON_EXTENDS_DURATION));
                 });
     }
 

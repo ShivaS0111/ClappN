@@ -5,6 +5,7 @@ import java.util.List;
 public enum Capability {
     POS("Point of sale", "/pos"),
     SERVICE_ADD_ONS("Service add-ons"),
+    ADD_ON_EXTENDS_DURATION("Add-on appointment duration", 0, 1),
     PROFESSIONAL_PRICING("Professional-specific service pricing"),
     BOOKINGS("Bookings", "/bookings"),
     HOME_VISITS("Home visits", "/home-visits"),

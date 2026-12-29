@@ -13,14 +13,16 @@ public class CustomerSharedController {
     private final SharedOpsService ops;
     private final SchedulingService scheduling;
     private final CustomerNoticeService notices;
+    private final StaffAvailabilityService staffAvailability;
     public CustomerSharedController(SharedOpsService ops, SchedulingService scheduling,
-                                    CustomerNoticeService notices) {
+                                    CustomerNoticeService notices, StaffAvailabilityService staffAvailability) {
         this.ops = ops;
         this.scheduling = scheduling;
         this.notices = notices;
+        this.staffAvailability = staffAvailability;
     }
 
-    public record HoldWrite(Long storeId, String date, String time, Integer durationMinutes) {}
+    public record HoldWrite(Long storeId, String date, String time, Integer durationMinutes, Long serviceId, List<Long> addOnIds) {}
     public record WaitWrite(Long storeId, Long serviceId, String date, String time) {}
     public record NoticeChange(List<Long> ids, String status) {}
 
@@ -35,7 +37,12 @@ public class CustomerSharedController {
     @RequirePermission("booking.create")
     public ResponseEntity<APIResponse<SchedulingService.Hold>> hold(@RequestBody HoldWrite body) {
         ops.requireCustomerStore(body.storeId());
-        return APIResponse.success(scheduling.hold(body.storeId(), body.date(), body.time(), body.durationMinutes()),
+        Integer duration = body.durationMinutes();
+        if (body.serviceId() != null && body.addOnIds() != null && !body.addOnIds().isEmpty()) {
+            duration = staffAvailability.paidMinutes(body.storeId(), body.serviceId(), body.addOnIds(),
+                    staffAvailability.serviceMinutes(body.storeId(), body.serviceId()));
+        }
+        return APIResponse.success(scheduling.hold(body.storeId(), body.date(), body.time(), duration),
                 "Slot held");
     }
 

@@ -84,15 +84,19 @@ class CapabilityEngineTest {
             api.save(STORE,10L,key,off);
             assertThrows(AccessDeniedException.class, () -> engine.require(10L,key));
             assertTrue(engine.disabledPaths(owner).containsAll(key.paths));
-            engine.require(11L,key);
+            if (key.platformDefault == 1) engine.require(11L,key);
+            else assertFalse(engine.store(11L).enabled(key));
             api.save(STORE,10L,key,new CapabilityController.Change("INHERIT",null));
-            engine.require(10L,key);
+            if (key.platformDefault == 1) engine.require(10L,key);
+            else assertFalse(engine.store(10L).enabled(key));
         }
     }
 
     @Test void addOnsArePairedScopedAndRetainedWhileDisabled() {
-        jdbc.execute("CREATE TABLE store_offered_service(id BIGINT, store_id BIGINT, alias_name VARCHAR(64), status INT)");
-        jdbc.execute("INSERT INTO store_offered_service VALUES(3,10,'Cut',1),(4,10,'Wash',1),(5,11,'Style',1)");
+        jdbc.execute("CREATE TABLE business_service(id BIGINT, duration BIGINT)");
+        jdbc.execute("INSERT INTO business_service VALUES(30,45),(40,20)");
+        jdbc.execute("CREATE TABLE store_offered_service(id BIGINT, store_id BIGINT, alias_name VARCHAR(64), status INT, business_service_id BIGINT)");
+        jdbc.execute("INSERT INTO store_offered_service VALUES(3,10,'Cut',1,30),(4,10,'Wash',1,40),(5,11,'Style',1,30)");
         jdbc.execute("CREATE TABLE service_add_on(store_id BIGINT,parent_id BIGINT,extra_id BIGINT,price DECIMAL(12,2))");
         jdbc.execute("INSERT INTO service_add_on VALUES(10,3,4,75)");
         var staff = new biz.craftline.server.feature.sharedops.StaffAvailabilityService(
@@ -110,8 +114,21 @@ class CapabilityEngineTest {
         assertThrows(AccessDeniedException.class, () -> staff.saveAddOn(10L,3,4,null,true));
         api.save(STORE,10L,SERVICE_ADD_ONS,new CapabilityController.Change("INHERIT",null));
         assertEquals(1, staff.storeAddOns(10L).size());
+        assertEquals(45, staff.storeAddOns(10L).get(0).parentMinutes());
+        assertEquals(20, staff.storeAddOns(10L).get(0).minutes());
+        assertEquals(45, staff.paidMinutes(10L, 3L, java.util.List.of(4L), 45));
+        api.save(STORE,10L,ADD_ON_EXTENDS_DURATION,on);
+        assertEquals(65, staff.paidMinutes(10L, 3L, java.util.List.of(4L), 45));
+        api.save(STORE,10L,ADD_ON_EXTENDS_DURATION,new CapabilityController.Change("INHERIT",null));
         jdbc.execute("UPDATE store_offered_service SET status=0 WHERE id=4");
         assertTrue(staff.storeAddOns(10L).isEmpty());
+    }
+
+    @Test void addOnDurationStaysOffUntilAStoreEnablesExtension() {
+        assertFalse(engine.store(10L).enabled(ADD_ON_EXTENDS_DURATION));
+        api.save(STORE,10L,ADD_ON_EXTENDS_DURATION,on);
+        assertTrue(engine.store(10L).enabled(ADD_ON_EXTENDS_DURATION));
+        assertFalse(engine.store(11L).enabled(ADD_ON_EXTENDS_DURATION));
     }
 
     @Test void disabledProfessionalPricesAreHiddenAndRetained() {

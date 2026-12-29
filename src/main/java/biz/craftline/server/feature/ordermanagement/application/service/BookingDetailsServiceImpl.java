@@ -111,6 +111,7 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
             ids.addAll(extras.keySet());
             bookingDetails.setServiceIds(ids);
         }
+        staffAvailability.applyStaffDuration(bookingDetails, null, bookingDetails.getServiceId(), null);
         var assignments = bookingDetails.getServiceStaff();
         if (assignments != null && !assignments.isEmpty()) {
             if (!extras.isEmpty()) throw new IllegalArgumentException("Add-ons share the base professional");
@@ -174,6 +175,9 @@ public class BookingDetailsServiceImpl implements BookingDetailsService {
             bookingDetails.setServiceIds(withServices(BookingDetailsEntityMapper.toModel(existing)).getServiceIds());
             bookingDetails.setServiceId(existing.getServiceId());
         }
+        if (bookingDetails.getDurationMinutes() == null) bookingDetails.setDurationMinutes(existing.getDurationMinutes());
+        staffAvailability.applyStaffDuration(bookingDetails, stored.getServiceIds(), stored.getServiceId(), existing.getDurationMinutes());
+        entity.setDurationMinutes(bookingDetails.getDurationMinutes());
         if (bookingDetails.getMeetingLink() == null) {
             bookingDetails.setMeetingLink(existing.getMeetingLink());
         }
