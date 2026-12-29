@@ -247,6 +247,9 @@ public class StaffAvailabilityService {
                 SELECT m.id, COALESCE(NULLIF(p.name,''), CONCAT('Employee ', m.id)) AS name
                 FROM membership m
                 JOIN membership_store_scope s ON s.membership_id=m.id
+                JOIN store branch ON branch.id=s.store_id AND branch.business_id=m.business_id
+                JOIN user u ON u.id=m.user_id AND u.enabled AND u.account_non_locked
+                    AND u.account_non_expired AND u.credentials_non_expired
                 LEFT JOIN employee_profile p ON p.membership_id=m.id
                 WHERE s.store_id=:store AND m.status='ACTIVE'
                 ORDER BY name, m.id
@@ -292,6 +295,9 @@ public class StaffAvailabilityService {
         Integer count = db.queryForObject("""
                 SELECT COUNT(*) FROM membership m
                 JOIN membership_store_scope s ON s.membership_id=m.id
+                JOIN store branch ON branch.id=s.store_id AND branch.business_id=m.business_id
+                JOIN user u ON u.id=m.user_id AND u.enabled AND u.account_non_locked
+                    AND u.account_non_expired AND u.credentials_non_expired
                 WHERE m.id=:member AND s.store_id=:store AND m.status='ACTIVE'
                 """, Map.of("member", membershipId, "store", storeId), Integer.class);
         if (count == null || count == 0) throw new IllegalArgumentException("Choose an active employee assigned to this store");

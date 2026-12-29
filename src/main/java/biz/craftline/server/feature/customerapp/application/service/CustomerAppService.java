@@ -141,7 +141,9 @@ public class CustomerAppService {
         var hours = scheduling.window(storeId);
         List<Long> serviceIds = serviceId == null ? List.of() : List.of(serviceId);
         List<CustomerSlotDTO> slots = new ArrayList<>();
-        for (LocalTime time = hours.start(); !time.plusMinutes(duration).isAfter(hours.end()); time = time.plusMinutes(SLOT_MINUTES)) {
+        for (int second = hours.start().toSecondOfDay(); second + duration * 60 <= hours.end().toSecondOfDay();
+                second += SLOT_MINUTES * 60) {
+            LocalTime time = LocalTime.ofSecondOfDay(second);
             if (day.equals(LocalDate.now()) && !time.isAfter(LocalTime.now())) {
                 continue;
             }
@@ -200,18 +202,19 @@ public class CustomerAppService {
         booking.setServiceIds(request.getServiceIds());
         LocalDate day = parseDate(request.getAppointmentDate());
         LocalTime start = parseTime(request.getAppointmentTime());
-        checkTime(store.getId(), day, start, SLOT_MINUTES);
+        int duration = packageMinutes(request, seat);
+        checkTime(store.getId(), day, start, duration);
         if (day.isBefore(sold.getStartDate()) || day.isAfter(sold.getEndDate()))
             throw new IllegalArgumentException("Choose a date within the subscription period");
-        if (scheduling.occupiedByHold(store.getId(), day, start, SLOT_MINUTES, securityContextService.getCurrentUserId()))
+        if (scheduling.occupiedByHold(store.getId(), day, start, duration, securityContextService.getCurrentUserId()))
             throw new IllegalArgumentException("Choose another time");
         booking.setAppointmentDate(toDate(day));
         booking.setAppointmentTime(start.toString().substring(0, 5));
         booking.setLocationType(request.getLocationType());
         booking.setAddress("HOME".equalsIgnoreCase(request.getLocationType()) ? request.getAddress() : null);
-        booking.setDurationMinutes(SLOT_MINUTES);
+        booking.setDurationMinutes(duration);
         booking.setBookingStatus("BOOKING_PLACED");
-        booking.setStaffId(resolveStaff(store, request.getStaffId(), day, start, SLOT_MINUTES, null, request.getServiceIds()));
+        booking.setStaffId(resolveStaff(store, request.getStaffId(), day, start, duration, null, request.getServiceIds()));
         subscriptionBookingService.validateNewBooking(booking);
         bookingVisitService.lockEmployees(booking);
         bookingVisitService.validate(booking);
@@ -227,6 +230,36 @@ public class CustomerAppService {
     public List<biz.craftline.server.feature.sharedops.StaffAvailabilityService.AddOn> addOns(Long storeId, Long serviceId) {
         requireBookableStore(storeId, serviceId);
         return staffAvailability.addOns(storeId, serviceId);
+    }
+
+    private int serviceMinutes(Long storeId, Long serviceId) {
+        var minutes = jdbc.queryForList("""
+                SELECT b.duration FROM store_offered_service s
+                JOIN business_service b ON b.id=s.business_service_id AND b.business_id=s.business_id
+                WHERE s.store_id=? AND s.id=?
+                """, Long.class, storeId, serviceId);
+        if (minutes.isEmpty() || minutes.get(0) == null || minutes.get(0) < 1) return SLOT_MINUTES;
+        return (int) Math.min(minutes.get(0), 541L);
+    }
+
+    int packageMinutes(CustomerBookingRequest request, CustomerSubscriptionSeatEntity seat) {
+        var ids = request.getServiceIds();
+        if (ids == null || ids.isEmpty() || ids.stream().anyMatch(Objects::isNull) || new java.util.HashSet<>(ids).size() != ids.size())
+            throw new IllegalArgumentException("Choose distinct package services");
+        Long store = seat.getSubscription().getStoreId();
+        if (request.getPreviousBookingId() != null) {
+            var previous = requireOwnBooking(request.getPreviousBookingId());
+            if (!Objects.equals(previous.getStoreId(), store)
+                    || !Objects.equals(previous.getSubscriptionSeatId(), seat.getId())
+                    || !biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses
+                            .closesBookingWork(previous.getBookingStatus())
+                    || !withServices(BookingDetailsEntityMapper.toModel(previous)).getServiceIds().equals(ids)) {
+                throw new IllegalArgumentException("Choose the original completed package visit");
+            }
+            if (previous.getDurationMinutes() != null && previous.getDurationMinutes() > 0)
+                return previous.getDurationMinutes();
+        }
+        return ids.stream().mapToInt(id -> serviceMinutes(store, id)).sum();
     }
 
     private BookingDetailsDTO bookService(CustomerBookingRequest request) {
@@ -285,7 +318,7 @@ public class CustomerAppService {
     static void checkTime(LocalDate day, LocalTime time, int duration, LocalTime start, LocalTime end) {
         if (!LocalDateTime.of(day, time).isAfter(LocalDateTime.now()) || time.isBefore(start)
                 || time.getMinute() % SLOT_MINUTES != 0 || duration < 1 || duration > 540
-                || time.isAfter(end.minusMinutes(duration)))
+                || time.toSecondOfDay() + duration * 60 > end.toSecondOfDay())
             throw new IllegalArgumentException("Choose an available future appointment");
     }
 
@@ -562,6 +595,7 @@ public class CustomerAppService {
                 visit.setAvailableVisits(Math.max(0, row.getRemainingVisits() - pending));
             servicesOfferedByStoreRepository.findById(row.getStoreServiceId()).ifPresent(offering -> {
                 visit.setServiceName(offering.getAliasName());
+                visit.setDurationMinutes(serviceMinutes(sold.getStoreId(), row.getStoreServiceId()));
                 visit.setVisitLocation(offering.getVisitLocation());
             });
             dto.getVisits().add(visit);
@@ -570,7 +604,7 @@ public class CustomerAppService {
     }
 
     private List<MembershipEntity> storeEmployees(Long storeId) {
-        return membershipRepository.findByStoreScopeIn(List.of(storeId)).stream()
+        return membershipRepository.findBookableStaff(storeId).stream()
                 .filter(MembershipEntity::isActive)
                 .toList();
     }

@@ -8,6 +8,7 @@ import java.util.List;
 public class CustomerBookingRequest {
     private Long storeId;
     private Long subscriptionSeatId;
+    private Long previousBookingId;
     private List<Long> serviceIds;
     private List<Long> addOnIds;
     private String appointmentDate;

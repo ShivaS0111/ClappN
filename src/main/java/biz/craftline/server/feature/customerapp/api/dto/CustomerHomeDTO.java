@@ -51,6 +51,7 @@ public class CustomerHomeDTO {
     public static class VisitViewDTO {
         private Long storeServiceId;
         private String serviceName;
+        private Integer durationMinutes;
         private String visitLocation;
         private Boolean unlimited;
         private Integer remainingVisits;

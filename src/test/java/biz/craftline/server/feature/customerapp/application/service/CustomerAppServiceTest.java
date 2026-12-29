@@ -68,6 +68,39 @@ class CustomerAppServiceTest {
     @InjectMocks CustomerAppService service;
 
     @Test
+    void packageWindowComesFromTheSameCompletedVisitOrCurrentServices() {
+        var request = new CustomerBookingRequest();
+        var seat = seat(2L, 1L);
+        request.setServiceIds(List.of(6L, 7L));
+        when(jdbc.queryForList(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(Long.class),
+                org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq(6L))).thenReturn(List.of(45L));
+        assertEquals(75, service.packageMinutes(request, seat));
+        request.setPreviousBookingId(22L);
+        var prior = new BookingDetailsEntity();
+        prior.setId(22L);
+        prior.setStoreId(1L);
+        prior.setCustomerId(1L);
+        prior.setSubscriptionSeatId(2L);
+        prior.setBookingStatus("SERVICE_COMPLETED");
+        prior.setDurationMinutes(60);
+        when(bookingDetailsRepository.findById(22L)).thenReturn(Optional.of(prior));
+        when(securityContextService.getCurrentUserId()).thenReturn(10L);
+        when(customerRepository.findByUserId(10L)).thenReturn(List.of(customer(1L, 10L)));
+        when(bookingServiceRepository.findByBookingIdOrderById(22L)).thenReturn(request.getServiceIds().stream().map(id -> {
+            var row = new biz.craftline.server.feature.ordermanagement.infra.entity.BookingServiceEntity();
+            row.setStoreServiceId(id);
+            return row;
+        }).toList());
+        assertEquals(60, service.packageMinutes(request, seat));
+        assertThrows(IllegalArgumentException.class, () -> service.packageMinutes(request, seat(3L, 1L)));
+        prior.setBookingStatus("CANCELLED");
+        assertThrows(IllegalArgumentException.class, () -> service.packageMinutes(request, seat));
+        prior.setBookingStatus("SERVICE_COMPLETED");
+        request.setServiceIds(List.of(7L));
+        assertThrows(IllegalArgumentException.class, () -> service.packageMinutes(request, seat));
+    }
+
+    @Test
     void onlyTheCustomerCanRateACompletedVisit() {
         var booking = new BookingDetailsEntity();
         booking.setCustomerId(1L);
@@ -138,7 +171,7 @@ class CustomerAppServiceTest {
         store.setCustomerMayChooseEmployee(true);
         store.setCustomerCancelHours(2);
         var employee = biz.craftline.server.feature.membership.infra.entity.MembershipEntity.builder().id(7L).build();
-        when(membershipRepository.findByStoreScopeIn(List.of(1L))).thenReturn(List.of(employee));
+        when(membershipRepository.findBookableStaff(1L)).thenReturn(List.of(employee));
         when(scheduling.window(1L)).thenReturn(new biz.craftline.server.feature.sharedops.StoreHours.Window(
                 LocalTime.of(9, 0), LocalTime.of(18, 0)));
 
