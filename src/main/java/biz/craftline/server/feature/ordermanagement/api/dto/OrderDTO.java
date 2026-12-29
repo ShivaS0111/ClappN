@@ -57,6 +57,7 @@ public class OrderDTO {
     private String notes;
     private boolean customerPickup;
     private boolean customerDelivery;
+    private Double deliveryFee;
 
     /** List of order items */
     private List<OrderItemDTO> items;

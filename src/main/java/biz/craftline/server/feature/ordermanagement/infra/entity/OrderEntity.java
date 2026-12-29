@@ -58,6 +58,8 @@ public class OrderEntity {
     private boolean customerPickup;
     @Column(name = "customer_delivery", nullable = false, updatable = false)
     private boolean customerDelivery;
+    @Column(name = "delivery_fee", nullable = false)
+    private BigDecimal deliveryFee = BigDecimal.ZERO;
     private LocalDateTime cashRefundedAt;
     private Long cashRefundedBy;
     private Long cashRefundedMinor;

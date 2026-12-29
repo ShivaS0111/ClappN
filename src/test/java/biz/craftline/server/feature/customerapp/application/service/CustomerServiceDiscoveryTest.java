@@ -36,7 +36,8 @@ class CustomerServiceDiscoveryTest {
     private final OrderCatalogPriceResolver prices = mock(OrderCatalogPriceResolver.class);
     private final CustomerCatalog catalog = new CustomerCatalog(capabilities, auth, customers, stores,
             mock(ProductsOfferedByStoreRepository.class), services, mock(BusinessProductJpaRepository.class),
-            masters, prices, mock(ProductLotRepository.class), mock(OrderRepository.class), mock(JdbcTemplate.class));
+            masters, prices, mock(ProductLotRepository.class), mock(OrderRepository.class), mock(JdbcTemplate.class),
+            mock(biz.craftline.server.feature.ordermanagement.application.service.DeliveryRules.class));
     private final ServiceCoverage.Search hyderabad = new ServiceCoverage.Search("Hyderabad", null, null, null, null);
     private StoreOfferedServiceEntity covered;
 

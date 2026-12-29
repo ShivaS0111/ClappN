@@ -161,6 +161,19 @@ public class InvoiceServiceImpl implements InvoiceDomainService {
                     .billDiscountShare(oi.getBillDiscountShare())
                     .build());
         }
+        if (order.getDeliveryFee() != null && order.getDeliveryFee().signum() > 0) {
+            invoiceItemRepository.save(InvoiceItemEntity.builder()
+                    .invoiceId(saved.getId())
+                    .productId(0L)
+                    .itemName("Delivery fee")
+                    .quantity(1)
+                    .unitPrice(order.getDeliveryFee())
+                    .gstMode("NONE")
+                    .gstRate(BigDecimal.ZERO)
+                    .gstAmount(BigDecimal.ZERO)
+                    .discountAmount(BigDecimal.ZERO)
+                    .build());
+        }
 
         return mapper.toDomain(saved, invoiceItemRepository.findByInvoiceId(saved.getId()));
     }

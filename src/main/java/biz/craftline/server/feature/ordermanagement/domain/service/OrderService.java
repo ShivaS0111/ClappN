@@ -23,6 +23,7 @@ public interface OrderService {
     void cancelOrder(Long id);
 
     void refundPickup(Long id);
+    void refundDelivery(Long id);
     void refundBookingCash(Long id);
     void completeOrder(Long id);
     void completeBookingOrder(Long id);

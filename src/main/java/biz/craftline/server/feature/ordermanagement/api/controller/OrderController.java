@@ -141,6 +141,13 @@ public class OrderController {
         return APIResponse.success(null, "Cash refund recorded and pickup cancelled");
     }
 
+    @PostMapping("/{id}/delivery-cash-refund")
+    @RequirePermission("order.refund")
+    public ResponseEntity<APIResponse<Void>> refundDelivery(@PathVariable Long id) {
+        orderService.refundDelivery(id);
+        return APIResponse.success(null, "Cash refund recorded and delivery cancelled");
+    }
+
     @PostMapping("/{id}/cash-receipt")
     @RequirePermission("payment.create")
     public ResponseEntity<APIResponse<OrderDTO>> recordCashReceipt(

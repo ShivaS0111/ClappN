@@ -27,6 +27,7 @@ public class OrderEntityMapper {
         entity.setBillDiscountType(model.getBillDiscountType());
         entity.setCouponCode(model.getCouponCode());
         entity.setNotes(model.getNotes());
+        entity.setDeliveryFee(model.getDeliveryFee() != null ? java.math.BigDecimal.valueOf(model.getDeliveryFee()) : java.math.BigDecimal.ZERO);
         entity.setSellerGstin(model.getSellerGstin());
         entity.setSellerTaxpayerType(model.getSellerTaxpayerType());
         entity.setSellerStateCode(model.getSellerStateCode());
@@ -64,6 +65,7 @@ public class OrderEntityMapper {
         model.setNotes(entity.getNotes());
         model.setCustomerPickup(entity.isCustomerPickup());
         model.setCustomerDelivery(entity.isCustomerDelivery());
+        model.setDeliveryFee(entity.getDeliveryFee() != null ? entity.getDeliveryFee().doubleValue() : 0.0);
         model.setSellerGstin(entity.getSellerGstin());
         model.setSellerTaxpayerType(entity.getSellerTaxpayerType());
         model.setSellerStateCode(entity.getSellerStateCode());
@@ -100,6 +102,7 @@ public class OrderEntityMapper {
                 .notes(e.getNotes())
                 .customerPickup(e.isCustomerPickup())
                 .customerDelivery(e.isCustomerDelivery())
+                .deliveryFee(e.getDeliveryFee() != null ? e.getDeliveryFee().doubleValue() : 0.0)
                 .sellerGstin(e.getSellerGstin())
                 .sellerTaxpayerType(e.getSellerTaxpayerType())
                 .sellerStateCode(e.getSellerStateCode())

@@ -55,6 +55,7 @@ class OrderServiceImplTest {
     @Mock private biz.craftline.server.feature.customermanagement.domain.service.CustomerService customerService;
     @Mock private biz.craftline.server.feature.gstcompliance.application.GstComplianceService gstComplianceService;
     @Mock private biz.craftline.server.feature.businessstore.application.service.PackagePricingService packagePricingService;
+    @Mock private biz.craftline.server.feature.ordermanagement.application.service.DeliveryRules deliveryRules;
 
     @InjectMocks
     private OrderServiceImpl orderService;
@@ -73,6 +74,7 @@ class OrderServiceImplTest {
         // Match production default unless a test overrides
         ReflectionTestUtils.setField(orderService, "acceptLowerClientDiscountDefault", true);
         lenient().when(storeRepository.lockSalesStatus(anyLong())).thenReturn(1);
+        lenient().when(deliveryRules.charge(any(), any())).thenReturn(java.math.BigDecimal.ZERO.setScale(2));
         lenient().when(storeRepository.findById(anyLong())).thenReturn(Optional.empty());
         lenient().when(orderCatalogPriceResolver.resolveUnitPrice(any(), any()))
                 .thenReturn(Optional.empty());
@@ -970,6 +972,24 @@ class OrderServiceImplTest {
         assertThrows(AccessDeniedException.class, () -> orderService.refundPickup(1L));
         assertEquals("PAYMENT_COMPLETED", order.getPaymentInfo().getStatus());
         verify(promotionService, never()).reverseRedemptions(anyLong());
+    }
+
+    @Test
+    void refundDeliveryReturnsCashBeforeDispatchAndRejectsOrdersAlreadyOut() {
+        var order = cashOrderForReceipt();
+        order.setStatus("ORDER_ACCEPTED");
+        order.setDeliveryInfo(new biz.craftline.server.feature.ordermanagement.infra.entity.DeliveryInfoEntity());
+        when(securityContextService.getCurrentUserId()).thenReturn(9L);
+        orderService.recordCashReceipt(1L, 1245L);
+        orderService.refundDelivery(1L);
+        verify(businessAuthorization).require(10L, "order.refund");
+        assertEquals("CANCELLED", order.getStatus());
+        assertEquals("PAYMENT_REFUNDED", order.getPaymentInfo().getStatus());
+        assertEquals(1245L, order.getCashRefundedMinor());
+        order.setStatus("OUT_FOR_DELIVERY");
+        order.setCashRefundedAt(null);
+        order.getPaymentInfo().setStatus("PAYMENT_COMPLETED");
+        assertThrows(IllegalStateException.class, () -> orderService.refundDelivery(1L));
     }
 
     private OrderEntity cashOrderForReceipt() {

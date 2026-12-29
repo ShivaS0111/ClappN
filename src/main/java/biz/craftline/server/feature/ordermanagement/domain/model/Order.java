@@ -61,6 +61,7 @@ public class Order {
     private String notes;
     private boolean customerPickup;
     private boolean customerDelivery;
+    private Double deliveryFee;
 
     /** List of order items */
     private List<OrderItem> items;

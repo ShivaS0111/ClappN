@@ -42,6 +42,7 @@ public class CustomerCatalog {
     private final ProductLotRepository lots;
     private final OrderRepository orders;
     private final JdbcTemplate jdbc;
+    private final biz.craftline.server.feature.ordermanagement.application.service.DeliveryRules deliveryRules;
 
     public record Key(Long storeId, String kind, Long id) {}
     public record Offer(Key key, String name, String description, String store, String address,
@@ -49,7 +50,8 @@ public class CustomerCatalog {
                         boolean available, boolean saved, Long catalogId, String catalogName,
                         String seller, String thumbnailUrl, List<String> categories, List<String> brands,
                         boolean pickup, boolean delivery, boolean linked, String coverage, Double distanceKm,
-                        boolean chooseEmployee, boolean addOnExtendsDuration) {}
+                        boolean chooseEmployee, boolean addOnExtendsDuration,
+                        Double deliveryFee, List<String> deliveryAreas) {}
 
     static List<String> categories(List<CategoryEntity> rows) {
         // Older catalogs predate the status field. Only explicitly inactive rows are hidden.
@@ -253,7 +255,7 @@ public class CustomerCatalog {
                         biz.craftline.server.feature.ordermanagement.application.enums.LifecycleStatuses.order(order.getStatus(), pickup),
                         payment == null ? null : biz.craftline.server.feature.paymentmanagement.application.PaymentStatuses.canonical(payment.getStatus()),
                         order.getTotalAmount(), order.getCurrencyCode(), pickup, delivery,
-                        order.getItems().stream().map(i -> new Line(i.getItemName(), i.getQuantity(), i.getPrice())).toList(), order.getStoreId()));
+                        purchaseLines(order), order.getStoreId()));
             }
             List<StoreEntity> candidates = customer.getStoreId() != null
                     ? stores.findById(customer.getStoreId()).stream().toList()
@@ -307,6 +309,7 @@ public class CustomerCatalog {
         Long business = store.getBusiness().getId();
         if (p.getStatus() != 1 || !store.getId().equals(p.getStoreId()) || !business.equals(p.getBusinessId())
                 || p.getBusinessProductId() == null) return Optional.empty();
+        var rule = deliveryRules.read(store.getId());
         return productMasters.findById(p.getBusinessProductId())
                 .filter(m -> m.getStatus() == 1 && business.equals(m.getBusinessId())).map(m -> {
                     Double price = prices.resolvePreviewUnitPrice(store.getId(),
@@ -317,7 +320,8 @@ public class CustomerCatalog {
                             StoreCurrency.code(store.getCountryCode()), price, "STORE", null,
                             price != null && price > 0 && stock, saved, m.getId(), m.getName(),
                             store.getBusiness().getBusinessName(), title(p.getThumbnailUrl(), m.getThumbnailUrl()),
-                            categories(m.getCategories()), brands(m.getBrands(), m.getBrand()), pickup, delivery, linked, null, null, false, false);
+                            categories(m.getCategories()), brands(m.getBrands(), m.getBrand()), pickup, delivery, linked, null, null, false, false,
+                            rule.fee().doubleValue(), rule.areas());
                 });
     }
 
@@ -353,7 +357,7 @@ public class CustomerCatalog {
                             false, false, linked, coverageLabel(coverage),
                             distance == null ? null : Math.round(distance * 10) / 10.0,
                             Boolean.TRUE.equals(store.getCustomerMayChooseEmployee()),
-                            policy.enabled(Capability.ADD_ON_EXTENDS_DURATION));
+                            policy.enabled(Capability.ADD_ON_EXTENDS_DURATION), 0.0, List.of());
                 });
     }
 
@@ -399,5 +403,13 @@ public class CustomerCatalog {
                     user, key.storeId(), key.kind(), key.id());
         }
         return save;
+    }
+
+    private List<Line> purchaseLines(biz.craftline.server.feature.ordermanagement.infra.entity.OrderEntity order) {
+        var lines = new ArrayList<>(order.getItems().stream()
+                .map(i -> new Line(i.getItemName(), i.getQuantity(), i.getPrice())).toList());
+        if (order.getDeliveryFee() != null && order.getDeliveryFee().signum() > 0)
+            lines.add(new Line("Delivery fee", 1, order.getDeliveryFee().doubleValue()));
+        return lines;
     }
 }

@@ -119,6 +119,7 @@ public class InvoicePdfService {
             case 4 -> "Package";
             default -> "Item";
         };
+        if ("Delivery fee".equals(item.getItemName())) return "Delivery fee";
         String label = kind + " #" + item.getProductId();
         if (item.getItemName() != null && !item.getItemName().isBlank()) {
             label += "\n" + item.getItemName();

@@ -64,6 +64,7 @@ public class OrderServiceImpl implements OrderService {
     private final BusinessActionAuthorization businessAuthorization;
     private final CustomerService customerService;
     private final biz.craftline.server.feature.gstcompliance.application.GstComplianceService gstComplianceService;
+    private final DeliveryRules deliveryRules;
 
     /**
      * Global fallback when place-order / store / business do not configure the flag.
@@ -348,10 +349,16 @@ public class OrderServiceImpl implements OrderService {
         request.setTotalGst(gst.total().doubleValue());
         BigDecimal payable = resolved.payable.add(gst.extra());
         if (tender != null && tender.isCash()) payable = payable.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal deliveryFee = BigDecimal.ZERO.setScale(2);
+        if (request.getDeliveryInfo() != null) {
+            deliveryFee = deliveryRules.charge(request.getStoreId(), request.getDeliveryInfo().getAddress());
+            payable = payable.add(deliveryFee);
+        }
         if ((hasGstMode || hasManual) && clientTotalAmount != null && (hasManual || request.getDiscountResolution() == null)
                 && !moneyEquals(BigDecimal.valueOf(clientTotalAmount), payable, new BigDecimal("0.02"))) {
             throw new IllegalStateException("Checkout total changed. Refresh the preview before placing the order.");
         }
+        request.setDeliveryFee(deliveryFee.doubleValue());
         request.setTotalAmount(payable.doubleValue());
         var settlement = gstComplianceService.settle(request.getStoreId(), request.getItems(), gst,
                 manual == null ? resolved.lineDiscounts : manual.gstDiscounts(), payable);
@@ -360,6 +367,7 @@ public class OrderServiceImpl implements OrderService {
         var entity = OrderEntityMapper.toEntity(request);
         entity.setCustomerPickup(customerOrder != null && !delivery);
         entity.setCustomerDelivery(customerOrder != null && delivery);
+        entity.setDeliveryFee(deliveryFee);
         entity.setCurrencyCode(currencyFor(request.getStoreId()));
         gstComplianceService.applySettlement(entity, settlement);
         entity.setBillingCustomer(billing);
@@ -575,6 +583,7 @@ public class OrderServiceImpl implements OrderService {
             existing.setNotes(order.getNotes());
             if (order.getDeliveryInfo() != null) {
                 DeliveryWorkflow.attach(existing, order.getDeliveryInfo());
+                deliveryRules.requireArea(existing.getStoreId(), existing.getDeliveryInfo().getAddress());
             }
             return OrderEntityMapper.toModel(existing);
         }
@@ -650,6 +659,34 @@ public class OrderServiceImpl implements OrderService {
                 || payment == null || !payment.isCash() || !payment.isPaidInFull(total)
                 || payment.getCashReceivedMinor() == null) {
             throw new IllegalStateException("Only fully paid, uncollected cash pickups can be refunded");
+        }
+        long minor = total.movePointRight(2).longValueExact();
+        if (payment.getCashReceivedMinor() < minor) throw new IllegalStateException("Incomplete cash receipt");
+        order.setCashRefundedMinor(minor);
+        order.setCashRefundedAt(java.time.LocalDateTime.now());
+        order.setCashRefundedBy(actor);
+        payment.setStatus(PaymentStatuses.REFUNDED);
+        finishCancellation(id, order);
+    }
+
+    @Override
+    @Transactional
+    public void refundDelivery(Long id) {
+        OrderEntity order = repository.findByIdForUpdate(id)
+                .orElseThrow(() -> new EntityNotFoundException("Order not found: " + id));
+        Long store = order.getStoreId();
+        securityContextService.validateStoreAccess(store);
+        requireActiveStore(store);
+        businessAuthorization.require(requireOrderBusiness(store), "order.refund");
+        Long actor = securityContextService.getCurrentUserId();
+        if (actor == null) throw new AccessDeniedException("Refund requires a signed-in staff member");
+        var payment = order.getPaymentInfo();
+        var total = order.getTotalAmount();
+        if (!DeliveryWorkflow.isDelivery(order) || !DeliveryWorkflow.cancellable(order)
+                || order.getCashRefundedAt() != null || total == null || total.signum() <= 0
+                || payment == null || !payment.isCash() || !payment.isPaidInFull(total)
+                || payment.getCashReceivedMinor() == null) {
+            throw new IllegalStateException("Only fully paid cash deliveries that have not gone out can be refunded");
         }
         long minor = total.movePointRight(2).longValueExact();
         if (payment.getCashReceivedMinor() < minor) throw new IllegalStateException("Incomplete cash receipt");
@@ -759,6 +796,7 @@ public class OrderServiceImpl implements OrderService {
             throw new IllegalStateException("Home delivery needs a staff checkout order");
         }
         DeliveryWorkflow.attach(entity, delivery);
+        deliveryRules.requireArea(entity.getStoreId(), entity.getDeliveryInfo().getAddress());
         return OrderEntityMapper.toModel(repository.save(entity));
     }
 
