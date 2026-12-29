@@ -153,6 +153,13 @@ class BusinessStoreEmployeeSetupIT {
             body.put("businessId", businessId);
             body.put("businessType", businessTypeId);
             body.put("address", i + "00 Main Street, Springfield");
+            body.put("area", "Downtown");
+            body.put("city", "Springfield");
+            body.put("state", "Illinois");
+            body.put("countryCode", "US");
+            body.put("offerProducts", true);
+            body.put("offerServices", true);
+            body.put("offerPackages", true);
             body.put("email", email("store" + i));
             body.put("phone", "+1-555-020" + i);
             body.put("hours", "09:00-21:00");

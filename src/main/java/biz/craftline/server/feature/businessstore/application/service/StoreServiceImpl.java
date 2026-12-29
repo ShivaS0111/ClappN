@@ -1,6 +1,8 @@
 package biz.craftline.server.feature.businessstore.application.service;
 
 import biz.craftline.server.feature.businessstore.domain.model.StoreCurrency;
+import biz.craftline.server.feature.businessstore.domain.model.StoreSetup;
+import biz.craftline.server.feature.capability.StoreCapabilitySetup;
 import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.domain.model.Business;
@@ -46,6 +48,9 @@ public class StoreServiceImpl implements StoreService {
 
     @Autowired
     BusinessActionAuthorization businessAuthorization;
+
+    @Autowired
+    StoreCapabilitySetup storeCapabilitySetup;
 
     @Override
     public List<Store> findAll() {
@@ -107,7 +112,11 @@ public class StoreServiceImpl implements StoreService {
     @Override
     public Optional<Store> findById(Long id) {
         securityContextService.validateStoreAccess(id);
-        return storeRepository.findById(id).map(storeEntityMapper::toDomain);
+        return storeRepository.findById(id).map(entity -> {
+            Store store = storeEntityMapper.toDomain(entity);
+            store.setCapabilityOverrides(storeCapabilitySetup.overrides(entity.getId()));
+            return store;
+        });
     }
 
     @Override
@@ -137,10 +146,16 @@ public class StoreServiceImpl implements StoreService {
                 .map(User::getId)
                 .orElseThrow(() -> new RuntimeException("Authenticated user not found in database"));
 
+        boolean creating = domain.getId() == null;
+        if (creating) {
+            StoreSetup.requireCreate(domain);
+        }
         StoreCurrency.code(domain.getCountryCode());
         StoreEntity entity = storeEntityMapper.toEntity(domain, owningBusiness);
         entity.setCreatedBy(loggedUserId);
-        if (domain.getId() != null) {
+        boolean setupLocation = StoreSetup.locationProvided(domain);
+        boolean setupOffers = StoreSetup.offeringsProvided(domain);
+        if (!creating) {
             storeRepository.findById(domain.getId()).ifPresent(existing -> {
                 entity.setCreatedBy(existing.getCreatedBy());
                 if (domain.getCountryCode() == null) entity.setCountryCode(existing.getCountryCode());
@@ -151,10 +166,62 @@ public class StoreServiceImpl implements StoreService {
                 if (domain.getCustomerCancelHours() == null) {
                     entity.setCustomerCancelHours(existing.getCustomerCancelHours());
                 }
+                preserveSetup(domain, entity, existing);
+                if (setupLocation || existing.getArea() != null || existing.getCity() != null) {
+                    StoreSetup.requireLocation(domain);
+                }
+                if (setupOffers) {
+                    StoreSetup.requireOfferings(domain);
+                    StoreSetup.plan(domain);
+                }
             });
         }
-        StoreEntity storeEntity = storeRepository.save(entity);
-        return storeEntityMapper.toDomain(storeEntity);
+        StoreEntity storeEntity = storeRepository.saveAndFlush(entity);
+        if (creating || setupOffers) {
+            storeCapabilitySetup.apply(storeEntity.getId(), domain);
+        }
+        Store saved = storeEntityMapper.toDomain(storeEntity);
+        saved.setCapabilityOverrides(storeCapabilitySetup.overrides(storeEntity.getId()));
+        return saved;
+    }
+
+    private static void preserveSetup(Store domain, StoreEntity entity, StoreEntity existing) {
+        boolean omittedPlace = domain.getArea() == null && domain.getCity() == null && domain.getState() == null;
+        if (domain.getArea() == null) {
+            entity.setArea(existing.getArea());
+            domain.setArea(existing.getArea());
+        }
+        if (domain.getCity() == null) {
+            entity.setCity(existing.getCity());
+            domain.setCity(existing.getCity());
+        }
+        if (domain.getState() == null) {
+            entity.setState(existing.getState());
+            domain.setState(existing.getState());
+        }
+        if (domain.getAddress() == null) {
+            entity.setAddress(existing.getAddress());
+            domain.setAddress(existing.getAddress());
+        }
+        if (domain.getLatitude() == null && domain.getLongitude() == null && omittedPlace) {
+            entity.setLatitude(existing.getLatitude());
+            entity.setLongitude(existing.getLongitude());
+            domain.setLatitude(existing.getLatitude());
+            domain.setLongitude(existing.getLongitude());
+        }
+        if (domain.getOfferProducts() == null) {
+            entity.setOfferProducts(existing.getOfferProducts());
+            domain.setOfferProducts(existing.getOfferProducts());
+        }
+        if (domain.getOfferServices() == null) {
+            entity.setOfferServices(existing.getOfferServices());
+            domain.setOfferServices(existing.getOfferServices());
+        }
+        if (domain.getOfferPackages() == null) {
+            entity.setOfferPackages(existing.getOfferPackages());
+            domain.setOfferPackages(existing.getOfferPackages());
+        }
+        if (domain.getCountryCode() == null) domain.setCountryCode(existing.getCountryCode());
     }
 
     private StoreEntity authorizeExistingStore(Long storeId, String permission) {

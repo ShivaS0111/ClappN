@@ -37,6 +37,15 @@ public class StoreDTO {
     private Long addressId;
 
     private String address;
+    private String area;
+    private String city;
+    private String state;
+    private Double latitude;
+    private Double longitude;
+    private Boolean offerProducts;
+    private Boolean offerServices;
+    private Boolean offerPackages;
+    private java.util.Map<String, Integer> capabilityOverrides;
     private String email;
     private String phone;
     private String manager;

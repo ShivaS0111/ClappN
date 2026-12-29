@@ -7,6 +7,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.Map;
 import java.util.Set;
 
 @NoArgsConstructor
@@ -33,6 +34,16 @@ public class AddNewStoreRequest {
     private long addressId;
 
     private String address;
+    private String area;
+    private String city;
+    private String state;
+    private Double latitude;
+    private Double longitude;
+    private Boolean offerProducts;
+    private Boolean offerServices;
+    private Boolean offerPackages;
+    /** Optional capability values. Omit a key, or send null, to configure it later. */
+    private Map<String, Integer> capabilities;
     private String email;
     private String phone;
     private String hours;

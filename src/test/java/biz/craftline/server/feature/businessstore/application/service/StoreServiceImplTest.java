@@ -4,6 +4,7 @@ import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.domain.model.Business;
 import biz.craftline.server.feature.businessstore.domain.model.Store;
+import biz.craftline.server.feature.capability.StoreCapabilitySetup;
 import biz.craftline.server.feature.businessstore.infra.entity.BusinessEntity;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreEntity;
 import biz.craftline.server.feature.businessstore.infra.mapper.StoreEntityMapper;
@@ -41,6 +42,7 @@ class StoreServiceImplTest {
     private SecurityContextService securityContextService;
     @Mock private BusinessActionAuthorization businessAuthorization;
     @Mock private UserService userService;
+    @Mock private StoreCapabilitySetup storeCapabilitySetup;
     @InjectMocks
     private StoreServiceImpl service;
 
@@ -69,8 +71,21 @@ class StoreServiceImplTest {
     void createBindsTheAuthorizedBusinessFromTheDatabase() {
         BusinessEntity business = BusinessEntity.builder().id(10L).build();
         when(businessRepository.findById(10L)).thenReturn(Optional.of(business));
-        Store store = Store.builder().business(Business.builder().id(10L).build()).build();
+        Store store = Store.builder()
+                .business(Business.builder().id(10L).build())
+                .storeName("Main")
+                .address("12 Lake Road")
+                .area("Karmanghat")
+                .city("Hyderabad")
+                .state("Telangana")
+                .countryCode("IN")
+                .offerProducts(true)
+                .offerServices(false)
+                .offerPackages(false)
+                .build();
         StoreEntity mapped = stubAuthorizedSave(store, business);
+        when(storeRepository.saveAndFlush(mapped)).thenReturn(StoreEntity.builder().id(44L).business(business).build());
+        when(storeEntityMapper.toDomain(any())).thenReturn(store);
 
         assertSame(store, service.save(store));
         assertSame(business, mapped.getBusiness());
@@ -99,7 +114,7 @@ class StoreServiceImplTest {
 
         assertThrows(IllegalArgumentException.class, () -> service.save(update));
         verify(businessAuthorization).require(10L, "store.update");
-        verify(storeRepository, never()).save(any());
+        verify(storeRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -120,8 +135,9 @@ class StoreServiceImplTest {
         when(userService.getUserByEmail("owner@example.test")).thenReturn(Optional.of(owner));
         StoreEntity mapped = StoreEntity.builder().business(owningBusiness).build();
         when(storeEntityMapper.toEntity(store, owningBusiness)).thenReturn(mapped);
-        when(storeRepository.save(mapped)).thenReturn(mapped);
+        when(storeRepository.saveAndFlush(mapped)).thenReturn(mapped);
         when(storeEntityMapper.toDomain(mapped)).thenReturn(store);
+        when(storeCapabilitySetup.overrides(any())).thenReturn(java.util.Map.of());
         return mapped;
     }
 

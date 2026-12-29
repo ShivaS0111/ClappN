@@ -60,6 +60,20 @@ public class StoreEntity {
     private Long addressId;
 
     private String address;
+    @Column(name = "area", length = 120)
+    private String area;
+    @Column(name = "city", length = 120)
+    private String city;
+    @Column(name = "state", length = 120)
+    private String state;
+    private Double latitude;
+    private Double longitude;
+    @Column(name = "offer_products")
+    private Boolean offerProducts;
+    @Column(name = "offer_services")
+    private Boolean offerServices;
+    @Column(name = "offer_packages")
+    private Boolean offerPackages;
     private String email;
     private String phone;
     private String manager;
