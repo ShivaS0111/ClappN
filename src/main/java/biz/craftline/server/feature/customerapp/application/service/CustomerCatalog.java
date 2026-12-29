@@ -1,5 +1,7 @@
 package biz.craftline.server.feature.customerapp.application.service;
 
+import biz.craftline.server.enums.Item;
+import biz.craftline.server.feature.businessstore.application.service.ProductSellingPriceResolver;
 import biz.craftline.server.feature.capability.*;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.domain.model.StoreCurrency;
@@ -39,6 +41,7 @@ public class CustomerCatalog {
     private final BusinessProductJpaRepository productMasters;
     private final BusinessServicesJpaRepository serviceMasters;
     private final OrderCatalogPriceResolver prices;
+    private final ProductSellingPriceResolver sellingPrices;
     private final ProductLotRepository lots;
     private final OrderRepository orders;
     private final JdbcTemplate jdbc;
@@ -51,7 +54,7 @@ public class CustomerCatalog {
                         String seller, String thumbnailUrl, List<String> categories, List<String> brands,
                         boolean pickup, boolean delivery, boolean linked, String coverage, Double distanceKm,
                         boolean chooseEmployee, boolean addOnExtendsDuration,
-                        Double deliveryFee, List<String> deliveryAreas) {}
+                        Double deliveryFee, List<String> deliveryAreas, Double mrp) {}
 
     static List<String> categories(List<CategoryEntity> rows) {
         // Older catalogs predate the status field. Only explicitly inactive rows are hidden.
@@ -322,7 +325,7 @@ public class CustomerCatalog {
                             price != null && price > 0 && stock, saved, m.getId(), m.getName(),
                             store.getBusiness().getBusinessName(), title(p.getThumbnailUrl(), m.getThumbnailUrl()),
                             categories(m.getCategories()), brands(m.getBrands(), m.getBrand()), pickup, delivery, linked, null, null, false, false,
-                            rule.fee().doubleValue(), rule.areas());
+                            rule.fee().doubleValue(), rule.areas(), productMrp(p, m));
                 });
     }
 
@@ -358,7 +361,8 @@ public class CustomerCatalog {
                             false, false, linked, coverageLabel(coverage),
                             distance == null ? null : Math.round(distance * 10) / 10.0,
                             Boolean.TRUE.equals(store.getCustomerMayChooseEmployee()),
-                            policy.enabled(Capability.ADD_ON_EXTENDS_DURATION), 0.0, List.of());
+                            policy.enabled(Capability.ADD_ON_EXTENDS_DURATION), 0.0, List.of(),
+                            m.getMrp() == null ? null : m.getMrp().doubleValue());
                 });
     }
 
@@ -379,6 +383,15 @@ public class CustomerCatalog {
 
     private String title(String alias, String fallback) {
         return alias == null || alias.isBlank() ? fallback : alias;
+    }
+
+    private Double productMrp(StoreOfferedProductEntity offering, biz.craftline.server.feature.businesstype.infra.entity.BusinessProductEntity master) {
+        Double catalog = master.getMrp() == null ? null : master.getMrp().doubleValue();
+        var price = sellingPrices.resolve(offering.getStoreId(), offering.getId(), offering.getBusinessProductId()).orElse(null);
+        if (price != null && Item.ProductLot.getType().equals(price.getItemType()) && price.getItemId() != null) {
+            return lots.findById(price.getItemId()).map(lot -> lot.getMrp() != null ? lot.getMrp() : catalog).orElse(catalog);
+        }
+        return catalog;
     }
 
     public Offer requireOffer(StoreEntity store, String kind, Long id) {

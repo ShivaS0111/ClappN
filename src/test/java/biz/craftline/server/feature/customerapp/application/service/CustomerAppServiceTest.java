@@ -186,7 +186,7 @@ class CustomerAppServiceTest {
         when(catalog.requireServiceCustomer(1L, 6L, null)).thenReturn(new CustomerCatalog.Link(customer(1L, 10L), store));
         when(catalog.requireOffer(store, "SERVICE", 6L)).thenReturn(new CustomerCatalog.Offer(
                 new CustomerCatalog.Key(1L, "SERVICE", 6L), "Cut", null, "West", null, "INR", 100.0, "STORE", 60,
-                true, false, 6L, "Cut", "Shop", null, List.of(), List.of(), false, false, true, null, null, true, false, 0.0, List.of()));
+                true, false, 6L, "Cut", "Shop", null, List.of(), List.of(), false, false, true, null, null, true, false, 0.0, List.of(), null));
         LocalDate day = LocalDate.now().plusDays(2);
         when(staffAvailability.canWork(1L, 7L, day, LocalTime.of(11, 0), 60, List.of(6L))).thenReturn(true);
         when(bookingVisitService.isStaffFree(any())).thenReturn(true);
