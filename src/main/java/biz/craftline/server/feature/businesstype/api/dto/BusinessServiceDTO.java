@@ -23,6 +23,8 @@ public class BusinessServiceDTO {
 
     private String desc;
 
+    private List<String> searchNames;
+
     private Integer status;
 
     private Long businessId;

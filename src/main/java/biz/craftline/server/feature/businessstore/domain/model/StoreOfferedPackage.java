@@ -15,6 +15,7 @@ public class StoreOfferedPackage {
     private Long id;
     private String name;
     private String description;
+    private List<String> searchNames;
     private Long storeId;
     private Integer status;
     private Set<StoreOfferedProduct> products;

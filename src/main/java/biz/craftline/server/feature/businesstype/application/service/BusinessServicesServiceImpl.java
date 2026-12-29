@@ -83,6 +83,8 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
                 catalogOwnership.resolveBusinessIdForCreate(businessService.getBusinessId()));
         assertUniqueServiceName(businessService.getBusinessId(), businessService.getServiceName(), null);
         CatalogMrp.validate(businessService.getMrp(), businessService.getAmount());
+        businessService.setSearchNames(biz.craftline.server.feature.businesstype.domain.model.CatalogSearchNames.clean(
+                businessService.getSearchNames() == null ? java.util.List.of() : businessService.getSearchNames()));
         businessService.setVisitLocation(
                 biz.craftline.server.feature.ordermanagement.application.service.VisitLocations
                         .normalizeService(businessService.getVisitLocation()));
@@ -167,10 +169,11 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
 
     @Override
     public List<BusinessService> searchByKeywordAndBusinessType(Long businessTypeId, String keyword) {
-        return repository.searchByKeywordAndBusinessType(keyword, businessTypeId)
+        return repository.findByAssignedBusinessTypeId(businessTypeId)
                 .stream()
                 .map(mapper::toDomain)
                 .filter(s -> catalogOwnership.isVisibleToCaller(s.getBusinessId()))
+                .filter(s -> matchesService(s, keyword))
                 .toList();
     }
 
@@ -179,7 +182,18 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
         return repository.findAll().stream()
                 .map(mapper::toDomain)
                 .filter(s -> catalogOwnership.isVisibleToCaller(s.getBusinessId()))
+                .filter(s -> matchesService(s, keyword))
                 .toList();
+    }
+
+    private boolean matchesService(BusinessService service, String keyword) {
+        java.util.List<String> fields = new java.util.ArrayList<>();
+        fields.add(service.getServiceName());
+        fields.add(service.getDescription());
+        fields.addAll(biz.craftline.server.feature.businesstype.domain.model.CatalogSearchNames.orEmpty(service.getSearchNames()));
+        if (service.getCategories() != null) service.getCategories().forEach(category -> fields.add(category.getName()));
+        if (service.getBrands() != null) service.getBrands().forEach(brand -> fields.add(brand.getName()));
+        return biz.craftline.server.feature.businesstype.domain.model.CatalogSearchNames.matches(keyword, fields);
     }
 
     @Override
@@ -210,6 +224,8 @@ public class BusinessServicesServiceImpl implements BusinessServicesService {
 
         if (businessService.getDescription() != null)
             service.setDescription(businessService.getDescription());
+        if (businessService.getSearchNames() != null)
+            service.setSearchNames(biz.craftline.server.feature.businesstype.domain.model.CatalogSearchNames.clean(businessService.getSearchNames()));
 
         service.setStatus(businessService.getStatus());
 

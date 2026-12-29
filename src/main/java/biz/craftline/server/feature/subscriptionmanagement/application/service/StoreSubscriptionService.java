@@ -96,6 +96,10 @@ public class StoreSubscriptionService {
         entity.setStoreId(dto.getStoreId());
         entity.setName(dto.getName().trim());
         entity.setDescription(dto.getDescription());
+        if (dto.getSearchNames() != null || entity.getId() == null) {
+            entity.setSearchNames(biz.craftline.server.feature.businesstype.domain.model.CatalogSearchNames.clean(
+                    dto.getSearchNames() == null ? java.util.List.of() : dto.getSearchNames()));
+        }
         entity.setSeatCount(dto.getSeatCount());
         entity.setTermsText(dto.getTermsText().trim());
         entity.setTermsVersion(entity.getTermsVersion() == null ? 1 : entity.getTermsVersion() + (termsChanged && entity.getId() != null ? 1 : 0));
@@ -406,6 +410,7 @@ public class StoreSubscriptionService {
         dto.setStoreId(entity.getStoreId());
         dto.setName(entity.getName());
         dto.setDescription(entity.getDescription());
+        dto.setSearchNames(entity.getSearchNames());
         dto.setSeatCount(entity.getSeatCount());
         dto.setTermsText(entity.getTermsText());
         dto.setTermsVersion(entity.getTermsVersion());

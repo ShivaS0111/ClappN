@@ -1,6 +1,7 @@
 package biz.craftline.server.feature.businesstype.application.service;
 
 import biz.craftline.server.enums.Status;
+import biz.craftline.server.feature.businesstype.domain.model.CatalogSearchNames;
 import biz.craftline.server.feature.businesstype.domain.model.Brand;
 import biz.craftline.server.feature.businesstype.domain.model.BusinessProduct;
 import biz.craftline.server.feature.businesstype.domain.model.BusinessType;
@@ -83,6 +84,7 @@ public class BusinessProductServiceImpl implements BusinessProductsService {
         product.setBusinessId(catalogOwnership.resolveBusinessIdForCreate(product.getBusinessId()));
         assertUniqueProductName(product.getBusinessId(), product.getName(), null);
         CatalogMrp.validate(product.getMrp(), product.getAmount());
+        product.setSearchNames(CatalogSearchNames.clean(product.getSearchNames() == null ? List.of() : product.getSearchNames()));
         if (product.getHsnCode() != null)
             product.setHsnCode(biz.craftline.server.feature.gstcompliance.domain.GstRules.normalizeHsn(product.getHsnCode()));
         if (product.getTaxClassification() != null)
@@ -108,6 +110,8 @@ public class BusinessProductServiceImpl implements BusinessProductsService {
 
         if (businessProduct.getDescription() != null)
             product.setDescription(businessProduct.getDescription());
+        if (businessProduct.getSearchNames() != null)
+            product.setSearchNames(CatalogSearchNames.clean(businessProduct.getSearchNames()));
 
         product.setStatus(businessProduct.getStatus());
 
@@ -259,19 +263,32 @@ public class BusinessProductServiceImpl implements BusinessProductsService {
 
     @Override
     public List<BusinessProduct> findByBusinessTypeIdAndSearch(Long businessTypeId, String keyword) {
-        return repository.searchByKeyword(keyword).stream()
+        return repository.findAll().stream()
                 .map(mapper::toDomain)
                 .filter(p -> catalogOwnership.isVisibleToCaller(p.getBusinessId()))
                 .filter(p -> matchesBusinessType(p, businessTypeId))
+                .filter(p -> matchesProduct(p, keyword))
                 .toList();
     }
 
     @Override
     public List<BusinessProduct> findBySearch(String keyword) {
-        return repository.searchByKeyword(keyword).stream()
+        return repository.findAll().stream()
                 .map(mapper::toDomain)
                 .filter(p -> catalogOwnership.isVisibleToCaller(p.getBusinessId()))
+                .filter(p -> matchesProduct(p, keyword))
                 .toList();
+    }
+
+    private boolean matchesProduct(BusinessProduct product, String keyword) {
+        List<String> fields = new ArrayList<>();
+        fields.add(product.getName());
+        fields.add(product.getDescription());
+        fields.addAll(CatalogSearchNames.orEmpty(product.getSearchNames()));
+        if (product.getCategories() != null) product.getCategories().forEach(category -> fields.add(category.getName()));
+        if (product.getBrands() != null) product.getBrands().forEach(brand -> fields.add(brand.getName()));
+        if (product.getBrand() != null) fields.add(product.getBrand().getName());
+        return CatalogSearchNames.matches(keyword, fields);
     }
 
     @Override

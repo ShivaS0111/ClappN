@@ -11,6 +11,7 @@ public class SubscriptionPackageDTO {
     private Long storeId;
     private String name;
     private String description;
+    private List<String> searchNames;
     private Integer seatCount;
     private String termsText;
     private Integer termsVersion;

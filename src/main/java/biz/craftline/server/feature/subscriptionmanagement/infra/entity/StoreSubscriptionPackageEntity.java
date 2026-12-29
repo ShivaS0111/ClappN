@@ -25,6 +25,10 @@ public class StoreSubscriptionPackageEntity {
 
     private String description;
 
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "search_names", columnDefinition = "json")
+    private java.util.List<String> searchNames;
+
     @Column(name = "seat_count", nullable = false)
     private Integer seatCount;
 

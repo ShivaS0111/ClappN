@@ -26,6 +26,7 @@ public class BusinessProductEntityMapper {
         entity.setId(domain.getId());
         entity.setName(domain.getName());
         entity.setDescription(domain.getDescription());
+        entity.setSearchNames(domain.getSearchNames());
         entity.setStatus(domain.getStatus());
         entity.setBusinessId(domain.getBusinessId());
         entity.setAmount(domain.getAmount());
@@ -47,6 +48,7 @@ public class BusinessProductEntityMapper {
                 .id(entity.getId())
                 .name(entity.getName())
                 .description(entity.getDescription())
+                .searchNames(entity.getSearchNames())
                 .status(entity.getStatus())
                 .businessId(entity.getBusinessId())
                 .businessType(entity.getBusinessType() != null

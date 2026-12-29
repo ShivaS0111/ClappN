@@ -22,6 +22,7 @@ public class BusinessServiceEntityMapper {
         entity.setId(domain.getId());
         entity.setServiceName(domain.getServiceName());
         entity.setDescription(domain.getDescription());
+        entity.setSearchNames(domain.getSearchNames());
         entity.setStatus(domain.getStatus() != null ? domain.getStatus() : 0);
         entity.setBusinessId(domain.getBusinessId());
         entity.setAmount(domain.getAmount()); // null = no business default price
@@ -49,6 +50,7 @@ public class BusinessServiceEntityMapper {
                 .id(entity.getId())
                 .serviceName(entity.getServiceName())
                 .description(entity.getDescription())
+                .searchNames(entity.getSearchNames())
                 .status(entity.getStatus())
                 .businessId(entity.getBusinessId())
                 .businessType(mapper.toDomain(entity.getBusinessType()))

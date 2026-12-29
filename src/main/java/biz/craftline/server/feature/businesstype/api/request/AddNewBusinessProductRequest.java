@@ -21,6 +21,8 @@ public class AddNewBusinessProductRequest {
 
     private String desc;
 
+    private List<String> searchNames;
+
     private int status;
 
     /** Tenant that owns this catalog item. Required for non–SYSTEM_ADMIN creators. */

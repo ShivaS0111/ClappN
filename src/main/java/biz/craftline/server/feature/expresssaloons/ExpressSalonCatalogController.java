@@ -86,7 +86,8 @@ public class ExpressSalonCatalogController {
                                     text(offering.getThumbnailUrl(), item.getThumbnailUrl()),
                                     item.getCategories().stream().map(CategoryEntity::getName).toList(),
                                     item.getBrands().stream().map(BrandEntity::getName).toList(),
-                                    item.getMrp(), price, Math.max(0, available)));
+                                    item.getMrp(), price, Math.max(0, available),
+                                    biz.craftline.server.feature.businesstype.domain.model.CatalogSearchNames.orEmpty(item.getSearchNames())));
                         });
             }
 
@@ -106,7 +107,8 @@ public class ExpressSalonCatalogController {
                                     text(offering.getDescription(), item.getDescription()),
                                     text(offering.getThumbnailUrl(), item.getThumbnailUrl()),
                                     item.getCategories().stream().map(CategoryEntity::getName).toList(),
-                                    item.getMinCost(), price, item.getDuration()));
+                                    item.getMinCost(), price, item.getDuration(),
+                                    biz.craftline.server.feature.businesstype.domain.model.CatalogSearchNames.orEmpty(item.getSearchNames())));
                         });
             }
             retail.sort(Comparator.comparing(Product::name, String.CASE_INSENSITIVE_ORDER));
@@ -129,7 +131,7 @@ public class ExpressSalonCatalogController {
     public record Branch(long id, String name, String address, String hours, String phone, String email,
                          List<Product> products, List<Service> services) {}
     public record Product(long id, String name, String description, String image, List<String> categories,
-                          List<String> brands, Float mrp, Double price, int available) {}
+                          List<String> brands, Float mrp, Double price, int available, List<String> searchNames) {}
     public record Service(long id, String name, String description, String image, List<String> categories,
-                          Float startingPrice, Double price, Long durationMinutes) {}
+                          Float startingPrice, Double price, Long durationMinutes, List<String> searchNames) {}
 }

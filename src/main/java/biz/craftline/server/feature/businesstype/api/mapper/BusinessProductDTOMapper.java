@@ -23,6 +23,7 @@ public class BusinessProductDTOMapper {
                 .id(domain.getId())
                 .name(domain.getName())
                 .desc(domain.getDescription())
+                .searchNames(domain.getSearchNames())
                 .status(domain.getStatus())
                 .businessId(domain.getBusinessId())
                 .businessType(domain.getBusinessType() != null
@@ -47,6 +48,7 @@ public class BusinessProductDTOMapper {
                 .id(dto.getId())
                 .name(dto.getName())
                 .description(dto.getDesc())
+                .searchNames(dto.getSearchNames())
                 .status(dto.getStatus())
                 .businessId(dto.getBusinessId())
                 .businessType(dto.getBusinessType() != null
@@ -74,6 +76,7 @@ public class BusinessProductDTOMapper {
         return BusinessProduct.builder()
                 .name(dto.getName())
                 .description(dto.getDesc())
+                .searchNames(dto.getSearchNames())
                 .businessId(dto.getBusinessId())
                 .businessType(businessTypeIds.isEmpty()
                         ? null : BusinessType.builder().id(businessTypeIds.get(0)).build())

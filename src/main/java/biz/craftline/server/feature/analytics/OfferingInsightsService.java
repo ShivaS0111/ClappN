@@ -151,12 +151,23 @@ public class OfferingInsightsService {
         fallback(kind, "business_type", "business_type", "business_name", types, params);
         if (kind == Kind.PRODUCT) fallback(kind, "brand", "brands", "name", brands, params);
         String duration = kind == Kind.SERVICE ? "duration" : "NULL";
-        return db.query("SELECT id, " + kind.name + ", " + duration + " FROM " + kind.catalog + " WHERE id IN (:ids)", params,
+        return db.query("SELECT id, " + kind.name + ", " + duration + ", search_names FROM " + kind.catalog + " WHERE id IN (:ids)", params,
                 (r, n) -> {
                     long id = r.getLong(1);
                     return new Catalog(id, r.getString(2), categories.getOrDefault(id, List.of()),
-                            brands.getOrDefault(id, List.of()), types.getOrDefault(id, List.of()), r.getObject(3, Long.class));
+                            brands.getOrDefault(id, List.of()), types.getOrDefault(id, List.of()), r.getObject(3, Long.class),
+                            searchNames(r.getString(4)));
                 });
+    }
+
+    private List<String> searchNames(String json) {
+        if (json == null || json.isBlank()) return List.of();
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper().readValue(json,
+                    new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {});
+        } catch (Exception ignored) {
+            return List.of();
+        }
     }
 
     private Map<Long, List<Ref>> refs(Kind kind, String suffix, String column, String table, String label,

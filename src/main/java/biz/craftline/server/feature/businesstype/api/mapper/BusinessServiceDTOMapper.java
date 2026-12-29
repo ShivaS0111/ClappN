@@ -57,6 +57,7 @@ public class BusinessServiceDTOMapper {
                             return c1;
                         }).toList() : List.of())
                 .duration(domain.getDuration())
+                .searchNames(domain.getSearchNames())
                 .thumbnailUrl(domain.getThumbnailUrl())
                 .galleryUrls(domain.getGalleryUrls())
                 .build();
@@ -67,6 +68,7 @@ public class BusinessServiceDTOMapper {
                 .id(dto.getId())
                 .serviceName(dto.getName())
                 .description(dto.getDesc())
+                .searchNames(dto.getSearchNames())
                 .status(dto.getStatus() != null ? dto.getStatus() : 0)
                 .businessId(dto.getBusinessId())
                 .businessType(dto.getBusinessType() != null
@@ -115,6 +117,7 @@ public class BusinessServiceDTOMapper {
         return BusinessService.builder()
                 .serviceName(dto.getName())
                 .description(dto.getDesc())
+                .searchNames(dto.getSearchNames())
                 .businessId(dto.getBusinessId())
                 .amount(dto.getAmount())
                 .mrp(dto.getMrp())

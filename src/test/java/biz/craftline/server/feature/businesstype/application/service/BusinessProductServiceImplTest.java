@@ -171,9 +171,9 @@ class BusinessProductServiceImplTest {
     void findBySearch_andByKeyword() {
         when(repository.findAll()).thenReturn(List.of(new BusinessProductEntity()));
         when(repository.searchByKeyword("x")).thenReturn(List.of(new BusinessProductEntity()));
-        when(mapper.toDomain(any())).thenReturn(BusinessProduct.builder().id(1L).build());
-        assertEquals(1, service.findBySearch("x").size());
-        assertEquals(1, service.findByBusinessTypeIdAndSearch(1L, "x").size());
+        when(mapper.toDomain(any())).thenReturn(BusinessProduct.builder().id(1L).name("Box").build());
+        assertEquals(1, service.findBySearch("box").size());
+        assertEquals(1, service.findByBusinessTypeIdAndSearch(1L, "box").size());
     }
 
     @Test

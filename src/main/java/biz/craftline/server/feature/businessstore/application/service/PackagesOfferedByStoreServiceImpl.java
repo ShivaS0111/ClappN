@@ -154,6 +154,7 @@ public class PackagesOfferedByStoreServiceImpl implements StoreOfferedPackageSer
         pkg.setId(e.getId());
         pkg.setName(e.getName());
         pkg.setDescription(e.getDescription());
+        pkg.setSearchNames(e.getSearchNames());
         pkg.setStoreId(e.getStoreId());
         pkg.setStatus(e.getStatus());
         pkg.setPrice(e.getPrice());
@@ -192,6 +193,9 @@ public class PackagesOfferedByStoreServiceImpl implements StoreOfferedPackageSer
         e.setId(pkg.getId());
         e.setName(pkg.getName());
         e.setDescription(pkg.getDescription());
+        if (pkg.getSearchNames() != null) {
+            e.setSearchNames(biz.craftline.server.feature.businesstype.domain.model.CatalogSearchNames.clean(pkg.getSearchNames()));
+        }
         e.setStoreId(pkg.getStoreId());
         e.setStatus(pkg.getStatus() != null ? pkg.getStatus() : 1);
         e.setPrice(pkg.getPrice());

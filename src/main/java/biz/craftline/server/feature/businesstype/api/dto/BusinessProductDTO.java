@@ -24,6 +24,8 @@ public class BusinessProductDTO {
 
     private String desc;
 
+    private List<String> searchNames;
+
     private int status;
 
     private Long businessId;

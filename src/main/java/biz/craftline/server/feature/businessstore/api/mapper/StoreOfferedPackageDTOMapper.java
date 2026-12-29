@@ -18,6 +18,7 @@ public class StoreOfferedPackageDTOMapper {
         dto.setStoreId(pkg.getStoreId());
         dto.setName(pkg.getName());
         dto.setDescription(pkg.getDescription());
+        dto.setSearchNames(pkg.getSearchNames());
         dto.setPrice(pkg.getPrice());
         dto.setSuggestedPrice(pkg.getSuggestedPrice());
         dto.setPurchaseCost(pkg.getPurchaseCost());
@@ -51,6 +52,7 @@ public class StoreOfferedPackageDTOMapper {
         pkg.setStoreId(dto.getStoreId());
         pkg.setName(dto.getName());
         pkg.setDescription(dto.getDescription());
+        pkg.setSearchNames(dto.getSearchNames());
         pkg.setPrice(dto.getPrice());
         pkg.setAvailable(dto.getAvailable());
         pkg.setStatus(dto.getStatus() != null ? dto.getStatus() : (Boolean.FALSE.equals(dto.getAvailable()) ? 0 : 1));

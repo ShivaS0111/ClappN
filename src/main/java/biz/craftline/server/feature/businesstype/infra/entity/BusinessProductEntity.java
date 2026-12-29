@@ -29,6 +29,10 @@ public class BusinessProductEntity {
     @Column(name = "description")
     private String description;
 
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "search_names", columnDefinition = "json")
+    private List<String> searchNames;
+
     private int status;
 
     /** Owning tenant business; null = platform/shared template. */

@@ -12,7 +12,7 @@ public record OfferingInsights(String from, String to, String today, boolean sal
 
     /** Attributes of the business catalog item an offering points to. */
     public record Catalog(long id, String name, List<Ref> categories, List<Ref> brands, List<Ref> businessTypes,
-                          Long duration) {}
+                          Long duration, List<String> searchNames) {}
 
     public record Activity(long offeringId, long orders, long quantity, Map<String, BigDecimal> revenue,
                            long bookings, long completedBookings, long upcomingBookings, Double rating, long ratings) {}

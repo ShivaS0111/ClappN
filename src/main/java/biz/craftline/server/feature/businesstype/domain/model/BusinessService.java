@@ -15,6 +15,7 @@ public class BusinessService {
     private Long id;
     private String serviceName;
     private String description;
+    private List<String> searchNames;
     private Integer status;
     /** Owning tenant business; null = platform/shared template. */
     private Long businessId;

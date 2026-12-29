@@ -14,6 +14,7 @@ public class StoreOfferedPackageDTO {
     private Long storeId;
     private String name;
     private String description;
+    private List<String> searchNames;
     private Set<Long> productIds;
     private Set<Long> serviceIds;
     private List<PackageItemDTO> items;

@@ -30,6 +30,10 @@ public class StoreOfferedPackageEntity {
 
     private String description;
 
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "search_names", columnDefinition = "json")
+    private List<String> searchNames;
+
     @Column(name = "store_id", nullable = false)
     private Long storeId;
 
