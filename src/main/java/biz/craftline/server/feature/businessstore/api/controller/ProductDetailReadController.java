@@ -29,7 +29,7 @@ public class ProductDetailReadController {
     private final JdbcTemplate jdbc;
 
     public record Review(Long id, String displayName, int rating, String comment, LocalDateTime createdAt) {}
-    public record ProductOrder(Long id, Long customerId, LocalDateTime orderDate, String status,
+    public record ProductOrder(Long id, Long customerId, String customerName, LocalDateTime orderDate, String status,
                                String paymentStatus, String paymentMethod, int quantity, double lineAmount, String currencyCode) {}
 
     @GetMapping("/reviews")
@@ -77,7 +77,8 @@ public class ProductDetailReadController {
                     - Optional.ofNullable(line.getDiscountAmount()).orElse(0.0)).sum();
             var payment = order.getPaymentInfo();
             String paymentStatus = payment == null ? null : Optional.ofNullable(payment.getPaymentStatus()).orElse(payment.getStatus());
-            result.add(new ProductOrder(order.getId(), order.getCustomerId(), order.getOrderDate(), order.getStatus(),
+            String customerName = order.getBillingCustomer() == null ? null : order.getBillingCustomer().getName();
+            result.add(new ProductOrder(order.getId(), order.getCustomerId(), customerName, order.getOrderDate(), order.getStatus(),
                     paymentStatus, payment == null ? null : payment.getPaymentMethod(), quantity, amount, order.getCurrencyCode()));
         }
         result.sort(Comparator.comparing(ProductOrder::orderDate, Comparator.nullsLast(Comparator.reverseOrder())));
