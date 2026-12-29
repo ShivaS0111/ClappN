@@ -19,6 +19,9 @@ public class CustomerHomeDTO {
         private Long storeId;
         private String storeName;
         private String packageName;
+        private Long previousSubscriptionId;
+        private LocalDate purchasedOn;
+        private List<VisitEntry> history = new ArrayList<>();
         private String status;
         private LocalDate startDate;
         private LocalDate endDate;
@@ -40,6 +43,8 @@ public class CustomerHomeDTO {
         private Integer seatNumber;
     }
 
+    public record VisitEntry(Long bookingId, Long storeServiceId, String status) {}
+
     @Data
     public static class VisitViewDTO {
         private Long storeServiceId;
@@ -48,5 +53,8 @@ public class CustomerHomeDTO {
         private Boolean unlimited;
         private Integer remainingVisits;
         private Integer reservedVisits;
+        private Integer visitQuota;
+        private Integer usedVisits;
+        private Integer availableVisits;
     }
 }

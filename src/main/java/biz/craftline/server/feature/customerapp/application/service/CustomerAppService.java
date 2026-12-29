@@ -93,6 +93,12 @@ public class CustomerAppService {
             }
             home.getSubscriptions().add(toSubscriptionView(sold, seat));
         }
+        for (var term : home.getSubscriptions()) {
+            if (!seenSubscriptions.contains(term.getPreviousSubscriptionId())) term.setPreviousSubscriptionId(null);
+        }
+        home.getSubscriptions().sort(java.util.Comparator.comparing(
+                CustomerHomeDTO.CustomerSubscriptionViewDTO::getStartDate,
+                java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
         List<BookingDetailsDTO> bookings = new ArrayList<>();
         for (CustomerEntity customer : customers) {
             for (BookingDetailsEntity entity : bookingDetailsRepository.findByCustomerId(customer.getId())) {
@@ -473,7 +479,10 @@ public class CustomerAppService {
         dto.setStoreId(sold.getStoreId());
         dto.setStoreName(store == null ? null : store.getStoreName());
         packageRepository.findById(sold.getPackageId()).map(StoreSubscriptionPackageEntity::getName).ifPresent(dto::setPackageName);
-        dto.setStatus(sold.getStatus());
+        dto.setPreviousSubscriptionId(sold.getPreviousSubscriptionId());
+        if (sold.getCreatedAt() != null) dto.setPurchasedOn(sold.getCreatedAt().toLocalDateTime().toLocalDate());
+        boolean expired = "ACTIVE".equals(sold.getStatus()) && sold.getEndDate() != null && sold.getEndDate().isBefore(LocalDate.now());
+        dto.setStatus(expired ? "EXPIRED" : sold.getStatus());
         dto.setStartDate(sold.getStartDate());
         dto.setEndDate(sold.getEndDate());
         dto.setAcceptedTerms(sold.getAcceptedTerms());
@@ -490,14 +499,28 @@ public class CustomerAppService {
             customerRepository.findById(seat.getCustomerId()).ifPresent(customer -> seatDto.setCustomerName(customerName(customer)));
             dto.getSeats().add(seatDto);
         }
+        // Balances belong to the whole plan. Only expose booking references for this customer's seat.
+        var used = new java.util.HashMap<Long, Integer>();
+        var reserved = new java.util.HashMap<Long, Integer>();
+        for (var entry : visitRepository.findBySubscriptionId(sold.getId())) {
+            Long serviceId = entry.getStoreServiceId();
+            if ("CONSUMED".equals(entry.getStatus())) used.merge(serviceId, 1, Integer::sum);
+            if ("RESERVED".equals(entry.getStatus())) reserved.merge(serviceId, 1, Integer::sum);
+            if (ownSeat.getId() != null && ownSeat.getId().equals(entry.getSeatId())) {
+                dto.getHistory().add(new CustomerHomeDTO.VisitEntry(entry.getBookingId(), serviceId, entry.getStatus()));
+            }
+        }
         for (CustomerSubscriptionEntitlementEntity row : entitlementRepository.findBySubscription_Id(sold.getId())) {
             CustomerHomeDTO.VisitViewDTO visit = new CustomerHomeDTO.VisitViewDTO();
             visit.setStoreServiceId(row.getStoreServiceId());
             visit.setUnlimited(row.getUnlimited());
             visit.setRemainingVisits(row.getRemainingVisits());
-            visit.setReservedVisits(visitRepository
-                    .findBySubscriptionIdAndStoreServiceIdAndStatus(sold.getId(), row.getStoreServiceId(), "RESERVED")
-                    .size());
+            int pending = reserved.getOrDefault(row.getStoreServiceId(), 0);
+            visit.setReservedVisits(pending);
+            visit.setVisitQuota(row.getVisitQuota());
+            visit.setUsedVisits(used.getOrDefault(row.getStoreServiceId(), 0));
+            if (!Boolean.TRUE.equals(row.getUnlimited()) && row.getRemainingVisits() != null)
+                visit.setAvailableVisits(Math.max(0, row.getRemainingVisits() - pending));
             servicesOfferedByStoreRepository.findById(row.getStoreServiceId()).ifPresent(offering -> {
                 visit.setServiceName(offering.getAliasName());
                 visit.setVisitLocation(offering.getVisitLocation());

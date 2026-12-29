@@ -66,6 +66,48 @@ class CustomerAppServiceTest {
     @Mock biz.craftline.server.feature.customermanagement.infra.mapper.CustomerEntityMapper customerMapper;
     @InjectMocks CustomerAppService service;
 
+    @Test
+    void membershipBalancesAreSharedButVisitReferencesArePersonal() {
+        var sold = new CustomerSubscriptionEntity();
+        sold.setId(10L);
+        sold.setPreviousSubscriptionId(9L);
+        sold.setStoreId(1L);
+        sold.setPackageId(2L);
+        sold.setStatus("ACTIVE");
+        sold.setEndDate(java.time.LocalDate.now().minusDays(1));
+        var seat = new CustomerSubscriptionSeatEntity();
+        seat.setId(4L);
+        seat.setSubscription(sold);
+        when(securityContextService.getCurrentUserId()).thenReturn(7L);
+        when(seatRepository.findByUserId(7L)).thenReturn(List.of(seat));
+        var item = new biz.craftline.server.feature.subscriptionmanagement.infra.entity.CustomerSubscriptionEntitlementEntity();
+        item.setStoreServiceId(3L);
+        item.setRemainingVisits(4);
+        item.setVisitQuota(5);
+        item.setUnlimited(false);
+        when(entitlementRepository.findBySubscription_Id(10L)).thenReturn(List.of(item));
+        when(visitRepository.findBySubscriptionId(10L)).thenReturn(List.of(
+                visit(4L, 50L, "CONSUMED"), visit(5L, 51L, "RESERVED"), visit(4L, 52L, "RESTORED")));
+        var term = service.home().getSubscriptions().get(0);
+        assertEquals("EXPIRED", term.getStatus());
+        assertEquals(null, term.getPreviousSubscriptionId());
+        assertEquals(List.of(50L,52L), term.getHistory().stream().map(e -> e.bookingId()).toList());
+        var counts = term.getVisits().get(0);
+        assertEquals(1, counts.getUsedVisits());
+        assertEquals(1, counts.getReservedVisits());
+        assertEquals(3, counts.getAvailableVisits());
+    }
+
+    private biz.craftline.server.feature.subscriptionmanagement.infra.entity.CustomerSubscriptionVisitEntity visit(
+            long seat, long booking, String status) {
+        var row = new biz.craftline.server.feature.subscriptionmanagement.infra.entity.CustomerSubscriptionVisitEntity();
+        row.setSeatId(seat);
+        row.setBookingId(booking);
+        row.setStoreServiceId(3L);
+        row.setStatus(status);
+        return row;
+    }
+
     private StoreEntity staffedStore() {
         StoreEntity store = new StoreEntity();
         store.setId(1L);
