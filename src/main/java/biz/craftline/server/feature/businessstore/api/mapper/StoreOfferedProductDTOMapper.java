@@ -37,6 +37,7 @@ public class StoreOfferedProductDTOMapper {
         if(product.getPrice()!=null){
             dto.setPrice(storeItemPriceDTOMapper.toDTO(product.getPrice()));
         }
+        dto.setStockTracked(product.getStockTracked());
         return dto;
     }
 
@@ -51,6 +52,9 @@ public class StoreOfferedProductDTOMapper {
         dto.setCreatedBy(req.getCreatedBy());
         dto.setThumbnailUrl(req.getThumbnailUrl());
         dto.setGalleryUrls(req.getGalleryUrls());
+        if (req.getPrice() != null) {
+            dto.setPrice(StoreItemPrice.builder().price(req.getPrice()).build());
+        }
         return dto;
     }
 }

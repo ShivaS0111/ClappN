@@ -90,6 +90,9 @@ public class CustomerPickupService {
     }
 
     private void reserve(Long store, Long product, int count, Long line) {
+        if (!lots.existsByProductId(product)) {
+            return;
+        }
         var available = lots.findAvailableLotsInFefoOrderForUpdate(store, product, Pageable.unpaged());
         var stock = inventory.findByStoreIdAndProductId(store, product)
                 .orElseThrow(() -> new IllegalArgumentException("Out of stock"));

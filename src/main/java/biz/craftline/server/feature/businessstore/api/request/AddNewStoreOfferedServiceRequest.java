@@ -28,4 +28,6 @@ public class AddNewStoreOfferedServiceRequest {
 
     private String galleryUrls;
 
+    private Double sellingPrice;
+
 }

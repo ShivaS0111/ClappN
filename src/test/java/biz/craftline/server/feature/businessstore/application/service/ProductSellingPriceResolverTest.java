@@ -4,8 +4,6 @@ import biz.craftline.server.feature.businessstore.domain.model.StoreItemPrice;
 import biz.craftline.server.feature.businessstore.infra.entity.StoreItemPriceEntity;
 import biz.craftline.server.feature.businessstore.infra.mapper.StoreItemPriceEntityMapper;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreItemPriceHandleRepository;
-import biz.craftline.server.feature.businesstype.infra.entity.BusinessProductEntity;
-import biz.craftline.server.feature.businesstype.infra.repository.BusinessProductJpaRepository;
 import biz.craftline.server.feature.inventorymanagement.infra.entity.ProductLotEntity;
 import biz.craftline.server.feature.inventorymanagement.infra.repository.ProductLotRepository;
 import org.junit.jupiter.api.Test;
@@ -27,7 +25,6 @@ class ProductSellingPriceResolverTest {
     @Mock ProductLotRepository lotRepository;
     @Mock StoreItemPriceHandleRepository priceRepository;
     @Mock StoreItemPriceEntityMapper priceMapper;
-    @Mock BusinessProductJpaRepository businessProductRepository;
     @InjectMocks ProductSellingPriceResolver resolver;
 
     @Test
@@ -48,31 +45,29 @@ class ProductSellingPriceResolverTest {
     }
 
     @Test
-    void storePricePrecedesCatalogOnlyForItsOffering() {
+    void storePriceIsUsedWhenNoLotPriceExists() {
         var row = StoreItemPriceEntity.builder().itemId(50L).itemType(3L).price(65.0).build();
         var local = StoreItemPrice.builder().itemId(50L).itemType(3L).price(65.0).build();
         when(priceRepository.findActivePrices(3L, 50L, PageRequest.of(0, 1))).thenReturn(List.of(row));
         when(priceMapper.toDomain(row)).thenReturn(local);
-        var master = new BusinessProductEntity();
-        master.setAmount(90f);
-        when(businessProductRepository.findById(10L)).thenReturn(Optional.of(master));
         assertEquals(local, resolver.resolve(1L, 50L, 10L).orElseThrow());
         assertEquals(local, resolver.resolveForCheckout(1L, 50L, 10L).orElseThrow());
-        assertEquals(90.0, resolver.resolve(2L, 51L, 10L).orElseThrow().getPrice());
+        assertEquals(Optional.empty(), resolver.resolve(2L, 51L, 10L));
     }
 
     @Test
-    void allAvailableLotsUnpricedUsesBusinessDefault() {
+    void allAvailableLotsUnpricedUsesStoredOfferingPrice() {
         ProductLotEntity next = ProductLotEntity.builder().id(81L).productId(50L).storeId(1L).build();
         PageRequest first = PageRequest.of(0, 1);
+        var row = StoreItemPriceEntity.builder().itemId(50L).itemType(3L).price(75.0).build();
+        var local = StoreItemPrice.builder().itemId(50L).itemType(3L).price(75.0).build();
         when(lotRepository.findAvailableLotsInFefoOrder(1L, 50L, Pageable.unpaged())).thenReturn(List.of(next));
         when(priceRepository.findActivePrices(2L, 81L, first)).thenReturn(List.of());
-        BusinessProductEntity master = new BusinessProductEntity();
-        master.setAmount(200f);
-        when(businessProductRepository.findById(10L)).thenReturn(Optional.of(master));
+        when(priceRepository.findActivePrices(3L, 50L, first)).thenReturn(List.of(row));
+        when(priceMapper.toDomain(row)).thenReturn(local);
 
         StoreItemPrice price = resolver.resolve(1L, 50L, 10L).orElseThrow();
-        assertEquals(200.0, price.getPrice());
+        assertEquals(75.0, price.getPrice());
         assertEquals(50L, price.getItemId());
     }
 }

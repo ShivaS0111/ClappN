@@ -12,8 +12,6 @@ import biz.craftline.server.feature.businessstore.infra.repository.ProductsOffer
 import biz.craftline.server.feature.businessstore.infra.repository.ServicesOfferedByStoreRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreItemPriceHandleRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreOfferedPackageRepository;
-import biz.craftline.server.feature.businesstype.infra.entity.BusinessServiceEntity;
-import biz.craftline.server.feature.businesstype.infra.repository.BusinessServicesJpaRepository;
 import biz.craftline.server.feature.ordermanagement.domain.model.OrderItem;
 import biz.craftline.server.feature.subscriptionmanagement.infra.entity.StoreSubscriptionPackageEntity;
 import biz.craftline.server.feature.subscriptionmanagement.infra.repository.StoreSubscriptionPackageRepository;
@@ -28,8 +26,8 @@ import java.util.Optional;
 
 /**
  * Resolves sell price for an order line:
- * Products use the next available FEFO lot selling price, then the business catalog amount.
- * Services use the configured store price, then the business catalog amount.
+ * Products use the next available FEFO lot selling price, then the stored store offering price.
+ * Services use the stored store offering price.
  * Packages use the current package price after a live component refresh.
  * <p>
  * Order itemType convention (FE/orderService): 1 = PRODUCT, 2 = VIRTUAL, 3 = SERVICE, 4 = PACKAGE, 5 = SUBSCRIPTION.
@@ -47,7 +45,6 @@ public class OrderCatalogPriceResolver {
 
     private final ProductsOfferedByStoreRepository productsOfferedByStoreRepository;
     private final ServicesOfferedByStoreRepository servicesOfferedByStoreRepository;
-    private final BusinessServicesJpaRepository businessServicesJpaRepository;
     private final StoreItemPriceHandleRepository storeItemPriceHandleRepository;
     private final ProductSellingPriceResolver productSellingPriceResolver;
     private final StoreOfferedPackageRepository storeOfferedPackageRepository;
@@ -153,16 +150,9 @@ public class OrderCatalogPriceResolver {
             offering = servicesOfferedByStoreRepository.findByStoreIdAndBusinessServiceId(storeId, catalogOrOfferingId);
         }
         if (offering.isPresent()) {
-            Optional<Double> storePrice = activePrice(offering.get().getId(), Item.SERVICE.getType());
-            if (storePrice.isPresent()) {
-                return storePrice;
-            }
-            Long masterId = offering.get().getBusinessServiceId();
-            if (masterId != null) {
-                return businessServiceDefault(masterId);
-            }
+            return activePrice(offering.get().getId(), Item.SERVICE.getType());
         }
-        return businessServiceDefault(catalogOrOfferingId);
+        return Optional.empty();
     }
 
     private Optional<Double> activePrice(Long itemId, Long... itemTypes) {
@@ -174,11 +164,5 @@ public class OrderCatalogPriceResolver {
             }
         }
         return Optional.empty();
-    }
-
-    private Optional<Double> businessServiceDefault(Long businessServiceId) {
-        return businessServicesJpaRepository.findById(businessServiceId)
-                .map(BusinessServiceEntity::getAmount)
-                .map(Float::doubleValue);
     }
 }

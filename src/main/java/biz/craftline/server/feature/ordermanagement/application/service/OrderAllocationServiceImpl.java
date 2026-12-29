@@ -2,6 +2,7 @@ package biz.craftline.server.feature.ordermanagement.application.service;
 
 import biz.craftline.server.feature.inventorymanagement.domain.model.ProductLot;
 import biz.craftline.server.feature.inventorymanagement.domain.service.ProductLotService;
+import biz.craftline.server.feature.inventorymanagement.infra.repository.ProductLotRepository;
 import biz.craftline.server.feature.ordermanagement.domain.model.OrderAllocatedLot;
 import biz.craftline.server.feature.ordermanagement.infra.entity.OrderAllocatedLotEntity;
 import biz.craftline.server.feature.ordermanagement.infra.repository.OrderAllocatedLotRepository;
@@ -17,13 +18,18 @@ import java.util.List;
 public class OrderAllocationServiceImpl {
 
     private final ProductLotService productLotService;
+    private final ProductLotRepository lotRepository;
     private final OrderAllocatedLotRepository allocatedLotRepository;
 
     /**
-     * FEFO allocation: allocate across lots by expiry ASC (partial allowed)
+     * FEFO allocation: allocate across lots by expiry ASC (partial allowed).
+     * An offering with no lots sells from the stored store price and skips inventory.
      */
     @Transactional
     public List<OrderAllocatedLot> allocate(Long storeId, Long productId, int quantity, Long orderItemId) {
+        if (!lotRepository.existsByProductId(productId)) {
+            return List.of();
+        }
         List<ProductLot> lots = productLotService.findAvailableLotsForAllocation(storeId, productId);
 
         int remaining = quantity;

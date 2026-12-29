@@ -2,6 +2,7 @@ package biz.craftline.server.feature.businessstore.api.mapper;
 
 import biz.craftline.server.feature.businessstore.api.dto.StoreOfferedServiceDTO;
 import biz.craftline.server.feature.businessstore.api.request.AddNewStoreOfferedServiceRequest;
+import biz.craftline.server.feature.businessstore.domain.model.StoreItemPrice;
 import biz.craftline.server.feature.businessstore.domain.model.StoreOfferedService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -68,6 +69,9 @@ public class StoreOfferedServiceDTOMapper {
         service.setCoverage(req.getCoverage());
         service.setThumbnailUrl(req.getThumbnailUrl());
         service.setGalleryUrls(req.getGalleryUrls());
+        if (req.getSellingPrice() != null) {
+            service.setPrice(StoreItemPrice.builder().price(req.getSellingPrice()).build());
+        }
         return service;
     }
 }

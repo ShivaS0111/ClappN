@@ -17,6 +17,9 @@ public interface StoreItemPriceService {
 
     void setProductPrice(Long offeringId, double price, long userId);
     boolean hasProductPrice(Long offeringId);
+    void seedProductPrice(Long offeringId, double price, long userId);
+    void seedServicePrice(Long offeringId, double price, long userId);
+    boolean hasServicePrice(Long offeringId);
 
     StoreItemPrice save(StoreItemPrice entity);
 

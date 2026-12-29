@@ -78,6 +78,47 @@ public class StoreItemPriceServiceImpl implements StoreItemPriceService {
     }
 
     @Override
+    @Transactional
+    public void seedProductPrice(Long offeringId, double price, long userId) {
+        if (hasProductPrice(offeringId)) {
+            return;
+        }
+        var offering = productsOfferedByStoreRepository.findById(offeringId).orElseThrow();
+        validateOfferingWorkspace(offering);
+        securityContextService.requireOperationalStore(offering.getStoreId());
+        writeSeedPrice(offeringId, Item.PRODUCT.getType(), price, userId);
+        packagePricingService.refreshProduct(offering.getStoreId(), offeringId);
+    }
+
+    @Override
+    public boolean hasServicePrice(Long offeringId) {
+        return !repository.findActivePrices(Item.SERVICE.getType(), offeringId, PageRequest.of(0, 1)).isEmpty();
+    }
+
+    @Override
+    @Transactional
+    public void seedServicePrice(Long offeringId, double price, long userId) {
+        if (hasServicePrice(offeringId)) {
+            return;
+        }
+        securityContextService.requireOperationalStore(assertCanAccessStoreService(offeringId));
+        writeSeedPrice(offeringId, Item.SERVICE.getType(), price, userId);
+        servicesOfferedByStoreRepository.findById(offeringId)
+                .ifPresent(service -> packagePricingService.refreshService(service.getStoreId(), service.getId()));
+    }
+
+    private void writeSeedPrice(Long itemId, Long itemType, double price, long userId) {
+        if (!Double.isFinite(price) || price < 0 || java.math.BigDecimal.valueOf(price).stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("Enter a non-negative price with at most two decimal places");
+        }
+        var now = LocalDateTime.now();
+        repository.saveAndFlush(StoreItemPriceEntity.builder()
+                .itemId(itemId).itemType(itemType).price(price)
+                .overrideType(PriceType.DEFAULT).minQuantity(1).status(1)
+                .validFrom(now).createdBy(userId).build());
+    }
+
+    @Override
     public List<StoreItemPrice> findAllByLotId(Long lotId) {
         assertCanAccessLot(lotId);
         return findAllByItemIdAndType(lotId, Item.ProductLot.getType());

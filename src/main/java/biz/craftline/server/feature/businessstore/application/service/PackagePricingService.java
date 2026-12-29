@@ -205,9 +205,6 @@ public class PackagePricingService {
         line.setPurchaseCost(master != null && master.getMinCost() != null ? master.getMinCost().doubleValue() : 0d);
         Double selling = prices.findActivePrices(Item.SERVICE.getType(), offering.getId(), PageRequest.of(0, 1))
                 .stream().findFirst().map(price -> price.getPrice()).orElse(null);
-        if (selling == null && master != null && master.getAmount() != null) {
-            selling = master.getAmount().doubleValue();
-        }
         line.setSellingPrice(selling == null ? 0d : selling);
         Double mrp = master != null && master.getMrp() != null ? master.getMrp().doubleValue() : line.getSellingPrice();
         line.setMrp(mrp);

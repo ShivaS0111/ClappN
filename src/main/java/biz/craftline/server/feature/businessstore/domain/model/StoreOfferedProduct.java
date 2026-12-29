@@ -42,4 +42,5 @@ public class StoreOfferedProduct {
     private String galleryUrls;
 
     private StoreItemPrice price;
+    private Boolean stockTracked;
 }

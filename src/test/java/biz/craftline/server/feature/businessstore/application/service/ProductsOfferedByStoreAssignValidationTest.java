@@ -133,6 +133,31 @@ class ProductsOfferedByStoreAssignValidationTest {
         assertEquals(1L, result.getId());
         verify(securityContextService).validateStoreAccess(1L);
         verify(securityContextService).validateBusinessAccess(10L);
+        verify(prices, never()).seedProductPrice(any(), anyDouble(), anyLong());
+    }
+
+    @Test
+    void save_copiesCatalogAmountWhenPriceIsUnchanged() {
+        StoreOfferedProduct domain = StoreOfferedProduct.builder()
+                .storeId(1L).businessProductId(5L).aliasName("Soap").build();
+        StoreOfferedProductEntity entity = StoreOfferedProductEntity.builder().id(1L).storeId(1L).businessProductId(5L).build();
+        StoreOfferedProduct saved = StoreOfferedProduct.builder().id(1L).storeId(1L).businessId(10L).businessProductId(5L).build();
+        BusinessProductEntity master = master(5L, 2L);
+        master.setAmount(40f);
+
+        when(storeService.findById(1L)).thenReturn(Optional.of(store(1L, 10L, 2L)));
+        when(businessProductJpaRepository.findById(5L)).thenReturn(Optional.of(master));
+        when(productsOfferedByStoreRepository.findByStoreIdAndBusinessProductId(1L, 5L))
+                .thenReturn(Optional.empty());
+        when(mapper.toEntity(any())).thenReturn(entity);
+        when(productsOfferedByStoreRepository.save(entity)).thenAnswer(invocation -> {
+            entity.setId(1L);
+            return entity;
+        });
+        when(mapper.toDomain(entity)).thenReturn(saved);
+
+        service.save(domain);
+        verify(prices).seedProductPrice(1L, 40.0, 9L);
     }
 
     private static Store store(Long id, Long businessId, Long businessType) {

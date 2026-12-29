@@ -4,7 +4,6 @@ import biz.craftline.server.enums.Item;
 import biz.craftline.server.feature.businessstore.domain.model.StoreItemPrice;
 import biz.craftline.server.feature.businessstore.infra.mapper.StoreItemPriceEntityMapper;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreItemPriceHandleRepository;
-import biz.craftline.server.feature.businesstype.infra.repository.BusinessProductJpaRepository;
 import biz.craftline.server.feature.inventorymanagement.infra.repository.ProductLotRepository;
 import biz.craftline.server.feature.inventorymanagement.infra.entity.ProductLotEntity;
 import lombok.RequiredArgsConstructor;
@@ -21,11 +20,10 @@ public class ProductSellingPriceResolver {
     private final ProductLotRepository lotRepository;
     private final StoreItemPriceHandleRepository priceRepository;
     private final StoreItemPriceEntityMapper priceMapper;
-    private final BusinessProductJpaRepository businessProductRepository;
 
     /**
      * The first available priced FEFO lot sets the displayed and order-line selling price.
-     * Without a priced lot, use the store offering price before the business catalog amount.
+     * Without a priced lot, use the stored store offering price.
      */
     public Optional<StoreItemPrice> resolve(Long storeId, Long offeringId, Long businessProductId) {
         return resolve(lotRepository.findAvailableLotsInFefoOrder(storeId, offeringId, Pageable.unpaged()), offeringId, businessProductId);
@@ -43,20 +41,7 @@ public class ProductSellingPriceResolver {
                 return price;
             }
         }
-        var storePrice = priceRepository.findActivePrices(Item.PRODUCT.getType(), offeringId, PageRequest.of(0, 1))
+        return priceRepository.findActivePrices(Item.PRODUCT.getType(), offeringId, PageRequest.of(0, 1))
                 .stream().findFirst().map(priceMapper::toDomain);
-        if (storePrice.isPresent()) return storePrice;
-        if (businessProductId == null) {
-            return Optional.empty();
-        }
-        return businessProductRepository.findById(businessProductId)
-                .filter(master -> master.getAmount() != null)
-                .map(master -> StoreItemPrice.builder()
-                        .itemId(offeringId)
-                        .itemType(Item.PRODUCT.getType())
-                        .price(master.getAmount().doubleValue())
-                        .currency(master.getCurrency())
-                        .status(1)
-                        .build());
     }
 }

@@ -11,6 +11,7 @@ import biz.craftline.server.feature.businessstore.infra.entity.StoreOfferedServi
 import biz.craftline.server.feature.businessstore.infra.mapper.StoreOfferedServiceEntityMapper;
 import biz.craftline.server.feature.businessstore.infra.repository.ServicesOfferedByStoreRepository;
 import biz.craftline.server.feature.businesstype.infra.entity.BusinessServiceEntity;
+import biz.craftline.server.feature.businesstype.application.service.CatalogMrp;
 import biz.craftline.server.feature.businesstype.infra.repository.BusinessServicesJpaRepository;
 import biz.craftline.server.feature.usermanagement.domain.model.User;
 import biz.craftline.server.feature.usermanagement.domain.service.UserService;
@@ -102,7 +103,9 @@ public class ServicesOfferedByStoreServiceImpl implements ServicesOfferedByStore
         StoreOfferedServiceEntity entity = mapper.toEntity(domain);
         entity.setId(null);
         entity.setCreatedBy(userId);
-        return mapper.toDomain(servicesOfferedByStoreRepository.save(entity));
+        var saved = servicesOfferedByStoreRepository.save(entity);
+        seedOfferingPrice(saved.getId(), domain, userId);
+        return findServicesLatestPrices(List.of(mapper.toDomain(saved))).get(0);
     }
 
     @Override
@@ -296,16 +299,24 @@ public class ServicesOfferedByStoreServiceImpl implements ServicesOfferedByStore
                 s.setMinCost(master.getMinCost().doubleValue());
             }
         }
-        if (s.getPrice() != null || master.getAmount() == null) {
+    }
+
+    private void seedOfferingPrice(Long offeringId, StoreOfferedService domain, long userId) {
+        BusinessServiceEntity master = businessServicesJpaRepository.findById(domain.getBusinessServiceId()).orElse(null);
+        Double amount = domain.getPrice() != null ? domain.getPrice().getPrice() : null;
+        if (amount == null && master != null && master.getAmount() != null) {
+            amount = master.getAmount().doubleValue();
+        }
+        if (amount == null) {
             return;
         }
-        s.setPrice(StoreItemPrice.builder()
-                .itemId(s.getId())
-                .itemType(Item.SERVICE.getType())
-                .price(master.getAmount().doubleValue())
-                .currency(master.getCurrency())
-                .status(1)
-                .build());
+        if (master != null) {
+            CatalogMrp.validate(master.getMrp(), amount);
+            if (master.getMinCost() != null && amount < master.getMinCost().doubleValue()) {
+                throw new IllegalArgumentException("Selling price cannot be below minimum cost");
+            }
+        }
+        storeItemPriceService.seedServicePrice(offeringId, amount, userId);
     }
 
     private void prepareForAssign(StoreOfferedService domain, Long existingOfferingId) {

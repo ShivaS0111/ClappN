@@ -9,7 +9,6 @@ import biz.craftline.server.feature.businessstore.infra.repository.ProductsOffer
 import biz.craftline.server.feature.businessstore.infra.repository.ServicesOfferedByStoreRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreItemPriceHandleRepository;
 import biz.craftline.server.feature.businessstore.infra.repository.StoreOfferedPackageRepository;
-import biz.craftline.server.feature.businesstype.infra.repository.BusinessServicesJpaRepository;
 import biz.craftline.server.feature.subscriptionmanagement.infra.repository.StoreSubscriptionPackageRepository;
 import biz.craftline.server.feature.subscriptionmanagement.infra.repository.StoreSubscriptionPackageTermRepository;
 import biz.craftline.server.feature.ordermanagement.domain.model.OrderItem;
@@ -29,7 +28,6 @@ class OrderCatalogPriceResolverTest {
 
     @Mock ProductsOfferedByStoreRepository productsOfferedByStoreRepository;
     @Mock ServicesOfferedByStoreRepository servicesOfferedByStoreRepository;
-    @Mock BusinessServicesJpaRepository businessServicesJpaRepository;
     @Mock StoreItemPriceHandleRepository storeItemPriceHandleRepository;
     @Mock ProductSellingPriceResolver productSellingPriceResolver;
     @Mock StoreOfferedPackageRepository storeOfferedPackageRepository;

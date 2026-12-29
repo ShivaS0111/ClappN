@@ -98,12 +98,14 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
     @Override
     @Transactional
     public StoreOfferedProduct save(StoreOfferedProduct domain) {
-        prepareForAssign(domain, null);
+        BusinessProductEntity master = prepareForAssign(domain, null);
         long userId = getCurrentUserId();
         StoreOfferedProductEntity entity = mapper.toEntity(domain);
         entity.setId(null);
         entity.setCreatedBy(userId);
-        return mapper.toDomain(productsOfferedByStoreRepository.save(entity));
+        var saved = productsOfferedByStoreRepository.save(entity);
+        seedOfferingPrice(saved.getId(), domain, master, userId);
+        return findProductsLatestPrices(List.of(mapper.toDomain(saved))).get(0);
     }
 
     @Override
@@ -282,8 +284,21 @@ public class ProductsOfferedByStoreServiceImpl implements ProductsOfferedByStore
             product.setPrice(productSellingPriceResolver.resolve(product.getStoreId(), product.getId(),
                     product.getBusinessProductId()).orElse(null));
             product.setMrp(resolveOfferingMrp(master, product.getPrice()));
+            product.setStockTracked(product.getId() != null && lotRepository.existsByProductId(product.getId()));
         }
         return products;
+    }
+
+    private void seedOfferingPrice(Long offeringId, StoreOfferedProduct domain, BusinessProductEntity master, long userId) {
+        Double amount = domain.getPrice() != null ? domain.getPrice().getPrice() : null;
+        if (amount == null && master.getAmount() != null) {
+            amount = master.getAmount().doubleValue();
+        }
+        if (amount == null) {
+            return;
+        }
+        CatalogMrp.validate(master.getMrp(), amount);
+        prices.seedProductPrice(offeringId, amount, userId);
     }
 
     private Double resolveOfferingMrp(BusinessProductEntity master, StoreItemPrice price) {

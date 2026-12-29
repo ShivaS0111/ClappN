@@ -314,7 +314,8 @@ public class CustomerCatalog {
                 .filter(m -> m.getStatus() == 1 && business.equals(m.getBusinessId())).map(m -> {
                     Double price = prices.resolvePreviewUnitPrice(store.getId(),
                             OrderItem.builder().itemType(1L).itemIId(p.getId()).build()).orElse(null);
-                    boolean stock = !lots.findAvailableLotsInFefoOrder(store.getId(), p.getId(), Pageable.unpaged()).isEmpty();
+                    boolean tracked = lots.existsByProductId(p.getId());
+                    boolean stock = !tracked || !lots.findAvailableLotsInFefoOrder(store.getId(), p.getId(), Pageable.unpaged()).isEmpty();
                     return new Offer(new Key(store.getId(), "PRODUCT", p.getId()),
                             title(p.getAliasName(), m.getName()), title(p.getDescription(), m.getDescription()), store.getStoreName(), store.getAddress(),
                             StoreCurrency.code(store.getCountryCode()), price, "STORE", null,

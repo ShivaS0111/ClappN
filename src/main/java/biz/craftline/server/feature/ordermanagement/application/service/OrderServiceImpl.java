@@ -259,7 +259,7 @@ public class OrderServiceImpl implements OrderService {
                             "No sell price configured for itemType=" + it.getItemType()
                                     + " itemId=" + it.getItemIId()
                                     + " at store=" + request.getStoreId()
-                                    + ". Set store_item_price or business catalog amount."));
+                                    + ". Set the store offering selling price."));
             it.setPrice(unitPrice);
             promoLines.add(PromotionOrderContext.Line.builder()
                     .itemType(it.getItemType())
