@@ -29,13 +29,14 @@ class OrderControllerTest {
     @Mock private OrderService orderService;
     @Mock private StoreService storeService;
     @Mock private SecurityContextService security;
+    @Mock private biz.craftline.server.feature.ordermanagement.application.service.OrderPrescription prescriptions;
 
     private OrderController controller;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller = new OrderController(orderService, storeService, security, capabilities);
+        controller = new OrderController(orderService, storeService, security, capabilities, prescriptions);
     }
 
     @Test

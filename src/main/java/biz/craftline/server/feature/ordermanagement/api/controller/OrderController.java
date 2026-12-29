@@ -13,7 +13,10 @@ import biz.craftline.server.feature.ordermanagement.domain.service.OrderService;
 import biz.craftline.server.util.APIResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.*;
 import biz.craftline.server.feature.businessstore.domain.service.StoreService;
@@ -29,9 +32,13 @@ public class OrderController {
     private final SecurityContextService security;
 
     private final CapabilityEngine capabilities;
+    private final biz.craftline.server.feature.ordermanagement.application.service.OrderPrescription prescriptions;
 
-    public OrderController(OrderService orderService, StoreService storeService, SecurityContextService security, CapabilityEngine capabilities) {
+    public OrderController(OrderService orderService, StoreService storeService, SecurityContextService security,
+                           CapabilityEngine capabilities,
+                           biz.craftline.server.feature.ordermanagement.application.service.OrderPrescription prescriptions) {
         this.capabilities = capabilities;
+        this.prescriptions = prescriptions;
         this.orderService = orderService;
         this.storeService = storeService;
         this.security = security;
@@ -41,6 +48,27 @@ public class OrderController {
     @RequirePermission("order.create")
     public ResponseEntity<APIResponse<Boolean>> active(@PathVariable Long storeId) {
         return APIResponse.ok(orderService.isStoreActive(storeId));
+    }
+
+    @GetMapping("/store/{storeId}/prescription")
+    @RequirePermission("order.create")
+    public ResponseEntity<APIResponse<Map<String, Boolean>>> prescription(@PathVariable Long storeId) {
+        security.validateStoreAccess(storeId);
+        return APIResponse.ok(Map.of("enabled", prescriptions.enabled(storeId)));
+    }
+
+    @PostMapping("/prescription-file")
+    @RequirePermission("order.create")
+    public ResponseEntity<APIResponse<Map<String, String>>> prescriptionFile(
+            @RequestParam Long storeId, @RequestParam("file") MultipartFile file) {
+        security.validateStoreAccess(storeId);
+        try {
+            return APIResponse.success(Map.of("url", prescriptions.store(storeId, file)), "Prescription uploaded");
+        } catch (IllegalArgumentException e) {
+            return APIResponse.error(e.getMessage(), HttpStatus.BAD_REQUEST);
+        } catch (IOException e) {
+            return APIResponse.error("Prescription upload failed", HttpStatus.INTERNAL_SERVER_ERROR);
+        }
     }
 
     private OrderDTO summary(Order order) {

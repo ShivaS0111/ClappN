@@ -38,6 +38,7 @@ class StoreSetupTest {
         assertEquals(1, plan.get(Capability.POS));
         assertEquals(1, plan.get(Capability.PICKUP));
         assertFalse(plan.containsKey(Capability.DELIVERY));
+        assertFalse(plan.containsKey(Capability.PRESCRIPTION_UPLOAD));
         assertEquals(0, plan.get(Capability.BOOKINGS));
         assertEquals(0, plan.get(Capability.PACKAGES));
     }

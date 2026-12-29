@@ -53,6 +53,10 @@ public class OrderEntity {
     private String couponCode;
     @Column(columnDefinition = "TEXT")
     private String notes;
+    @Column(name = "prescription_id", length = 80)
+    private String prescriptionId;
+    @Column(name = "prescription_file_url", length = 255)
+    private String prescriptionFileUrl;
 
     @Column(name = "customer_pickup", nullable = false, updatable = false)
     private boolean customerPickup;

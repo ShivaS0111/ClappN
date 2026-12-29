@@ -41,16 +41,25 @@ public class CustomerDeliveryService {
     private final SecurityContextService auth;
     private final EntityManager em;
 
-    public record Request(Long storeId, Long productId, int quantity, BigDecimal unitPrice, String currency, String address) {}
+    public record Request(Long storeId, Long productId, int quantity, BigDecimal unitPrice, String currency, String address,
+                          String prescriptionId, String prescriptionFileUrl) {
+        public Request(Long storeId, Long productId, int quantity, BigDecimal unitPrice, String currency, String address) {
+            this(storeId, productId, quantity, unitPrice, currency, address, null, null);
+        }
+    }
     public record Confirmation(Long id, Double total, String currency) {}
     public record Cart(Long storeId, String currency, List<CustomerPickupService.Item> items, String address,
-                       String couponCode) {}
+                       String couponCode, String prescriptionId, String prescriptionFileUrl) {
+        public Cart(Long storeId, String currency, List<CustomerPickupService.Item> items, String address, String couponCode) {
+            this(storeId, currency, items, address, couponCode, null, null);
+        }
+    }
 
     @Transactional
     public Confirmation place(Request input) {
         return placeCart(new Cart(input.storeId(), input.currency(),
                 List.of(new CustomerPickupService.Item(input.productId(), input.quantity(), input.unitPrice())),
-                input.address(), null));
+                input.address(), null, input.prescriptionId(), input.prescriptionFileUrl()));
     }
 
     @Transactional
@@ -86,6 +95,7 @@ public class CustomerDeliveryService {
         var request = Order.builder().storeId(cart.storeId()).customerId(link.customer().getId())
                 .notes("Customer delivery").paymentInfo(payment).deliveryInfo(delivery).items(lines)
                 .couponCode(cart.couponCode() == null || cart.couponCode().isBlank() ? null : cart.couponCode().strip())
+                .prescriptionId(cart.prescriptionId()).prescriptionFileUrl(cart.prescriptionFileUrl())
                 .build();
         var billing = BillingCustomer.capture(mapper.toDomain(link.customer()));
         var order = checkout.checkout(request, billing, this::reserve, true);

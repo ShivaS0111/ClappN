@@ -27,6 +27,8 @@ public class OrderEntityMapper {
         entity.setBillDiscountType(model.getBillDiscountType());
         entity.setCouponCode(model.getCouponCode());
         entity.setNotes(model.getNotes());
+        entity.setPrescriptionId(model.getPrescriptionId());
+        entity.setPrescriptionFileUrl(model.getPrescriptionFileUrl());
         entity.setDeliveryFee(model.getDeliveryFee() != null ? java.math.BigDecimal.valueOf(model.getDeliveryFee()) : java.math.BigDecimal.ZERO);
         entity.setSellerGstin(model.getSellerGstin());
         entity.setSellerTaxpayerType(model.getSellerTaxpayerType());
@@ -63,6 +65,8 @@ public class OrderEntityMapper {
         model.setBillDiscountType(entity.getBillDiscountType());
         model.setCouponCode(entity.getCouponCode());
         model.setNotes(entity.getNotes());
+        model.setPrescriptionId(entity.getPrescriptionId());
+        model.setPrescriptionFileUrl(entity.getPrescriptionFileUrl());
         model.setCustomerPickup(entity.isCustomerPickup());
         model.setCustomerDelivery(entity.isCustomerDelivery());
         model.setDeliveryFee(entity.getDeliveryFee() != null ? entity.getDeliveryFee().doubleValue() : 0.0);
@@ -100,6 +104,8 @@ public class OrderEntityMapper {
                 .billDiscountType(e.getBillDiscountType())
                 .couponCode(e.getCouponCode())
                 .notes(e.getNotes())
+                .prescriptionId(e.getPrescriptionId())
+                .prescriptionFileUrl(e.getPrescriptionFileUrl())
                 .customerPickup(e.isCustomerPickup())
                 .customerDelivery(e.isCustomerDelivery())
                 .deliveryFee(e.getDeliveryFee() != null ? e.getDeliveryFee().doubleValue() : 0.0)

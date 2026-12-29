@@ -13,10 +13,14 @@ import biz.craftline.server.feature.customerapp.application.service.CustomerAppS
 import biz.craftline.server.feature.ordermanagement.api.dto.BookingDetailsDTO;
 import biz.craftline.server.util.APIResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/customer-app")
@@ -26,6 +30,7 @@ public class CustomerAppController {
     private final CustomerCatalog catalog;
     private final CustomerPickupService pickup;
     private final CustomerDeliveryService delivery;
+    private final biz.craftline.server.feature.ordermanagement.application.service.OrderPrescription prescriptions;
 
     @GetMapping("/shop")
     @RequirePermission("order.read")
@@ -45,6 +50,20 @@ public class CustomerAppController {
     public ResponseEntity<APIResponse<CustomerCatalog.Seller>> rate(@PathVariable Long storeId,
             @RequestBody CustomerCatalog.Rating rating) {
         return APIResponse.success(catalog.rate(storeId, rating), "Rating saved");
+    }
+
+    @PostMapping("/prescription-file")
+    @RequirePermission("order.create")
+    public ResponseEntity<APIResponse<Map<String, String>>> prescriptionFile(
+            @RequestParam Long storeId, @RequestParam("file") MultipartFile file) {
+        catalog.requireLink(storeId);
+        try {
+            return APIResponse.success(Map.of("url", prescriptions.store(storeId, file)), "Prescription uploaded");
+        } catch (IllegalArgumentException e) {
+            return APIResponse.error(e.getMessage(), HttpStatus.BAD_REQUEST);
+        } catch (IOException e) {
+            return APIResponse.error("Prescription upload failed", HttpStatus.INTERNAL_SERVER_ERROR);
+        }
     }
 
     @PostMapping("/pickup/cart")

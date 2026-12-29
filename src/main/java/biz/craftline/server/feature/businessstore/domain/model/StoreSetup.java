@@ -16,7 +16,7 @@ import static biz.craftline.server.feature.capability.Capability.*;
 public final class StoreSetup {
     private StoreSetup() {}
 
-    public static final List<Capability> PRODUCT_CAPABILITIES = List.of(POS, PICKUP, DELIVERY, LOT_MANAGEMENT);
+    public static final List<Capability> PRODUCT_CAPABILITIES = List.of(POS, PICKUP, DELIVERY, LOT_MANAGEMENT, PRESCRIPTION_UPLOAD);
     public static final List<Capability> SERVICE_CAPABILITIES = List.of(
             BOOKINGS, HOME_VISITS, SERVICE_ADD_ONS, ADD_ON_EXTENDS_DURATION,
             PROFESSIONAL_PRICING, SUBSCRIPTIONS, MAX_BOOKING_MINUTES);
@@ -69,7 +69,7 @@ public final class StoreSetup {
 
         if (products) {
             planned.put(POS, requiredOn(requested, POS, "Point of sale is required when the store offers products"));
-            optional(planned, requested, PICKUP, DELIVERY, LOT_MANAGEMENT);
+            optional(planned, requested, PICKUP, DELIVERY, LOT_MANAGEMENT, PRESCRIPTION_UPLOAD);
         } else {
             off(planned, PRODUCT_CAPABILITIES);
         }

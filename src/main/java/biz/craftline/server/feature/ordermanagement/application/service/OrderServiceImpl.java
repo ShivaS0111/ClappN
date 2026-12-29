@@ -65,6 +65,7 @@ public class OrderServiceImpl implements OrderService {
     private final CustomerService customerService;
     private final biz.craftline.server.feature.gstcompliance.application.GstComplianceService gstComplianceService;
     private final DeliveryRules deliveryRules;
+    private final OrderPrescription prescriptions;
 
     /**
      * Global fallback when place-order / store / business do not configure the flag.
@@ -183,6 +184,7 @@ public class OrderServiceImpl implements OrderService {
     private Order checkout(Order request, BillingCustomer customerOrder, Reservation reservation, boolean delivery,
                            java.util.Map<Long, BigDecimal> bookingPrices) {
         requireActiveStore(request.getStoreId());
+        prescriptions.apply(request);
         // basic validation
         if (request.getItems() == null || request.getItems().isEmpty()) {
             throw new IllegalArgumentException("Order must have items");

@@ -36,6 +36,8 @@ public class OrderDTOMapper {
         dto.setBillDiscountType(order.getBillDiscountType());
         dto.setCouponCode(order.getCouponCode());
         dto.setNotes(order.getNotes());
+        dto.setPrescriptionId(order.getPrescriptionId());
+        dto.setPrescriptionFileUrl(order.getPrescriptionFileUrl());
         dto.setCustomerPickup(order.isCustomerPickup());
         dto.setCustomerDelivery(order.isCustomerDelivery());
         dto.setDeliveryFee(order.getDeliveryFee());
@@ -195,6 +197,8 @@ public class OrderDTOMapper {
         order.setDiscountResolution(dto.getDiscountResolution());
         order.setAcceptLowerClientDiscount(dto.getAcceptLowerClientDiscount());
         order.setNotes(dto.getNotes());
+        order.setPrescriptionId(dto.getPrescriptionId());
+        order.setPrescriptionFileUrl(dto.getPrescriptionFileUrl());
         if (dto.getItems() != null) {
             order.setItems(dto.getItems().stream().map(OrderDTOMapper::fromItemDTO).collect(Collectors.toList()));
         }

@@ -59,6 +59,8 @@ public class Order {
      */
     private Boolean acceptLowerClientDiscount;
     private String notes;
+    private String prescriptionId;
+    private String prescriptionFileUrl;
     private boolean customerPickup;
     private boolean customerDelivery;
     private Double deliveryFee;

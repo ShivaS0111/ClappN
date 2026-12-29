@@ -43,6 +43,17 @@ class FileStorageServiceTest {
     }
 
     @Test
+    void storePrescription_acceptsPdfAndRejectsOtherFiles() throws Exception {
+        MockMultipartFile pdf = new MockMultipartFile("f", "rx.pdf", "application/pdf", "pdf".getBytes());
+        String url = service.storePrescription(pdf);
+        assertTrue(url.endsWith(".pdf"));
+        assertTrue(service.storedPrescription(url));
+        assertFalse(service.storedPrescription("/uploads/missing.pdf"));
+        MockMultipartFile text = new MockMultipartFile("f", "note.txt", "text/plain", "x".getBytes());
+        assertThrows(IllegalArgumentException.class, () -> service.storePrescription(text));
+    }
+
+    @Test
     void storeFiles_multiple() throws Exception {
         MockMultipartFile f1 = new MockMultipartFile("f1", "a.jpg", "image/jpeg", "1".getBytes());
         MockMultipartFile f2 = new MockMultipartFile("f2", "b.jpg", "image/jpeg", "2".getBytes());

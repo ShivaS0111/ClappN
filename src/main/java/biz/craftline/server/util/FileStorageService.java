@@ -13,7 +13,10 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Service for handling file uploads to local disk storage.
@@ -25,6 +28,11 @@ public class FileStorageService {
 
     @Value("${file.upload-dir:uploads}")
     private String uploadDir;
+
+    private static final Set<String> PRESCRIPTION_TYPES = Set.of(
+            "image/jpeg", "image/png", "image/gif", "image/webp", "application/pdf");
+    private static final Pattern PRESCRIPTION_URL = Pattern.compile(
+            "^/uploads/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|jpeg|png|gif|webp|pdf)$");
 
     private Path uploadPath;
 
@@ -66,6 +74,45 @@ public class FileStorageService {
 
         log.info("Stored file: {} -> {}", originalFilename, storedFilename);
         return "/uploads/" + storedFilename;
+    }
+
+    /**
+     * Store a prescription image or PDF and return its relative URL path.
+     */
+    public String storePrescription(MultipartFile file) throws IOException {
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Cannot store empty file");
+        }
+        String contentType = file.getContentType() == null ? "" : file.getContentType().toLowerCase(Locale.ROOT);
+        if (!PRESCRIPTION_TYPES.contains(contentType)) {
+            throw new IllegalArgumentException("Prescription files must be an image or PDF");
+        }
+        String extension = prescriptionExtension(file.getOriginalFilename(), contentType);
+        String storedFilename = UUID.randomUUID() + extension;
+        Path targetLocation = uploadPath.resolve(storedFilename);
+        Files.copy(file.getInputStream(), targetLocation, StandardCopyOption.REPLACE_EXISTING);
+        log.info("Stored prescription: {} -> {}", file.getOriginalFilename(), storedFilename);
+        return "/uploads/" + storedFilename;
+    }
+
+    public boolean storedPrescription(String fileUrl) {
+        if (fileUrl == null || !PRESCRIPTION_URL.matcher(fileUrl).matches()) return false;
+        return Files.isRegularFile(uploadPath.resolve(fileUrl.substring("/uploads/".length())));
+    }
+
+    private static String prescriptionExtension(String originalFilename, String contentType) {
+        String extension = "";
+        if (originalFilename != null && originalFilename.contains(".")) {
+            extension = originalFilename.substring(originalFilename.lastIndexOf(".")).toLowerCase(Locale.ROOT);
+        }
+        if (Set.of(".jpg", ".jpeg", ".png", ".gif", ".webp", ".pdf").contains(extension)) return extension;
+        return switch (contentType) {
+            case "image/jpeg" -> ".jpg";
+            case "image/png" -> ".png";
+            case "image/gif" -> ".gif";
+            case "image/webp" -> ".webp";
+            default -> ".pdf";
+        };
     }
 
     /**

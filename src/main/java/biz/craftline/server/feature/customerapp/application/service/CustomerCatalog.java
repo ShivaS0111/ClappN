@@ -54,7 +54,7 @@ public class CustomerCatalog {
                         String seller, String thumbnailUrl, List<String> categories, List<String> brands,
                         boolean pickup, boolean delivery, boolean linked, String coverage, Double distanceKm,
                         boolean chooseEmployee, boolean addOnExtendsDuration,
-                        Double deliveryFee, List<String> deliveryAreas, Double mrp) {}
+                        Double deliveryFee, List<String> deliveryAreas, Double mrp, boolean prescriptionUpload) {}
 
     static List<String> categories(List<CategoryEntity> rows) {
         // Older catalogs predate the status field. Only explicitly inactive rows are hidden.
@@ -280,7 +280,8 @@ public class CustomerCatalog {
             boolean delivery = policy.enabled(Capability.DELIVERY);
             if (pickup || delivery) for (var p : products.findProductsByStoreId(store.getId()).orElse(List.of())) {
                 Key key = new Key(store.getId(), "PRODUCT", p.getId());
-                product(store, p, saved.contains(key), pickup, delivery, linkedStore).ifPresent(offers::add);
+                product(store, p, saved.contains(key), pickup, delivery, linkedStore,
+                        policy.enabled(Capability.PRESCRIPTION_UPLOAD)).ifPresent(offers::add);
             }
             if (linkedStore) for (var s : services.findByStoreId(store.getId()).orElse(List.of())) {
                 Key key = new Key(store.getId(), "SERVICE", s.getId());
@@ -308,7 +309,7 @@ public class CustomerCatalog {
     }
 
     private Optional<Offer> product(StoreEntity store, StoreOfferedProductEntity p, boolean saved,
-                                    boolean pickup, boolean delivery, boolean linked) {
+                                    boolean pickup, boolean delivery, boolean linked, boolean prescriptionUpload) {
         Long business = store.getBusiness().getId();
         if (p.getStatus() != 1 || !store.getId().equals(p.getStoreId()) || !business.equals(p.getBusinessId())
                 || p.getBusinessProductId() == null) return Optional.empty();
@@ -325,7 +326,7 @@ public class CustomerCatalog {
                             price != null && price > 0 && stock, saved, m.getId(), m.getName(),
                             store.getBusiness().getBusinessName(), title(p.getThumbnailUrl(), m.getThumbnailUrl()),
                             categories(m.getCategories()), brands(m.getBrands(), m.getBrand()), pickup, delivery, linked, null, null, false, false,
-                            rule.fee().doubleValue(), rule.areas(), productMrp(p, m));
+                            rule.fee().doubleValue(), rule.areas(), productMrp(p, m), prescriptionUpload);
                 });
     }
 
@@ -362,7 +363,7 @@ public class CustomerCatalog {
                             distance == null ? null : Math.round(distance * 10) / 10.0,
                             Boolean.TRUE.equals(store.getCustomerMayChooseEmployee()),
                             policy.enabled(Capability.ADD_ON_EXTENDS_DURATION), 0.0, List.of(),
-                            m.getMrp() == null ? null : m.getMrp().doubleValue());
+                            m.getMrp() == null ? null : m.getMrp().doubleValue(), false);
                 });
     }
 
@@ -399,7 +400,7 @@ public class CustomerCatalog {
         var policy = capabilities.store(store.getId());
         Optional<Offer> offer = "PRODUCT".equals(kind)
                 ? products.findById(id).flatMap(p -> product(store, p, false, policy.enabled(Capability.PICKUP),
-                        policy.enabled(Capability.DELIVERY), true))
+                        policy.enabled(Capability.DELIVERY), true, policy.enabled(Capability.PRESCRIPTION_UPLOAD)))
                 : "SERVICE".equals(kind) ? services.findById(id).flatMap(s -> service(store, s, false, policy, true, null)) : Optional.empty();
         return offer.orElseThrow(() -> new IllegalArgumentException("Item unavailable at this store"));
     }
