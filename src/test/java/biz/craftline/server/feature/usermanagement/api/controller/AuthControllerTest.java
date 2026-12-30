@@ -1,7 +1,8 @@
 package biz.craftline.server.feature.usermanagement.api.controller;
 
-import biz.craftline.server.config.mail.MailService;
+import biz.craftline.server.config.mail.AccountMailService;
 import biz.craftline.server.feature.audit.domain.service.AuditEventService;
+import biz.craftline.server.feature.usermanagement.domain.service.PasswordResetService;
 import biz.craftline.server.config.security.AccountSessionService;
 import biz.craftline.server.feature.usermanagement.domain.service.AuthenticationSessionService;
 import biz.craftline.server.config.security.UserScopeContext;
@@ -32,7 +33,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -51,7 +51,8 @@ class AuthControllerTest {
     @Mock private UserService userService;
     @Mock private RBACService rbacService;
     @Mock private PasswordResetTokenRepository passwordResetTokenRepository;
-    @Mock private MailService mailService;
+    @Mock private PasswordResetService passwordResetService;
+    @Mock private AccountMailService accountMailService;
     @Mock private AuditEventService auditEventService;
 
     @InjectMocks
@@ -59,7 +60,6 @@ class AuthControllerTest {
 
     @BeforeEach
     void setUp() {
-        ReflectionTestUtils.setField(authController, "resetPasswordUrl", "http://localhost/reset");
         UserScopeContextHolder.clear();
     }
 
@@ -202,12 +202,10 @@ class AuthControllerTest {
         ForgotPasswordRequest req = new ForgotPasswordRequest();
         req.setEmail("user@test.com");
         when(userService.getUserByEmail("user@test.com")).thenReturn(Optional.of(new User()));
-        doNothing().when(mailService).sendText(anyString(), anyString(), anyString());
 
         ResponseEntity<APIResponse<String>> response = authController.forgotPassword(req);
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        verify(passwordResetTokenRepository).invalidateAllForEmail("user@test.com");
-        verify(mailService).sendText(eq("user@test.com"), anyString(), anyString());
+        verify(passwordResetService).sendResetEmail("user@test.com");
     }
 
     @Test
@@ -218,7 +216,7 @@ class AuthControllerTest {
 
         ResponseEntity<APIResponse<String>> response = authController.forgotPassword(req);
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        verify(passwordResetTokenRepository, never()).save(any());
+        verify(passwordResetService, never()).sendResetEmail(anyString());
     }
 
     @Test

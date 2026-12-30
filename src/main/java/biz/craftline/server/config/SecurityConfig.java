@@ -4,7 +4,9 @@ import biz.craftline.server.config.security.AuthRateLimitFilter;
 import biz.craftline.server.config.security.JsonAccessDeniedHandler;
 import biz.craftline.server.config.security.JsonAuthenticationEntryPoint;
 import biz.craftline.server.config.security.JwtAuthenticationFilter;
+import biz.craftline.server.config.security.MustChangePasswordFilter;
 import biz.craftline.server.config.security.UserScopeFilter;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -40,6 +42,7 @@ public class SecurityConfig {
     private final AuthRateLimitFilter authRateLimitFilter;
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final UserScopeFilter userScopeFilter;
+    private final MustChangePasswordFilter mustChangePasswordFilter;
     private final JsonAuthenticationEntryPoint authenticationEntryPoint;
     private final JsonAccessDeniedHandler accessDeniedHandler;
 
@@ -88,9 +91,18 @@ public class SecurityConfig {
                 })
                 .addFilterBefore(authRateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterAfter(userScopeFilter, JwtAuthenticationFilter.class);
+                .addFilterAfter(userScopeFilter, JwtAuthenticationFilter.class)
+                .addFilterAfter(mustChangePasswordFilter, UserScopeFilter.class);
 
         return http.build();
+    }
+
+    @Bean
+    public FilterRegistrationBean<MustChangePasswordFilter> mustChangePasswordFilterRegistration(
+            MustChangePasswordFilter filter) {
+        FilterRegistrationBean<MustChangePasswordFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
     }
 
     @Bean

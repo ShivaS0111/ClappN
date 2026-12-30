@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.employeemanagement.domain.service;
 
+import biz.craftline.server.config.mail.AccountMailService;
 import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.MembershipRoleDelegation;
 import biz.craftline.server.config.security.SecurityContextService;
@@ -14,6 +15,7 @@ import biz.craftline.server.feature.membership.infra.entity.MembershipEntity;
 import biz.craftline.server.feature.membership.infra.repository.MembershipRepository;
 import biz.craftline.server.feature.usermanagement.infra.entity.RoleEntity;
 import biz.craftline.server.feature.usermanagement.infra.repository.RoleRepository;
+import biz.craftline.server.feature.usermanagement.infra.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +47,8 @@ class EmployeeServiceTest {
     @Mock private StoreRepository storeRepository;
     @Mock private SecurityContextService securityContextService;
     @Mock private MembershipHistoryService membershipHistoryService;
+    @Mock private UserRepository userRepository;
+    @Mock private AccountMailService accountMailService;
 
     @InjectMocks
     private EmployeeService employeeService;
@@ -54,6 +58,7 @@ class EmployeeServiceTest {
         lenient().when(securityContextService.getAccessibleStoreIds()).thenReturn(null);
         lenient().doNothing().when(securityContextService).validateStoreAccess(anyLong());
         lenient().doNothing().when(securityContextService).validateBusinessAccess(anyLong());
+        lenient().when(userRepository.findById(any())).thenReturn(Optional.empty());
     }
 
     @AfterEach

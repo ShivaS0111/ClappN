@@ -1,11 +1,13 @@
 package biz.craftline.server.feature.usermanagement.api.controller;
 
+import biz.craftline.server.config.mail.AccountMailService;
 import biz.craftline.server.config.security.RequirePermission;
 import biz.craftline.server.feature.usermanagement.api.dto.UserDto;
 import biz.craftline.server.feature.usermanagement.api.dto.UserCreateRequest;
 import biz.craftline.server.feature.usermanagement.api.dto.UserUpdateRequest;
 import biz.craftline.server.feature.usermanagement.api.mapper.UserMapper;
 import biz.craftline.server.feature.usermanagement.domain.model.User;
+import biz.craftline.server.feature.usermanagement.domain.service.PasswordResetService;
 import biz.craftline.server.feature.usermanagement.domain.service.UserService;
 import biz.craftline.server.util.APIResponse;
 import jakarta.persistence.EntityNotFoundException;
@@ -20,6 +22,10 @@ import java.util.stream.Collectors;
 public class UserController {
     @Autowired
     private UserService userService;
+    @Autowired
+    private AccountMailService accountMailService;
+    @Autowired
+    private PasswordResetService passwordResetService;
 
     @GetMapping
     @RequirePermission("user.read")
@@ -60,6 +66,8 @@ public class UserController {
 
             User user = UserMapper.toDomain(request);
             User created = userService.createUserWithHashedPassword(user);
+            accountMailService.afterCommit(() ->
+                    accountMailService.sendAccountCreated(created.getEmail(), created.getFullName()));
             return APIResponse.success(UserMapper.toDto(created));
         } catch (RuntimeException ex) {
             throw ex;
@@ -71,6 +79,15 @@ public class UserController {
     public ResponseEntity<APIResponse<UserDto>> updateUser(@PathVariable Long id, @RequestBody UserUpdateRequest request) {
         User updated = userService.updateUser(id, request);
         return APIResponse.success(UserMapper.toDto(updated));
+    }
+
+    @PostMapping("/{id}/password-reset")
+    @RequirePermission("user.update")
+    public ResponseEntity<APIResponse<String>> requestPasswordReset(@PathVariable Long id) {
+        User user = userService.getUserById(id).orElseThrow(() -> new EntityNotFoundException("User not found"));
+        userService.assertCanViewUser(user);
+        passwordResetService.sendResetEmail(user.getEmail());
+        return APIResponse.success("Password reset instructions have been sent");
     }
 
     @DeleteMapping("/{id}")

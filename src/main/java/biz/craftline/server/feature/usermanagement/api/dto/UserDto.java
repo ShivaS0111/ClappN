@@ -14,4 +14,5 @@ public class UserDto {
     private Boolean isAccountNonExpired;
     private Boolean isAccountNonLocked;
     private Boolean isCredentialsNonExpired;
+    private Boolean mustChangePassword;
 }

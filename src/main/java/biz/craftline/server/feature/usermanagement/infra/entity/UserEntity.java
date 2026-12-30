@@ -88,6 +88,9 @@ public class UserEntity implements UserDetails {
     @Column(nullable = false)
     private boolean credentialsNonExpired = true;
 
+    @Column(name = "must_change_password", nullable = false)
+    private boolean mustChangePassword;
+
     @Column(name = "session_version", nullable = false)
     private long sessionVersion;
 

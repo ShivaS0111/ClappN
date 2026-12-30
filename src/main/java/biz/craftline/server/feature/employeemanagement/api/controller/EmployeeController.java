@@ -1,6 +1,6 @@
 package biz.craftline.server.feature.employeemanagement.api.controller;
 
-import biz.craftline.server.config.mail.MailService;
+import biz.craftline.server.config.mail.AccountMailService;
 import biz.craftline.server.config.security.RequirePermission;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.employeemanagement.api.dto.EmployeeRequest;
@@ -9,14 +9,13 @@ import biz.craftline.server.feature.employeemanagement.api.mapper.EmployeeMapper
 import biz.craftline.server.feature.employeemanagement.domain.model.Employee;
 import biz.craftline.server.feature.employeemanagement.domain.service.EmployeeService;
 import biz.craftline.server.feature.usermanagement.domain.model.User;
+import biz.craftline.server.feature.usermanagement.domain.service.PasswordResetService;
 import biz.craftline.server.feature.usermanagement.domain.service.UserService;
 import biz.craftline.server.util.APIResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.SecureRandom;
@@ -37,7 +36,10 @@ public class EmployeeController {
     private UserService userService;
 
     @Autowired
-    private MailService mailService;
+    private AccountMailService accountMailService;
+
+    @Autowired
+    private PasswordResetService passwordResetService;
 
     @GetMapping
     @RequirePermission("user.read")
@@ -130,33 +132,13 @@ public class EmployeeController {
             newUser.setAccountNonLocked(true);
             newUser.setAccountNonExpired(true);
             newUser.setCredentialsNonExpired(true);
+            newUser.setMustChangePassword(true);
             User created = userService.createUserWithHashedPassword(newUser);
             String email = request.getEmail();
             String name = request.getName();
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    sendInvite(email, name, tempPassword);
-                }
-            });
+            accountMailService.afterCommit(() -> accountMailService.sendInvite(email, name, tempPassword));
             return created;
         });
-    }
-
-    private void sendInvite(String email, String name, String tempPassword) {
-        try {
-            mailService.sendText(
-                    email,
-                    "Your Clapp account",
-                    "Hello " + name + ",\n\n"
-                            + "An account was created for you.\n"
-                            + "Email: " + email + "\n"
-                            + "Temporary password: " + tempPassword + "\n\n"
-                            + "Please sign in and change your password."
-            );
-        } catch (Exception mailEx) {
-            log.warn("Failed to send employee invite email");
-        }
     }
 
     private String generateSecurePassword(int length) {
@@ -180,6 +162,22 @@ public class EmployeeController {
         }
         Employee updated = employeeService.updateEmployee(id, EmployeeMapper.toDomain(request));
         return APIResponse.ok(EmployeeMapper.toScopedListResponse(updated, securityContextService.getAccessibleStoreIds()));
+    }
+
+    @PostMapping("/{id}/password-reset")
+    @RequirePermission("user.update")
+    public ResponseEntity<APIResponse<String>> requestPasswordReset(@PathVariable Long id) {
+        Employee employee = employeeService.getEmployeeById(id)
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Employee not found"));
+        String email = employee.getEmail();
+        if ((email == null || email.isBlank()) && employee.getUserId() != null) {
+            email = userService.getUserById(employee.getUserId()).map(User::getEmail).orElse(null);
+        }
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("Employee email is required");
+        }
+        passwordResetService.sendResetEmail(email);
+        return APIResponse.success("Password reset instructions have been sent");
     }
 
     @PostMapping("/{id}/deactivate")

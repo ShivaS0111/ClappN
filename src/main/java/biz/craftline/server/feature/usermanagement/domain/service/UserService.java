@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.usermanagement.domain.service;
 
+import biz.craftline.server.config.mail.AccountMailService;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.config.security.AccountSessionService;
 import biz.craftline.server.feature.usermanagement.api.dto.UserUpdateRequest;
@@ -45,6 +46,8 @@ public class UserService implements UserDetailsService {
     private SecurityContextService securityContextService;
     @Autowired
     private AccountSessionService accountSessions;
+    @Autowired
+    private AccountMailService accountMailService;
 
     public List<User> getAllUsers() {
         List<Long> accessibleStoreIds = securityContextService.getAccessibleStoreIds();
@@ -197,7 +200,8 @@ public class UserService implements UserDetailsService {
             User userDetails = UserMapper.toDomain(userEntity);
             assertCanViewUser(userDetails);
             UserMapper.updateDomain(userDetails, request);
-            if (userEntity.isEnabled() != userDetails.isEnabled()
+            boolean enabledChanged = userEntity.isEnabled() != userDetails.isEnabled();
+            if (enabledChanged
                     || !Objects.equals(userEntity.getEmail(), userDetails.getEmail())) {
                 accountSessions.revokeLocked(userEntity);
             }
@@ -206,6 +210,12 @@ public class UserService implements UserDetailsService {
             // Password changes must go through updatePassword / changePassword (hashed)
             userEntity.setEnabled(userDetails.isEnabled());
             UserEntity updated = userRepository.save(userEntity);
+            if (enabledChanged) {
+                String email = updated.getEmail();
+                String name = updated.getFullName();
+                boolean enabled = updated.isEnabled();
+                accountMailService.afterCommit(() -> accountMailService.sendAccountStatus(email, name, enabled));
+            }
             return UserMapper.toDomain(updated);
         }).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("User not found"));
     }
@@ -242,6 +252,7 @@ public class UserService implements UserDetailsService {
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + email));
         BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
         user.setPassword(encoder.encode(rawPassword));
+        user.setMustChangePassword(false);
         accountSessions.revokeLocked(user);
         userRepository.save(user);
     }
@@ -258,6 +269,7 @@ public class UserService implements UserDetailsService {
             throw new org.springframework.security.authentication.BadCredentialsException("Current password is incorrect");
         }
         user.setPassword(encoder.encode(newRawPassword));
+        user.setMustChangePassword(false);
         accountSessions.revokeLocked(user);
         userRepository.save(user);
     }

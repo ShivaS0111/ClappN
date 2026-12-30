@@ -13,6 +13,7 @@ public class User {
     private boolean isAccountNonExpired;
     private boolean isAccountNonLocked;
     private boolean isCredentialsNonExpired;
+    private boolean mustChangePassword;
     // Add other fields as needed (address, roles, etc.)
     // Getters and setters
 }

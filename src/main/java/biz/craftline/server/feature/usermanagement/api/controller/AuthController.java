@@ -1,6 +1,6 @@
 package biz.craftline.server.feature.usermanagement.api.controller;
 
-import biz.craftline.server.config.mail.MailService;
+import biz.craftline.server.config.mail.AccountMailService;
 import biz.craftline.server.config.security.AccountSessionService;
 import biz.craftline.server.config.security.RequirePermission;
 import biz.craftline.server.config.security.UserScopeContext;
@@ -10,6 +10,7 @@ import biz.craftline.server.feature.usermanagement.api.dto.*;
 import biz.craftline.server.feature.usermanagement.domain.model.TokenInfo;
 import biz.craftline.server.feature.usermanagement.domain.model.User;
 import biz.craftline.server.feature.usermanagement.domain.service.AuthenticationSessionService;
+import biz.craftline.server.feature.usermanagement.domain.service.PasswordResetService;
 import biz.craftline.server.feature.usermanagement.domain.service.RBACService;
 import biz.craftline.server.feature.usermanagement.domain.service.UserService;
 import biz.craftline.server.feature.usermanagement.infra.entity.PasswordResetTokenEntity;
@@ -18,7 +19,6 @@ import biz.craftline.server.util.APIResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.AuthenticationException;
@@ -29,7 +29,6 @@ import javax.security.auth.login.AccountException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -42,11 +41,9 @@ public class AuthController {
     private final UserService userService;
     private final RBACService rbacService;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
-    private final MailService mailService;
+    private final PasswordResetService passwordResetService;
+    private final AccountMailService accountMailService;
     private final AuditEventService auditEventService;
-
-    @Value("${app.frontend.reset-password-url:http://localhost:5173/reset-password}")
-    private String resetPasswordUrl;
 
     @PostMapping("/register")
     public ResponseEntity<APIResponse<RegisterResponse>> registerUser(@Valid @RequestBody RegisterRequest registerRequest) {
@@ -67,6 +64,8 @@ public class AuthController {
             newUser.setCredentialsNonExpired(true);
 
             User savedUser = userService.createUserWithHashedPassword(newUser);
+            accountMailService.afterCommit(() ->
+                    accountMailService.sendAccountCreated(savedUser.getEmail(), savedUser.getFullName()));
 
             log.info("New user registered: {}", savedUser.getEmail());
             auditEventService.recordAuth("AUTH_REGISTER", AuditEventService.OUTCOME_SUCCESS,
@@ -144,26 +143,7 @@ public class AuthController {
 
             // Always same response — do not reveal whether email exists
             if (userOpt.isPresent()) {
-                passwordResetTokenRepository.invalidateAllForEmail(forgotRequest.getEmail());
-                String resetToken = UUID.randomUUID().toString();
-                passwordResetTokenRepository.save(new PasswordResetTokenEntity(
-                        resetToken,
-                        forgotRequest.getEmail(),
-                        LocalDateTime.now().plusHours(1)
-                ));
-                try {
-                    String link = resetPasswordUrl + (resetPasswordUrl.contains("?") ? "&" : "?")
-                            + "token=" + resetToken;
-                    mailService.sendText(
-                            forgotRequest.getEmail(),
-                            "Password reset",
-                            "Use this link to reset your password (valid 1 hour):\n" + link
-                                    + "\n\nOr use token: " + resetToken
-                    );
-                } catch (Exception mailEx) {
-                    log.warn("Failed to send password reset email to {}: {}",
-                            forgotRequest.getEmail(), mailEx.getMessage());
-                }
+                passwordResetService.sendResetEmail(forgotRequest.getEmail());
             }
 
             auditEventService.recordAuth("AUTH_PASSWORD_RESET_REQUEST", AuditEventService.OUTCOME_SUCCESS,

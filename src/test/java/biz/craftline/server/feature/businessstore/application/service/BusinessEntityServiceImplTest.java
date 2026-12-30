@@ -38,6 +38,7 @@ class BusinessEntityServiceImplTest {
     @Mock private EmployeeService employeeService;
     @Mock private RoleService roleService;
     @Mock private UserService userService;
+    @Mock private biz.craftline.server.config.mail.AccountMailService accountMailService;
     @InjectMocks
     private BusinessEntityServiceImpl service;
 

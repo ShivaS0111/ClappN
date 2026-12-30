@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.usermanagement.domain.service;
 
+import biz.craftline.server.config.mail.AccountMailService;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.config.security.AccountSessionService;
 import biz.craftline.server.feature.usermanagement.api.dto.UserUpdateRequest;
@@ -44,6 +45,7 @@ class UserServiceTest {
     @Mock private MembershipRepository membershipRepository;
     @Mock private SecurityContextService securityContextService;
     @Mock private AccountSessionService accountSessions;
+    @Mock private AccountMailService accountMailService;
 
     @InjectMocks
     private UserService userService;
@@ -227,11 +229,13 @@ class UserServiceTest {
         newUser.setEmail("ada@b.com");
         newUser.setPassword("plainpass");
         newUser.setVerified(1);
+        newUser.setMustChangePassword(true);
 
         User saved = userService.createUserWithHashedPassword(newUser);
         assertEquals(5L, saved.getId());
         assertNotEquals("plainpass", saved.getPassword());
         assertTrue(new BCryptPasswordEncoder().matches("plainpass", saved.getPassword()));
+        assertTrue(saved.isMustChangePassword());
     }
 
     @Test
@@ -254,8 +258,10 @@ class UserServiceTest {
     void changePassword_success() {
         UserEntity user = userEntity(1L, "a@b.com");
         when(userRepository.findByEmailForUpdate("a@b.com")).thenReturn(Optional.of(user));
+        user.setMustChangePassword(true);
         userService.changePassword("a@b.com", "secret123", "brandnew1");
         assertTrue(new BCryptPasswordEncoder().matches("brandnew1", user.getPassword()));
+        assertFalse(user.isMustChangePassword());
         verify(accountSessions).revokeLocked(user);
     }
 

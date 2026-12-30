@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.employeemanagement.domain.service;
 
+import biz.craftline.server.config.mail.AccountMailService;
 import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.MembershipRoleDelegation;
 import biz.craftline.server.config.security.SecurityContextService;
@@ -19,6 +20,7 @@ import biz.craftline.server.feature.membership.infra.entity.MembershipStatusHist
 import biz.craftline.server.feature.membership.infra.repository.MembershipRepository;
 import biz.craftline.server.feature.usermanagement.infra.entity.RoleEntity;
 import biz.craftline.server.feature.usermanagement.infra.repository.RoleRepository;
+import biz.craftline.server.feature.usermanagement.infra.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,6 +65,12 @@ public class EmployeeService {
 
     @Autowired
     private MembershipHistoryService membershipHistoryService;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private AccountMailService accountMailService;
 
     @Transactional(readOnly = true)
     public List<Employee> getAllEmployees() {
@@ -380,6 +388,9 @@ public class EmployeeService {
                 MembershipHistoryService.withBusinessId(
                         MembershipHistoryService.snapshotProfile(saved.getProfile()),
                         saved.getBusinessId()));
+        if (!MembershipEntity.STATUS_INACTIVE.equalsIgnoreCase(previousStatus)) {
+            notifyMembershipStatus(saved, false);
+        }
         return EmployeeMapper.fromMembership(saved);
     }
 
@@ -421,7 +432,21 @@ public class EmployeeService {
                 MembershipHistoryService.withBusinessId(
                         MembershipHistoryService.snapshotProfile(saved.getProfile()),
                         saved.getBusinessId()));
+        if (!MembershipEntity.STATUS_ACTIVE.equalsIgnoreCase(previousStatus)) {
+            notifyMembershipStatus(saved, true);
+        }
         return EmployeeMapper.fromMembership(saved);
+    }
+
+    private void notifyMembershipStatus(MembershipEntity membership, boolean active) {
+        if (membership.getUserId() == null) {
+            return;
+        }
+        userRepository.findById(membership.getUserId()).ifPresent(user -> {
+            String email = user.getEmail();
+            String name = user.getFullName();
+            accountMailService.afterCommit(() -> accountMailService.sendMembershipStatus(email, name, active));
+        });
     }
 
     /**

@@ -1,5 +1,6 @@
 package biz.craftline.server.feature.businessstore.application.service;
 
+import biz.craftline.server.config.mail.AccountMailService;
 import biz.craftline.server.config.security.BusinessActionAuthorization;
 import biz.craftline.server.config.security.SecurityContextService;
 import biz.craftline.server.feature.businessstore.domain.model.Business;
@@ -46,6 +47,8 @@ public class BusinessEntityServiceImpl implements BusinessEntityService {
     private EmployeeService employeeService;
     @Autowired
     private RoleService roleService;
+    @Autowired
+    private AccountMailService accountMailService;
 
     @Override
     public List<Business> findAll() {
@@ -129,6 +132,9 @@ public class BusinessEntityServiceImpl implements BusinessEntityService {
             ownerUser.setAccountNonLocked(true);
             ownerUser.setCredentialsNonExpired(true);
             savedOwner = userService.createUserWithHashedPassword(ownerUser);
+            String createdEmail = savedOwner.getEmail();
+            String createdName = savedOwner.getFullName();
+            accountMailService.afterCommit(() -> accountMailService.sendAccountCreated(createdEmail, createdName));
         }
 
         Long ownerRoleId = roleService.getRoleByName("BUSINESS_OWNER")

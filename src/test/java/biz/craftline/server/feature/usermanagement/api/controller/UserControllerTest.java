@@ -1,8 +1,10 @@
 package biz.craftline.server.feature.usermanagement.api.controller;
 
+import biz.craftline.server.config.mail.AccountMailService;
 import biz.craftline.server.feature.usermanagement.api.dto.UserCreateRequest;
 import biz.craftline.server.feature.usermanagement.api.dto.UserUpdateRequest;
 import biz.craftline.server.feature.usermanagement.domain.model.User;
+import biz.craftline.server.feature.usermanagement.domain.service.PasswordResetService;
 import biz.craftline.server.feature.usermanagement.domain.service.UserService;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +23,8 @@ import static org.mockito.Mockito.*;
 class UserControllerTest {
 
     @Mock private UserService userService;
+    @Mock private AccountMailService accountMailService;
+    @Mock private PasswordResetService passwordResetService;
     private UserController controller;
 
     @BeforeEach
@@ -28,6 +32,8 @@ class UserControllerTest {
         MockitoAnnotations.openMocks(this);
         controller = new UserController();
         ReflectionTestUtils.setField(controller, "userService", userService);
+        ReflectionTestUtils.setField(controller, "accountMailService", accountMailService);
+        ReflectionTestUtils.setField(controller, "passwordResetService", passwordResetService);
     }
 
     private User user(long id, String email) {

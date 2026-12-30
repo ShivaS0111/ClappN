@@ -25,6 +25,7 @@ public class UserMapper {
         dto.setIsAccountNonExpired(user.isAccountNonExpired());
         dto.setIsAccountNonLocked(user.isAccountNonLocked());
         dto.setIsCredentialsNonExpired(user.isCredentialsNonExpired());
+        dto.setMustChangePassword(user.isMustChangePassword());
         return dto;
     }
 
@@ -39,6 +40,7 @@ public class UserMapper {
         user.setAccountNonExpired(entity.isAccountNonExpired());
         user.setAccountNonLocked(entity.isAccountNonLocked());
         user.setCredentialsNonExpired(entity.isCredentialsNonExpired());
+        user.setMustChangePassword(entity.isMustChangePassword());
         return user;
     }
 
@@ -53,6 +55,7 @@ public class UserMapper {
         user.setAccountNonExpired(entity.isAccountNonExpired());
         user.setAccountNonLocked(entity.isAccountNonLocked());
         user.setCredentialsNonExpired(entity.isCredentialsNonExpired());
+        user.setMustChangePassword(entity.isMustChangePassword());
 
         List<Role> roles = entity.getRoles().stream().map(RoleMapper::toDomain).toList();
         user.setRoles(roles.stream().map(Role::getName).toList());
@@ -91,6 +94,7 @@ public class UserMapper {
         // Avoid accidental unboxing of a possibly-null Integer which can cause NPE.
         Integer verified = user.getVerified();
         entity.setVerified(verified != null ? verified : 0);
+        entity.setMustChangePassword(user.isMustChangePassword());
         return entity;
     }
 

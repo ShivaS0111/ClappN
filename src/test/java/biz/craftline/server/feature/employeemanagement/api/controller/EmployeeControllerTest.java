@@ -1,6 +1,8 @@
 package biz.craftline.server.feature.employeemanagement.api.controller;
 
+import biz.craftline.server.config.mail.AccountMailService;
 import biz.craftline.server.config.mail.MailService;
+import biz.craftline.server.feature.usermanagement.domain.service.PasswordResetService;
 import biz.craftline.server.feature.employeemanagement.api.dto.EmployeeRequest;
 import biz.craftline.server.feature.employeemanagement.domain.model.Employee;
 import biz.craftline.server.feature.employeemanagement.domain.service.EmployeeService;
@@ -27,8 +29,10 @@ class EmployeeControllerTest {
     @Mock private biz.craftline.server.config.security.SecurityContextService securityContextService;
     @Mock private UserService userService;
     @Mock private MailService mailService;
+    @Mock private PasswordResetService passwordResetService;
 
     private EmployeeController controller;
+    private AccountMailService accountMailService;
 
     @BeforeEach
     void setUp() {
@@ -37,7 +41,10 @@ class EmployeeControllerTest {
         ReflectionTestUtils.setField(controller, "employeeService", employeeService);
         ReflectionTestUtils.setField(controller, "securityContextService", securityContextService);
         ReflectionTestUtils.setField(controller, "userService", userService);
-        ReflectionTestUtils.setField(controller, "mailService", mailService);
+        accountMailService = new AccountMailService(mailService);
+        ReflectionTestUtils.setField(accountMailService, "loginUrl", "http://localhost:5173/");
+        ReflectionTestUtils.setField(controller, "accountMailService", accountMailService);
+        ReflectionTestUtils.setField(controller, "passwordResetService", passwordResetService);
     }
 
     private Employee employee(long id, String name) {
@@ -104,7 +111,8 @@ class EmployeeControllerTest {
             calls.verify(employeeService).createEmployee(any());
             verifyNoInteractions(mailService);
             TransactionSynchronizationManager.getSynchronizations().forEach(callback -> callback.afterCommit());
-            verify(mailService).sendText(eq("new@test.com"), eq("Your Clapp account"), anyString());
+            verify(userService).createUserWithHashedPassword(argThat(User::isMustChangePassword));
+            verify(mailService).sendText(eq("new@test.com"), eq("Your Clapp invite"), anyString());
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }
@@ -118,7 +126,7 @@ class EmployeeControllerTest {
         doThrow(new AccessDeniedException("Role cannot be delegated")).when(employeeService).authorizeProvisioning(any());
 
         assertThrows(AccessDeniedException.class, () -> controller.createEmployee(req));
-        verifyNoInteractions(userService, mailService);
+        verifyNoInteractions(userService, mailService, passwordResetService);
         verify(employeeService, never()).createEmployee(any());
     }
 
