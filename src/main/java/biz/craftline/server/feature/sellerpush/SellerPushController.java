@@ -69,13 +69,13 @@ public class SellerPushController {
             throw new IllegalArgumentException("Invalid push subscription");
         }
         String id = UUID.randomUUID().toString();
-        db.update("DELETE FROM seller_push_device WHERE user_id=? AND endpoint_hash=UNHEX(SHA2(?,256))",
+        db.update("DELETE FROM seller_push_device WHERE user_id=? AND endpoint_hash=digest(?, 'sha256')",
                 scope.getUserId(), sub.endpoint());
         db.update("""
                 INSERT INTO seller_push_device
                   (id,user_id,business_id,store_id,session_version,endpoint_hash,endpoint,public_key,auth_secret,expires_at)
-                SELECT ?,u.id,?,?,u.session_version,UNHEX(SHA2(?,256)),?,?,?,DATE_ADD(NOW(),INTERVAL 30 DAY)
-                FROM user u WHERE u.id=?
+                SELECT ?,u.id,?,?,u.session_version,digest(?, 'sha256'),?,?,?,NOW() + INTERVAL '30 days'
+                FROM "user" u WHERE u.id=?
                 """, id, sub.businessId(), sub.storeId(), sub.endpoint(), sub.endpoint(), sub.p256dh(),
                 sub.auth(), scope.getUserId());
         return new Device(id, sub.businessId(), sub.storeId());
@@ -84,7 +84,7 @@ public class SellerPushController {
     @GetMapping("/{id}")
     public Device status(@PathVariable String id) {
         return db.query("""
-                SELECT d.id,d.business_id,d.store_id FROM seller_push_device d JOIN user u ON u.id=d.user_id
+                SELECT d.id,d.business_id,d.store_id FROM seller_push_device d JOIN "user" u ON u.id=d.user_id
                 WHERE d.user_id=? AND d.id=? AND d.expires_at>NOW() AND d.session_version=u.session_version
                 """, (rs, n) -> new Device(rs.getString(1), rs.getLong(2), rs.getObject(3, Long.class)),
                 UserScopeContextHolder.require().getUserId(), id).stream().findFirst().orElse(new Device(null,null,null));

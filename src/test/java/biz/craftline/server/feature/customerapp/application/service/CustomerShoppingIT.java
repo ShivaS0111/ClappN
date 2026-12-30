@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 
 @EnabledIfEnvironmentVariable(named = "CUSTOMER_SHOP_IT", matches = "true")
-@SpringBootTest(properties = {"spring.datasource.url=jdbc:mysql://127.0.0.1:3306/clapp_customer_shop_test",
+@SpringBootTest(properties = {"spring.datasource.url=jdbc:postgresql://127.0.0.1:5432/clapp_customer_shop_test?stringtype=unspecified",
         "app.seed.enabled=false", "spring.flyway.enabled=true", "spring.jpa.hibernate.ddl-auto=validate"})
 @ActiveProfiles("dev")
 @Transactional

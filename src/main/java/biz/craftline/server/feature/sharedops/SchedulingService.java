@@ -62,13 +62,13 @@ public class SchedulingService {
             throw new IllegalArgumentException("That slot is already held");
         }
         var expires = LocalDateTime.now().plusMinutes(15);
-        db.update("""
+        Long id = db.queryForObject("""
                 INSERT INTO slot_hold (store_id,user_id,hold_date,hold_time,duration_minutes,expires_at)
                 VALUES (:store,:user,:day,:time,:duration,:expires)
+                RETURNING id
                 """, new MapSqlParameterSource("store", storeId).addValue("user", userId)
                 .addValue("day", day).addValue("time", start.toString().substring(0, 5))
-                .addValue("duration", duration).addValue("expires", expires));
-        Long id = db.queryForObject("SELECT LAST_INSERT_ID()", Map.of(), Long.class);
+                .addValue("duration", duration).addValue("expires", expires), Long.class);
         return new Hold(id, storeId, day.toString(), start.toString().substring(0, 5), duration, expires.toString());
     }
 
@@ -86,13 +86,13 @@ public class SchedulingService {
     public WaitlistEntry joinWaitlist(Long storeId, Long customerId, Long serviceId, String date, String time) {
         var day = LocalDate.parse(date.substring(0, 10));
         Long userId = security.getCurrentUserId();
-        db.update("""
+        Long id = db.queryForObject("""
                 INSERT INTO booking_waitlist (store_id,customer_id,user_id,service_id,requested_date,requested_time,status)
                 VALUES (:store,:customer,:user,:service,:day,:time,'WAITING')
+                RETURNING id
                 """, new MapSqlParameterSource("store", storeId).addValue("customer", customerId)
                 .addValue("user", userId).addValue("service", serviceId).addValue("day", day)
-                .addValue("time", time == null || time.isBlank() ? null : time.substring(0, 5)));
-        Long id = db.queryForObject("SELECT LAST_INSERT_ID()", Map.of(), Long.class);
+                .addValue("time", time == null || time.isBlank() ? null : time.substring(0, 5)), Long.class);
         return new WaitlistEntry(id, storeId, customerId, serviceId, day.toString(),
                 time == null || time.isBlank() ? null : time.substring(0, 5), "WAITING");
     }

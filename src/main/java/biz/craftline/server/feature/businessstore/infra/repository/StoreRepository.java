@@ -17,7 +17,7 @@ public interface StoreRepository extends JpaRepository<StoreEntity, Long> {
     boolean existsByIdAndStatus(@Param("id") Long id, @Param("status") int status);
 
     // Hold the status stable until checkout commits, even under repeatable read.
-    @Query(value = "SELECT s.status FROM store s JOIN business b ON b.id = s.business_id WHERE s.id = :id AND b.status = 1 LOCK IN SHARE MODE", nativeQuery = true)
+    @Query(value = "SELECT s.status FROM store s JOIN business b ON b.id = s.business_id WHERE s.id = :id AND b.status = 1 FOR SHARE", nativeQuery = true)
     Integer lockSalesStatus(@Param("id") Long id);
 
     @Modifying

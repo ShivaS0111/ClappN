@@ -95,7 +95,7 @@ public class CustomerNoticeService {
                 SELECT b.id, b.store_id, c.user_id, b.appointment_time
                 FROM booking_details b
                 JOIN customers c ON c.id=b.customer_id
-                WHERE DATE(b.appointment_date)=:day AND b.booking_status IN ('BOOKING_CONFIRMED','BOOKING_ACCEPTED')
+                WHERE CAST(b.appointment_date AS date)=:day AND b.booking_status IN ('BOOKING_CONFIRMED','BOOKING_ACCEPTED')
                   AND c.user_id IS NOT NULL
                 """, Map.of("day", tomorrow), rs -> {
             while (rs.next()) {

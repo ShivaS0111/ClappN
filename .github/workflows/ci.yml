@@ -40,22 +40,22 @@ jobs:
           retention-days: 1
 
   thorough-security:
-    name: Thorough security suites (MySQL)
+    name: Thorough security suites (PostgreSQL)
     runs-on: ubuntu-latest
     needs: unit
     permissions:
       contents: read
       actions: write
     services:
-      mysql:
-        image: mysql:8.0
+      postgres:
+        image: postgres:16
         env:
-          MYSQL_ROOT_PASSWORD: admin123
-          MYSQL_DATABASE: clapp
+          POSTGRES_PASSWORD: admin123
+          POSTGRES_DB: clapp
         ports:
-          - 3306:3306
+          - 5432:5432
         options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -padmin123"
+          --health-cmd="pg_isready -U postgres -d clapp"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=15
@@ -76,20 +76,12 @@ jobs:
           name: jacoco-exec-unit
           path: target/
 
-      - name: Bootstrap MySQL schema
-        env:
-          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
-        run: |
-          docker exec -i "$MYSQL_CONTAINER" sh -c '
-            export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
-            exec mysql --protocol=TCP --host=127.0.0.1 --user=root --database="$MYSQL_DATABASE"
-          ' < db/bootstrap/mysql8-core-schema.sql
-
       - name: Thorough security ITs + coverage gate
         env:
-          THOROUGH_DB_URL: jdbc:mysql://127.0.0.1:3306/clapp
+          THOROUGH_DB_URL: jdbc:postgresql://127.0.0.1:5432/clapp?stringtype=unspecified
+          THOROUGH_DB_USER: postgres
           THOROUGH_DB_PASSWORD: admin123
-          SPRING_FLYWAY_BASELINE_ON_MIGRATE: 'true'
+          SPRING_FLYWAY_BASELINE_ON_MIGRATE: 'false'
         run: >
           ./mvnw -B test
           -Pthorough

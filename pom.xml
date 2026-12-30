@@ -114,10 +114,10 @@
 			<artifactId>spring-boot-starter-aop</artifactId>
 		</dependency>
 
-		<!-- ✅ MySQL JDBC Driver -->
+		<!-- PostgreSQL JDBC Driver -->
 		<dependency>
-			<groupId>com.mysql</groupId>
-			<artifactId>mysql-connector-j</artifactId>
+			<groupId>org.postgresql</groupId>
+			<artifactId>postgresql</artifactId>
 			<scope>runtime</scope>
 		</dependency>
 
@@ -214,11 +214,6 @@
 			<artifactId>flyway-core</artifactId>
 		</dependency>
 
-		<!-- Flyway MySQL driver for MySQL 8.0 support -->
-		<dependency>
-			<groupId>org.flywaydb</groupId>
-			<artifactId>flyway-mysql</artifactId>
-		</dependency>
 
 		<!-- ✅ H2 Database (for testing) -->
 		<dependency>
@@ -350,14 +345,9 @@
 				</configuration>
 				<dependencies>
 					<dependency>
-						<groupId>org.flywaydb</groupId>
-						<artifactId>flyway-mysql</artifactId>
-						<version>${flyway.version}</version>
-					</dependency>
-					<dependency>
-						<groupId>com.mysql</groupId>
-						<artifactId>mysql-connector-j</artifactId>
-						<version>8.0.33</version>
+						<groupId>org.postgresql</groupId>
+						<artifactId>postgresql</artifactId>
+						<version>42.6.0</version>
 					</dependency>
 				</dependencies>
 			</plugin>

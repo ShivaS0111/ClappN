@@ -367,7 +367,7 @@ public class SharedOpsService {
     void expireQuotes() {
         db.getJdbcTemplate().update("""
                 UPDATE sales_quote SET status='EXPIRED'
-                WHERE status IN ('DRAFT','SENT','APPROVED','DEPOSIT_PAID') AND expires_on < CURDATE()
+                WHERE status IN ('DRAFT','SENT','APPROVED','DEPOSIT_PAID') AND expires_on < CURRENT_DATE
                 """);
         db.getJdbcTemplate().update("""
                 UPDATE serialized_item SET status='AVAILABLE', reserved_until=NULL

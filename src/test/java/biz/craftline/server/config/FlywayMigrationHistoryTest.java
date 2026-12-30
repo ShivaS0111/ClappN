@@ -13,17 +13,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class FlywayMigrationHistoryTest {
     private static final Pattern VERSIONED = Pattern.compile("V([1-9][0-9]*)__.+\\.sql");
-    private static final int[] APPLIED_CHECKSUMS = {
-            -1510528678, -2125374435, 1787231170, 2045618932, 877366326, -1222800961,
-            780012621, 1317836527, 1295943206, -1497628880, -548500995, 1767546886,
-            814137461, -569182269, -536845262, -668720154, -520665515, -306650756,
-            1155668468, 1441562451, -99336753, -822526824, 706677712, -1400048154,
-            603436600, 1390778790, -1759132911, -1246802542, 926636729, -1098211283,
-            -1710797987, 915919566
-    };
 
     @Test
-    void preservesAppliedMigrationChecksumsAndSequentialVersions() throws Exception {
+    void preservesSequentialPostgresMigrationVersions() throws Exception {
         var migrations = new java.util.TreeMap<Integer, Path>();
         try (var entries = Files.list(Path.of("src/main/resources/db/migration"))) {
             for (Path file : entries.filter(path -> path.toString().endsWith(".sql")).toList()) {
@@ -33,25 +25,20 @@ class FlywayMigrationHistoryTest {
                 assertNull(migrations.put(version, file), "Duplicate migration version " + version);
             }
         }
-        assertTrue(migrations.size() >= APPLIED_CHECKSUMS.length, "Applied migrations were removed");
+        assertEquals(3, migrations.size(), "PostgreSQL bootstrap should contain V1 schema, V2 triggers and V3 config seed");
         int version = 1;
         for (var entry : migrations.entrySet()) {
             assertEquals(version, entry.getKey().intValue(), "Missing migration version " + version);
-            if (version <= APPLIED_CHECKSUMS.length) {
-                assertEquals(APPLIED_CHECKSUMS[version - 1], checksum(Files.readAllLines(entry.getValue())),
-                        "Applied migration changed. Add a forward migration instead: " + entry.getValue());
-            }
+            assertTrue(Files.size(entry.getValue()) > 0, "Empty migration: " + entry.getValue());
             version++;
         }
-    }
-
-    private static int checksum(List<String> lines) {
-        CRC32 crc = new CRC32();
-        for (int i = 0; i < lines.size(); i++) {
-            String line = lines.get(i);
-            if (i == 0 && line.startsWith("\uFEFF")) line = line.substring(1);
-            crc.update(line.getBytes(StandardCharsets.UTF_8));
-        }
-        return (int) crc.getValue();
+        String baseline = Files.readString(migrations.get(1));
+        assertTrue(baseline.contains("CREATE TABLE \"user\""), "Baseline must quote the reserved user table");
+        assertTrue(baseline.contains("CREATE EXTENSION IF NOT EXISTS pgcrypto"), "Baseline must enable pgcrypto");
+        String seed = Files.readString(migrations.get(3));
+        assertTrue(seed.contains("INSERT INTO \"business_type\""), "Config seed must include business types");
+        assertTrue(seed.contains("INSERT INTO \"role_permission\""), "Config seed must include role permissions");
+        assertFalse(seed.contains("INSERT INTO \"business\""), "Config seed must not import businesses");
+        assertFalse(seed.contains("INSERT INTO \"user\""), "Config seed must not import users");
     }
 }

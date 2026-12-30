@@ -38,9 +38,9 @@ class SellerPushWorker {
                      AND s.status=1 AND b.status=1 AND s.business_id=d.business_id
                      AND (d.store_id IS NULL OR d.store_id=q.store_id)) AS active
                 FROM seller_push_delivery q JOIN seller_push_device d ON q.device_id=d.id
-                JOIN user u ON u.id=d.user_id LEFT JOIN store s ON s.id=q.store_id
+                JOIN "user" u ON u.id=d.user_id LEFT JOIN store s ON s.id=q.store_id
                 LEFT JOIN business b ON b.id=d.business_id
-                WHERE q.next_attempt<=NOW() AND q.attempts<5 AND q.created_at>DATE_SUB(NOW(),INTERVAL 10 MINUTE)
+                WHERE q.next_attempt<=NOW() AND q.attempts<5 AND q.created_at>NOW() - INTERVAL '10 minutes'
                 ORDER BY q.id LIMIT 25
                 """, (r,n) -> new Delivery(r.getLong(1),r.getString(2),r.getLong(3),r.getString(4),
                 r.getLong(5),r.getLong(6),r.getString(7),r.getLong(8),r.getString(9),r.getString(10),
@@ -48,7 +48,7 @@ class SellerPushWorker {
         for (var delivery : batch) {
             // A lease prevents concurrent servers from sending the same queued notification.
             if (db.update("""
-                    UPDATE seller_push_delivery SET next_attempt=TIMESTAMPADD(SECOND,30*(attempts+1),NOW()),
+                    UPDATE seller_push_delivery SET next_attempt=NOW() + ((30*(attempts+1)) * INTERVAL '1 second'),
                     attempts=attempts+1 WHERE id=? AND next_attempt<=NOW() AND attempts<5
                     """, delivery.id()) == 1) deliver(delivery);
         }
@@ -85,7 +85,7 @@ class SellerPushWorker {
     @Scheduled(fixedDelay = 60000, initialDelay = 60000)
     void cleanup() {
         if (sender.publicKey().isEmpty()) return;
-        db.update("DELETE FROM seller_push_delivery WHERE attempts>=5 OR created_at<=DATE_SUB(NOW(),INTERVAL 10 MINUTE)");
+        db.update("DELETE FROM seller_push_delivery WHERE attempts>=5 OR created_at<=NOW() - INTERVAL '10 minutes'");
         db.update("DELETE FROM seller_push_device WHERE expires_at<=NOW()");
     }
 }

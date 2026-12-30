@@ -8,7 +8,7 @@ import lombok.Data;
 @Table(name = "zipcode", uniqueConstraints = @UniqueConstraint(columnNames = "code"))
 public class ZipcodeEntity {
     @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     @Column(nullable = false, unique = true)
     private String code;

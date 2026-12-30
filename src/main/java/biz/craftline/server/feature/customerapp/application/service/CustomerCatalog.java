@@ -103,8 +103,8 @@ public class CustomerCatalog {
         if (count == null || count == 0) throw new AccessDeniedException("Complete a purchase before rating this seller");
         jdbc.update("""
                 INSERT INTO customer_seller_rating(store_id,user_id,stars) VALUES(?,?,?)
-                ON DUPLICATE KEY UPDATE stars=?
-                """, storeId, user, rating.stars(), rating.stars());
+                ON CONFLICT (store_id, user_id) DO UPDATE SET stars=EXCLUDED.stars
+                """, storeId, user, rating.stars());
         return seller(store, user, true);
     }
     public record Link(CustomerEntity customer, StoreEntity store) {}
@@ -415,7 +415,7 @@ public class CustomerCatalog {
         Long user = auth.getCurrentUserId();
         if (save) {
             jdbc.update("INSERT INTO customer_wishlist (user_id,store_id,item_kind,offering_id) VALUES (?,?,?,?) "
-                    + "ON DUPLICATE KEY UPDATE offering_id=offering_id", user, key.storeId(), key.kind(), key.id());
+                    + "ON CONFLICT (user_id, store_id, item_kind, offering_id) DO NOTHING", user, key.storeId(), key.kind(), key.id());
         } else {
             jdbc.update("DELETE FROM customer_wishlist WHERE user_id=? AND store_id=? AND item_kind=? AND offering_id=?",
                     user, key.storeId(), key.kind(), key.id());

@@ -361,8 +361,8 @@ public class CustomerRelationshipService {
         jdbc.update("""
                 INSERT INTO customer_rating(customer_id,store_id,kind,target_id,target_name,stars,comment,updated_at)
                 VALUES(?,?,?,?,?,?,?,?)
-                ON DUPLICATE KEY UPDATE target_name=VALUES(target_name), stars=VALUES(stars),
-                    comment=VALUES(comment), updated_at=VALUES(updated_at)
+                ON CONFLICT (customer_id, store_id, kind, target_id) DO UPDATE SET target_name=EXCLUDED.target_name, stars=EXCLUDED.stars,
+                    comment=EXCLUDED.comment, updated_at=EXCLUDED.updated_at
                 """, link.customer().getId(), storeId, kind, input.targetId(), target, input.stars(), comment, now);
         return new Rating(storeId, kind, input.targetId(), target, input.stars(), comment, now);
     }
@@ -585,9 +585,8 @@ public class CustomerRelationshipService {
         Long user = auth.getCurrentUserId();
         if (user == null) throw new AccessDeniedException("Sign in to send messages");
         LocalDateTime now = LocalDateTime.now();
-        jdbc.update("INSERT INTO customer_message(customer_id,store_id,sender,sender_user_id,body,created_at) VALUES(?,?,?,?,?,?)",
-                customerId, storeId, sender, user, text, now);
-        Long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        Long id = jdbc.queryForObject("INSERT INTO customer_message(customer_id,store_id,sender,sender_user_id,body,created_at) VALUES(?,?,?,?,?,?) RETURNING id",
+                Long.class, customerId, storeId, sender, user, text, now);
         return new Message(id, storeId, sender, text, now, false);
     }
 

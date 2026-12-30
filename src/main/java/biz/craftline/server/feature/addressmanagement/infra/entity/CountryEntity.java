@@ -8,7 +8,7 @@ import lombok.Data;
 @Table(name = "country", uniqueConstraints = @UniqueConstraint(columnNames = "name"))
 public class CountryEntity {
     @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     @Column(nullable = false, unique = true)
     private String name;

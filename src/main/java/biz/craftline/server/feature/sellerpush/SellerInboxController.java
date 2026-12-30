@@ -92,13 +92,13 @@ public class SellerInboxController {
                 .toArray(MapSqlParameterSource[]::new);
         db.batchUpdate("""
                 INSERT INTO seller_notification_state (user_id,notification_id,status) VALUES (:user,:id,:status)
-                ON DUPLICATE KEY UPDATE status=IF(status='CLEARED','CLEARED',:status)
+                ON CONFLICT (user_id, notification_id) DO UPDATE SET status=CASE WHEN seller_notification_state.status='CLEARED' THEN 'CLEARED' ELSE EXCLUDED.status END
                 """, rows);
         return visible(scope);
     }
 
     @Scheduled(initialDelay = 3600000, fixedDelay = 3600000)
     void expire() {
-        db.getJdbcTemplate().update("DELETE FROM seller_notification WHERE created_at < NOW() - INTERVAL 90 DAY LIMIT 5000");
+        db.getJdbcTemplate().update("DELETE FROM seller_notification WHERE id IN (SELECT id FROM seller_notification WHERE created_at < NOW() - INTERVAL '90 days' LIMIT 5000)");
     }
 }

@@ -75,7 +75,7 @@ public class StaffAvailabilityService {
         db.update("""
                 INSERT INTO employee_leave (store_id,membership_id,leave_date,reason)
                 VALUES (:store,:member,:day,:reason)
-                ON DUPLICATE KEY UPDATE reason=:reason
+                ON CONFLICT (store_id, membership_id, leave_date) DO UPDATE SET reason=EXCLUDED.reason
                 """, new MapSqlParameterSource("store", storeId).addValue("member", membershipId)
                 .addValue("day", day).addValue("reason", reason));
         return leave(storeId).stream()
@@ -159,7 +159,7 @@ public class StaffAvailabilityService {
             db.update("""
                     INSERT INTO employee_service_price (store_id,membership_id,store_service_id,price)
                     VALUES (:store,:member,:service,:price)
-                    ON DUPLICATE KEY UPDATE price=:price
+                    ON CONFLICT (store_id, membership_id, store_service_id) DO UPDATE SET price=EXCLUDED.price
                     """, params.addValue("price", amount));
         }
         return prices(storeId);
@@ -249,7 +249,7 @@ public class StaffAvailabilityService {
                 FROM membership m
                 JOIN membership_store_scope s ON s.membership_id=m.id
                 JOIN store branch ON branch.id=s.store_id AND branch.business_id=m.business_id
-                JOIN user u ON u.id=m.user_id AND u.enabled AND u.account_non_locked
+                JOIN "user" u ON u.id=m.user_id AND u.enabled AND u.account_non_locked
                     AND u.account_non_expired AND u.credentials_non_expired
                 LEFT JOIN employee_profile p ON p.membership_id=m.id
                 WHERE s.store_id=:store AND m.status='ACTIVE'
@@ -297,7 +297,7 @@ public class StaffAvailabilityService {
                 SELECT COUNT(*) FROM membership m
                 JOIN membership_store_scope s ON s.membership_id=m.id
                 JOIN store branch ON branch.id=s.store_id AND branch.business_id=m.business_id
-                JOIN user u ON u.id=m.user_id AND u.enabled AND u.account_non_locked
+                JOIN "user" u ON u.id=m.user_id AND u.enabled AND u.account_non_locked
                     AND u.account_non_expired AND u.credentials_non_expired
                 WHERE m.id=:member AND s.store_id=:store AND m.status='ACTIVE'
                 """, Map.of("member", membershipId, "store", storeId), Integer.class);
@@ -390,7 +390,7 @@ public class StaffAvailabilityService {
                 throw new IllegalArgumentException("Choose active services");
             db.update("""
                     INSERT INTO service_add_on(store_id,parent_id,extra_id,price) VALUES (:store,:parent,:extra,:price)
-                    ON DUPLICATE KEY UPDATE price=:price
+                    ON CONFLICT (store_id, parent_id, extra_id) DO UPDATE SET price=EXCLUDED.price
                     """, args.addValue("price", price));
         }
         return addOns(storeId, null);

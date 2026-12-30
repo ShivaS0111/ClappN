@@ -37,7 +37,7 @@ public class DeliveryRules {
         Rule rule = new Rule(normalizeFee(fee), normalizeAreas(areas));
         jdbc.update("""
                 INSERT INTO store_delivery_rule (store_id, fee, areas) VALUES (?,?,?)
-                ON DUPLICATE KEY UPDATE fee=VALUES(fee), areas=VALUES(areas)
+                ON CONFLICT (store_id) DO UPDATE SET fee=EXCLUDED.fee, areas=EXCLUDED.areas
                 """, storeId, rule.fee(), write(rule.areas()));
         return rule;
     }
