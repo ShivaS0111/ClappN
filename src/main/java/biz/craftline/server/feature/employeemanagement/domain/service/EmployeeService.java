@@ -200,6 +200,39 @@ public class EmployeeService {
         return EmployeeMapper.fromMembership(saved);
     }
 
+    /**
+     * Grants the first owner membership for a newly created business.
+     * Used by public self-serve signup, which has no signed-in caller.
+     */
+    @Transactional
+    public void grantOwnerMembership(Long userId, Long businessId, String name, String email, String phone) {
+        if (userId == null || businessId == null) {
+            throw new IllegalArgumentException("Owner and business are required");
+        }
+        RoleEntity role = roleRepository.findByName("BUSINESS_OWNER")
+                .orElseThrow(() -> new IllegalStateException("BUSINESS_OWNER role not found"));
+        MembershipEntity membership = membershipRepository.findByUserIdAndBusinessId(userId, businessId)
+                .orElseGet(() -> MembershipEntity.builder()
+                        .userId(userId)
+                        .businessId(businessId)
+                        .status(MembershipEntity.STATUS_ACTIVE)
+                        .roles(new HashSet<>())
+                        .storeScopes(new HashSet<>())
+                        .build());
+        membership.setStatus(MembershipEntity.STATUS_ACTIVE);
+        applyRole(membership, role);
+        Employee owner = new Employee();
+        owner.setUserId(userId);
+        owner.setBusinessId(businessId);
+        owner.setName(name);
+        owner.setEmail(email);
+        owner.setPhone(phone);
+        owner.setEmployeeCode("OWNER-" + businessId);
+        applyProfile(membership, owner);
+        MembershipEntity saved = membershipRepository.save(membership);
+        recordHistory(saved, null, MembershipHistoryService.withBusinessId(Map.of(), businessId), businessId);
+    }
+
     private void validateCreateEmployeeRequest(Employee employee) {
     }
 

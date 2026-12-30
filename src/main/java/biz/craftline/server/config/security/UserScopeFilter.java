@@ -43,7 +43,9 @@ public class UserScopeFilter extends OncePerRequestFilter {
             "/api/auth/refresh",
             "/api/auth/logout",
             "/api/auth/forgot-password",
-            "/api/auth/reset-password"
+            "/api/auth/reset-password",
+            "/api/public/business-signup",
+            "/api/public/business-types"
     );
 
     private final UserScopeResolver userScopeResolver;

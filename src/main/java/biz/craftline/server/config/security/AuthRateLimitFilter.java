@@ -34,7 +34,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             "/api/auth/forgot-password",
             "/api/auth/reset-password",
             "/api/auth/refresh-token",
-            "/api/auth/refresh"
+            "/api/auth/refresh",
+            "/api/public/business-signup"
     );
 
     @Value("${app.rate-limit.enabled:true}")
