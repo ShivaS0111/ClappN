@@ -35,6 +35,7 @@ public class CustomerDTO {
     private String preferredPayment;
     private int totalOrders;
     private double totalSpent;
+    private double creditBalance;
     private LocalDateTime joinDate;
     private LocalDateTime lastOrderDate;
 }

@@ -66,6 +66,7 @@ public class OrderServiceImpl implements OrderService {
     private final biz.craftline.server.feature.gstcompliance.application.GstComplianceService gstComplianceService;
     private final DeliveryRules deliveryRules;
     private final OrderPrescription prescriptions;
+    private final biz.craftline.server.feature.customermanagement.application.service.CustomerCreditService customerCredit;
 
     /**
      * Global fallback when place-order / store / business do not configure the flag.
@@ -191,7 +192,10 @@ public class OrderServiceImpl implements OrderService {
         }
         PaymentInfoEntity tender = pendingTender(request);
         if (tender != null && request.getStoreId() == null) {
-            throw new IllegalArgumentException("Cash and gateway orders require a store");
+            throw new IllegalArgumentException("Cash, credit and gateway orders require a store");
+        }
+        if (tender != null && tender.isCredit()) {
+            customerCredit.requireSale(request.getStoreId(), request.getCustomerId());
         }
         BillingCustomer billing = customerOrder != null ? customerOrder : BillingCustomer.legacy(request.getCustomerId());
         if (customerOrder == null && tender != null && request.getCustomerId() != null) {
@@ -350,7 +354,7 @@ public class OrderServiceImpl implements OrderService {
         }
         request.setTotalGst(gst.total().doubleValue());
         BigDecimal payable = resolved.payable.add(gst.extra());
-        if (tender != null && tender.isCash()) payable = payable.setScale(2, RoundingMode.HALF_UP);
+        if (tender != null && (tender.isCash() || tender.isCredit())) payable = payable.setScale(2, RoundingMode.HALF_UP);
         BigDecimal deliveryFee = BigDecimal.ZERO.setScale(2);
         if (request.getDeliveryInfo() != null) {
             deliveryFee = deliveryRules.charge(request.getStoreId(), request.getDeliveryInfo().getAddress());
@@ -470,8 +474,8 @@ public class OrderServiceImpl implements OrderService {
         }
         PaymentInfoEntity tender = new PaymentInfoEntity();
         String method = order.getPaymentInfo().getPaymentMethod().trim().toUpperCase(java.util.Locale.ROOT);
-        if (!java.util.Set.of("CASH", "ONLINE", "CARD", "RAZORPAY", "STRIPE").contains(method)) {
-            throw new IllegalArgumentException("Payment method must be cash or a supported gateway");
+        if (!java.util.Set.of("CASH", "CREDIT", "ONLINE", "CARD", "RAZORPAY", "STRIPE").contains(method)) {
+            throw new IllegalArgumentException("Payment method must be cash, credit or a supported gateway");
         }
         tender.setPaymentMethod(method);
         tender.setStatus(PaymentStatuses.PENDING);
@@ -535,6 +539,45 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional
+    public Order recordCreditReceipt(Long id) {
+        OrderEntity order = repository.findByIdForUpdate(id)
+                .orElseThrow(() -> new EntityNotFoundException("Order not found: " + id));
+        Long storeId = order.getStoreId();
+        if (storeId == null) {
+            throw new IllegalStateException("Credit receipts require an order with a store");
+        }
+        securityContextService.validateStoreAccess(storeId);
+        requireActiveStore(storeId);
+        businessAuthorization.requireAny(requireOrderBusiness(storeId), "payment.create");
+        PaymentInfoEntity tender = order.getPaymentInfo();
+        if (tender == null || !tender.isCredit()
+                || LifecycleStatuses.sameOrder(order.getStatus(), OrderStatus.CANCELLED.name(), order.isCustomerPickup())) {
+            throw new IllegalStateException("This order cannot accept a credit receipt");
+        }
+        BigDecimal savedTotal = order.getTotalAmount();
+        if (savedTotal == null || savedTotal.signum() < 0) {
+            throw new IllegalStateException("Order has no valid payable total");
+        }
+        BigDecimal total = savedTotal.setScale(2, RoundingMode.HALF_UP);
+        if (tender.isPaidInFull(total)) {
+            return OrderEntityMapper.toModel(order);
+        }
+        String paymentStatus = tender.getStatus();
+        if (paymentStatus != null && !paymentStatus.isBlank() && !PaymentStatuses.isPending(paymentStatus)) {
+            throw new IllegalStateException("Credit receipt cannot be recorded in payment status: " + paymentStatus);
+        }
+        if (!LifecycleStatuses.acceptsCash(order.getStatus(), order.isCustomerPickup())
+                && !DeliveryWorkflow.acceptsCash(order)) {
+            throw new IllegalStateException("Credit receipt cannot be recorded in order status: " + order.getStatus());
+        }
+        customerCredit.recordSale(order);
+        tender.setAmount(total.doubleValue());
+        tender.setStatus(PaymentStatuses.COMPLETED);
+        return OrderEntityMapper.toModel(order);
+    }
+
+    @Override
+    @Transactional
     public void refundBookingCash(Long id) {
         OrderEntity order = repository.findByIdForUpdate(id)
                 .orElseThrow(() -> new EntityNotFoundException("Order not found: " + id));
@@ -572,15 +615,15 @@ public class OrderServiceImpl implements OrderService {
             securityContextService.validateStoreAccess(order.getStoreId());
             requireActiveStore(order.getStoreId());
         }
-        if (isCashOrder(existing)) {
+        if (isCashOrder(existing) || isCreditOrder(existing)) {
             if (order.getStoreId() != null && !order.getStoreId().equals(existing.getStoreId())) {
-                throw new IllegalArgumentException("A cash order cannot be moved to another store");
+                throw new IllegalArgumentException("A cash or credit order cannot be moved to another store");
             }
             if (order.getStatus() != null && !order.getStatus().equals(existing.getStatus())) {
-                throw new IllegalArgumentException("Use order lifecycle actions to change cash order status");
+                throw new IllegalArgumentException("Use order lifecycle actions to change cash or credit order status");
             }
             if (order.getCustomerId() != null && !Objects.equals(existing.getCustomerId(), order.getCustomerId())) {
-                throw new IllegalArgumentException("A cash order cannot change its billing customer");
+                throw new IllegalArgumentException("A cash or credit order cannot change its billing customer");
             }
             existing.setNotes(order.getNotes());
             if (order.getDeliveryInfo() != null) {
@@ -611,6 +654,7 @@ public class OrderServiceImpl implements OrderService {
     public void deleteOrder(Long id) {
         repository.findByIdForUpdate(id).ifPresentOrElse(entity -> {
             securityContextService.validateStoreAccess(entity.getStoreId());
+            reverseOpenCredit(entity);
             rejectPaidCashReversal(entity);
         String status = entity.getStatus() != null ? entity.getStatus() : "";
         if (LifecycleStatuses.isCancellableOrder(status, entity.isCustomerPickup()) || status.isBlank()
@@ -631,6 +675,7 @@ public class OrderServiceImpl implements OrderService {
         OrderEntity entity = repository.findByIdForUpdate(id)
                 .orElseThrow(() -> new IllegalArgumentException("Order not found: " + id));
         securityContextService.validateStoreAccess(entity.getStoreId());
+        reverseOpenCredit(entity);
         rejectPaidCashReversal(entity);
         String status = entity.getStatus() != null ? entity.getStatus() : "";
         if (LifecycleStatuses.isTerminalOrder(status, entity.isCustomerPickup())) {
@@ -729,7 +774,7 @@ public class OrderServiceImpl implements OrderService {
         securityContextService.validateStoreAccess(entity.getStoreId());
         requireActiveStore(entity.getStoreId());
         String status = entity.getStatus() != null ? entity.getStatus() : "";
-        if (isCashOrder(entity) || isGatewayOrder(entity)) {
+        if (isCashOrder(entity) || isGatewayOrder(entity) || isCreditOrder(entity)) {
             if (booking) {
                 businessAuthorization.requireAny(requireOrderBusiness(entity.getStoreId()),
                         "booking.update", "order.complete", "order.update");
@@ -739,6 +784,8 @@ public class OrderServiceImpl implements OrderService {
             if (!entity.getPaymentInfo().isPaidInFull(entity.getTotalAmount())) {
                 throw new IllegalStateException(isCashOrder(entity)
                         ? "Record the full cash payment before completing this order"
+                        : isCreditOrder(entity)
+                        ? "Record the credit sale before completing this order"
                         : "Confirm the gateway payment before completing this order");
             }
             if (LifecycleStatuses.isSettledSale(status, entity.isCustomerPickup())) {
@@ -823,6 +870,21 @@ public class OrderServiceImpl implements OrderService {
         return order.getPaymentInfo() != null && order.getPaymentInfo().isCash();
     }
 
+    private boolean isCreditOrder(OrderEntity order) {
+        return order.getPaymentInfo() != null && order.getPaymentInfo().isCredit();
+    }
+
+    private void reverseOpenCredit(OrderEntity order) {
+        if (!isCreditOrder(order) || !PaymentStatuses.isCompleted(order.getPaymentInfo().getStatus())) {
+            return;
+        }
+        if (LifecycleStatuses.isSettledSale(order.getStatus(), order.isCustomerPickup())) {
+            throw new IllegalStateException("Cannot cancel or delete a recorded credit sale");
+        }
+        customerCredit.reverseSale(order);
+        order.getPaymentInfo().setStatus(PaymentStatuses.REFUNDED);
+    }
+
     private boolean isGatewayOrder(OrderEntity order) {
         if (order.getPaymentInfo() == null || order.getPaymentInfo().getPaymentMethod() == null) {
             return false;
@@ -843,7 +905,7 @@ public class OrderServiceImpl implements OrderService {
 
     private void rejectPaidCashReversal(OrderEntity order) {
         if (order.getCashRefundedAt() != null) throw new IllegalStateException("Refund history must be retained");
-        if ((isCashOrder(order) || isGatewayOrder(order))
+        if ((isCashOrder(order) || isGatewayOrder(order) || isCreditOrder(order))
                 && PaymentStatuses.isCompleted(order.getPaymentInfo().getStatus())) {
             throw new IllegalStateException("Cannot cancel or delete a paid order");
         }

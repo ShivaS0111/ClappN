@@ -30,6 +30,10 @@ public class PaymentInfoEntity {
         return "CASH".equalsIgnoreCase(paymentMethod);
     }
 
+    public boolean isCredit() {
+        return "CREDIT".equalsIgnoreCase(paymentMethod);
+    }
+
     public boolean isPaidInFull(BigDecimal payable) {
         return biz.craftline.server.feature.paymentmanagement.application.PaymentStatuses.isCompleted(status)
                 && payable != null && payable.signum() >= 0

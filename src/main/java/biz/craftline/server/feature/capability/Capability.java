@@ -15,7 +15,8 @@ public enum Capability {
     DELIVERY("Customer home delivery"),
     SUBSCRIPTIONS("Subscription sales and management", "/subscriptions"),
     MAX_BOOKING_MINUTES("Maximum booking duration in minutes", 0, 1440),
-    PRESCRIPTION_UPLOAD("Prescription upload", 0, 1);
+    PRESCRIPTION_UPLOAD("Prescription upload", 0, 1),
+    CREDIT("Customer credit");
 
     public final String label;
     public final int platformDefault;

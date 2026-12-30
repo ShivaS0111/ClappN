@@ -34,6 +34,7 @@ public class CustomerEntityMapper {
                 .preferredPayment(entity.getPreferredPayment())
                 .totalOrders(entity.getTotalOrders())
                 .totalSpent(entity.getTotalSpent().doubleValue())
+                .creditBalance(entity.getCreditBalance().doubleValue())
                 .joinDate(entity.getJoinDate() != null ? entity.getJoinDate() : entity.getCreatedAt())
                 .lastOrderDate(entity.getLastOrderDate())
                 .createdAt(entity.getCreatedAt())
@@ -63,6 +64,7 @@ public class CustomerEntityMapper {
                 .preferredPayment(domain.getPreferredPayment())
                 .totalOrders(domain.getTotalOrders())
                 .totalSpent(BigDecimal.valueOf(domain.getTotalSpent()))
+                .creditBalance(BigDecimal.valueOf(domain.getCreditBalance()))
                 .joinDate(domain.getJoinDate())
                 .lastOrderDate(domain.getLastOrderDate())
                 .build();

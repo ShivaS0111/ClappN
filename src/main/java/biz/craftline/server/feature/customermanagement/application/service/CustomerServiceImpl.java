@@ -139,7 +139,12 @@ public class CustomerServiceImpl implements CustomerService {
             entity.setJoinDate(LocalDateTime.now());
         }
         if (customer.getId() != null) {
-            repository.findById(customer.getId()).ifPresent(existing -> entity.setUserId(existing.getUserId()));
+            repository.findById(customer.getId()).ifPresent(existing -> {
+                entity.setUserId(existing.getUserId());
+                entity.setCreditBalance(existing.getCreditBalance());
+            });
+        } else {
+            entity.setCreditBalance(java.math.BigDecimal.ZERO);
         }
         CustomerEntity saved = repository.save(entity);
         return mapper.toDomain(saved);

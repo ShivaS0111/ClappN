@@ -32,6 +32,7 @@ public class CustomerDTOMapper {
                 .preferredPayment(domain.getPreferredPayment())
                 .totalOrders(domain.getTotalOrders())
                 .totalSpent(domain.getTotalSpent())
+                .creditBalance(domain.getCreditBalance())
                 .joinDate(domain.getJoinDate())
                 .lastOrderDate(domain.getLastOrderDate())
                 .build();
@@ -59,6 +60,7 @@ public class CustomerDTOMapper {
                 .preferredPayment(dto.getPreferredPayment())
                 .totalOrders(dto.getTotalOrders())
                 .totalSpent(dto.getTotalSpent())
+                .creditBalance(dto.getCreditBalance())
                 .joinDate(dto.getJoinDate())
                 .lastOrderDate(dto.getLastOrderDate())
                 .build();

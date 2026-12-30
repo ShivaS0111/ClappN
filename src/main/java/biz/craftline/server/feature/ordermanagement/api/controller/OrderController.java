@@ -57,6 +57,13 @@ public class OrderController {
         return APIResponse.ok(Map.of("enabled", prescriptions.enabled(storeId)));
     }
 
+    @GetMapping("/store/{storeId}/credit")
+    @RequirePermission("order.create")
+    public ResponseEntity<APIResponse<Map<String, Boolean>>> credit(@PathVariable Long storeId) {
+        security.validateStoreAccess(storeId);
+        return APIResponse.ok(Map.of("enabled", capabilities.store(storeId).enabled(Capability.CREDIT)));
+    }
+
     @PostMapping("/prescription-file")
     @RequirePermission("order.create")
     public ResponseEntity<APIResponse<Map<String, String>>> prescriptionFile(
@@ -153,6 +160,9 @@ public class OrderController {
         order.setStatus("ORDER_PLACED");
         security.validateStoreAccess(order.getStoreId());
         capabilities.require(order.getStoreId(), Capability.POS);
+        if (order.getPaymentInfo() != null && "CREDIT".equalsIgnoreCase(order.getPaymentInfo().getPaymentMethod())) {
+            capabilities.require(order.getStoreId(), Capability.CREDIT);
+        }
         if (order.getItems() != null) {
             var types = order.getItems().stream().map(item -> item.getItemType()).collect(java.util.stream.Collectors.toSet());
             if (types.contains(4L)) capabilities.require(order.getStoreId(), Capability.PACKAGES);
@@ -182,6 +192,13 @@ public class OrderController {
             @PathVariable Long id, @Valid @RequestBody CashReceiptRequest request) {
         Order order = orderService.recordCashReceipt(id, request.amountReceivedMinor());
         return APIResponse.success(summary(order), "Cash receipt recorded");
+    }
+
+    @PostMapping("/{id}/credit-receipt")
+    @RequirePermission("payment.create")
+    public ResponseEntity<APIResponse<OrderDTO>> recordCreditReceipt(@PathVariable Long id) {
+        Order order = orderService.recordCreditReceipt(id);
+        return APIResponse.success(summary(order), "Credit receipt recorded");
     }
 
     /**

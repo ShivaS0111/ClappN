@@ -76,8 +76,16 @@ public class CustomerEntity {
     @Column(name = "total_spent", precision = 12, scale = 2)
     private BigDecimal totalSpent = BigDecimal.ZERO;
 
+    @Builder.Default
+    @Column(name = "credit_balance", nullable = false, precision = 12, scale = 2)
+    private BigDecimal creditBalance = BigDecimal.ZERO;
+
     public BigDecimal getTotalSpent() {
         return totalSpent == null ? BigDecimal.ZERO : totalSpent;
+    }
+
+    public BigDecimal getCreditBalance() {
+        return creditBalance == null ? BigDecimal.ZERO : creditBalance;
     }
     
     @Column(name = "join_date")

@@ -18,6 +18,7 @@ public interface OrderService {
     Order placeBookingOrder(Order order, java.util.Map<Long, java.math.BigDecimal> servicePrices);
     Order recordCashReceipt(Long id, long amountReceivedMinor);
     Order recordBookingCashReceipt(Long id, long amountReceivedMinor);
+    Order recordCreditReceipt(Long id);
     Order updateOrder(Long id, Order order);
     void deleteOrder(Long id);
     void cancelOrder(Long id);

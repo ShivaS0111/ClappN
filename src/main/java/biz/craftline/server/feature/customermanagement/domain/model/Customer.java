@@ -36,6 +36,7 @@ public class Customer {
     private String preferredPayment;
     private int totalOrders;
     private double totalSpent;
+    private double creditBalance;
     private LocalDateTime joinDate;
     private LocalDateTime lastOrderDate;
     private LocalDateTime createdAt;
