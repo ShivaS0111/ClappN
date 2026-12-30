@@ -71,7 +71,8 @@ public class SecurityConfig {
                                     "/api/auth/forgot-password",
                                     "/api/auth/reset-password",
                                     "/api/public/business-signup",
-                                    "/api/public/business-types"
+                                    "/api/public/business-types",
+                                    "/api/public/site-settings"
                             ).permitAll()
                             //.requestMatchers("/api/business").permitAll()
                             .requestMatchers("/api/auth/refresh").permitAll()
